@@ -31,7 +31,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 Name: "pt"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
 
 [Messages]
-pt.WelcomeLabel2=Isto vai instalar o [name/ver] no seu computador.%n%nDepois de copiar os arquivos, o instalador baixa as bibliotecas e os modelos de identificação (cerca de 5 GB, uma vez só). Deixe a internet ligada até o fim; depois disso o programa funciona sem internet.
+pt.WelcomeLabel2=Isto vai instalar o [name/ver] no seu computador.%n%nDepois de copiar os arquivos, o instalador baixa as bibliotecas e os modelos de identificação (cerca de 2,5 GB, uma vez só). Deixe a internet ligada até o fim; depois disso o programa funciona sem internet.
 
 [Tasks]
 Name: "atalho"; Description: "Criar atalho na área de trabalho"

@@ -145,7 +145,9 @@ class Sugestor:
         with self.torch.no_grad():
             vetor = self.clf.create_image_features([self.clf.ensure_rgb_image(img)], normalize=True)
             probs = self.clf.create_probabilities(vetor, self.clf.get_txt_embeddings()).detach().cpu()[0]
-        eh_ave = self.clf.txt_names[int(probs.argmax())][0][2] == "Aves"
+        # Com o classificador só de aves (bioclip_aves.py) não dá para saber: fica None
+        eh_ave = (self.clf.txt_names[int(probs.argmax())][0][2] == "Aves"
+                  if len(self.idx_aves) < len(self.clf.txt_names) else None)
         p = probs[self.idx_aves]
         return p / p.sum(), eh_ave, vetor.detach().cpu()[0]
 
@@ -388,9 +390,9 @@ def main():
     # TORCH_FORCE_WEIGHTS_ONLY_LOAD=true ao ser importado, e isso impede o torch
     # de abrir o checkpoint do Ultralytics.
     detector = YOLO(args.yolo)
-    from bioclip import TreeOfLifeClassifier
+    from bioclip_aves import classificador
 
-    sugestor = Sugestor(TreeOfLifeClassifier(),  # BioCLIP 2 é o padrão do pybioclip
+    sugestor = Sugestor(classificador(),  # BioCLIP 2 só com as aves (ver bioclip_aves.py)
                         listas, args.limiar_lista, args.conf_fora)
 
     # Memória: as fotos que o usuário já confirmou ajudam a sugerir (ver memoria.py)
@@ -492,7 +494,7 @@ def main():
                 "arquivo": foto.name,
                 "ave_detectada": "sim" if conf is not None else "não",
                 "conf_deteccao": f"{conf:.2f}" if conf is not None else "",
-                "classificador_viu_ave": "sim" if s["eh_ave"] else "não",
+                "classificador_viu_ave": {True: "sim", False: "não"}.get(s["eh_ave"], ""),
                 "lista": s["lista"],
                 "massa_lista": f"{s['massa_lista']:.2f}",
                 "alerta_fora": f"{alerta['cientifico']} ({alerta['score']:.2f})" if alerta else "",

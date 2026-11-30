@@ -8,7 +8,7 @@ Ele usa os programas, modelos e dados abaixo, cada um com a sua licença.
 | O quê | Para quê | Licença | Fonte |
 |---|---|---|---|
 | BioCLIP 2 (Imageomics) | sugerir a espécie | MIT | https://huggingface.co/imageomics/bioclip-2 |
-| TreeOfLife-200M, vetores de texto das espécies | lista de espécies do BioCLIP | CC0-1.0 | https://huggingface.co/datasets/imageomics/TreeOfLife-200M |
+| TreeOfLife-200M, vetores de texto das espécies (só o bloco das aves é baixado) | lista de espécies do BioCLIP | CC0-1.0 | https://huggingface.co/datasets/imageomics/TreeOfLife-200M |
 | YOLO11 (Ultralytics) | achar as aves na foto | AGPL-3.0 | https://github.com/ultralytics/ultralytics |
 
 BioCLIP 2: Gu, J. et al. *BioCLIP 2: Emergent Properties from Scaling Hierarchical Contrastive

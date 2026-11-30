@@ -30,13 +30,13 @@ Baixe e rode o `Bem-te-vi-0.9-instalador.exe` (~36 MB). Ele não pede senha de a
 e instala só para o seu usuário. Já vem com o Python e o ExifTool.
 
 Logo depois de copiar os arquivos, uma janela preta baixa o resto, das fontes oficiais (uns
-5 GB, uma vez só): as bibliotecas (PyTorch etc.), os modelos YOLO11 e BioCLIP 2, as listas de
+2,5 GB, uma vez só): as bibliotecas (PyTorch etc.), os modelos YOLO11 e BioCLIP 2, as listas de
 espécies do GBIF, os nomes do eBird e o mapa de municípios do IBGE. Se faltar o runtime do
 Visual C++ no Windows, ele é baixado do site da Microsoft (o Windows pede permissão). Depois
 disso o programa funciona sem internet. Se a internet cair no meio: menu Iniciar > Bem-te-vi >
 "Reparar instalação".
 
-Precisa de uns 8 GB livres. Não precisa de placa de vídeo.
+Precisa de uns 5 GB livres. Não precisa de placa de vídeo.
 
 Ao desinstalar, sai tudo o que foi baixado; a pasta `catalogo` (suas decisões) fica.
 

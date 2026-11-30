@@ -82,10 +82,11 @@ def yolo():
 
 
 def bioclip():
-    titulo(5, "Modelo que sugere a espécie (BioCLIP 2, ~4 GB; é o passo mais demorado)")
-    from bioclip import TreeOfLifeClassifier
+    titulo(5, "Modelo que sugere a espécie (BioCLIP 2, ~1,8 GB; é o passo mais demorado)")
+    sys.path.insert(0, str(AQUI))
+    from bioclip_aves import classificador
 
-    TreeOfLifeClassifier().get_txt_embeddings()
+    classificador()  # baixa o modelo e só os dados das aves (ver bioclip_aves.py)
 
 
 def pausa():
