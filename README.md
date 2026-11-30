@@ -24,14 +24,25 @@ XMP tags for Digikam and Lightroom. Runs locally on Windows. Interface in Portug
 - As fotos não saem do computador. A internet só é usada para baixar, uma vez, os modelos e
   as listas públicas (GBIF, eBird, IBGE).
 
-## Instalar (Windows)
+## Instalar (Windows 10 ou 11, 64 bits)
 
-Precisa de:
-- [Python](https://www.python.org/downloads/) 3.10 ou mais novo;
-- [ExifTool](https://exiftool.org/) instalado (lê e grava os metadados);
-- uns 5 GB livres (bibliotecas e modelos). Não precisa de placa de vídeo.
+Baixe e rode o `Bem-te-vi-0.9-instalador.exe` (~36 MB). Ele não pede senha de administrador
+e instala só para o seu usuário. Já vem com o Python e o ExifTool.
 
-No terminal, dentro da pasta do programa:
+Logo depois de copiar os arquivos, uma janela preta baixa o resto, das fontes oficiais (uns
+5 GB, uma vez só): as bibliotecas (PyTorch etc.), os modelos YOLO11 e BioCLIP 2, as listas de
+espécies do GBIF, os nomes do eBird e o mapa de municípios do IBGE. Se faltar o runtime do
+Visual C++ no Windows, ele é baixado do site da Microsoft (o Windows pede permissão). Depois
+disso o programa funciona sem internet. Se a internet cair no meio: menu Iniciar > Bem-te-vi >
+"Reparar instalação".
+
+Precisa de uns 8 GB livres. Não precisa de placa de vídeo.
+
+Ao desinstalar, sai tudo o que foi baixado; a pasta `catalogo` (suas decisões) fica.
+
+### Para desenvolver (a partir do código)
+
+Precisa do [Python](https://www.python.org/downloads/) 3.10+ e do [ExifTool](https://exiftool.org/).
 
 ```
 python -m venv .venv
@@ -39,9 +50,9 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-Na primeira execução o programa baixa sozinho: o modelo YOLO11 (~110 MB), o BioCLIP 2
-(~1,5 GB), as listas de espécies do GBIF, a taxonomia do eBird e o mapa de municípios do IBGE.
-Tudo fica guardado; depois disso funciona sem internet.
+Na primeira execução o programa baixa os modelos e as listas. Para montar o instalador:
+`powershell -ExecutionPolicy Bypass -File instalador\montar.ps1` (precisa do Git e do
+[Inno Setup 6](https://jrsoftware.org/isinfo.php); o resultado fica em `build\`).
 
 ## Usar
 

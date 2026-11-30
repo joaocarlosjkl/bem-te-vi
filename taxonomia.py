@@ -464,9 +464,12 @@ def tags_ave_a_remover(existentes: dict[str, list[str]], campos: dict | None = N
 
 
 def achar_exiftool() -> str:
-    """Caminho do exiftool: no PATH ou no local padrão de instalação."""
+    """Caminho do exiftool: o que vem com o instalador, no PATH ou no local padrão de instalação."""
     import shutil as _sh
 
+    junto = Path(__file__).parent / "exiftool" / "exiftool.exe"
+    if junto.exists():
+        return str(junto)
     padrao = Path(r"C:\Program Files\exiftool\exiftool.exe")
     return _sh.which("exiftool") or (str(padrao) if padrao.exists() else "exiftool")
 

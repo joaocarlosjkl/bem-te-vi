@@ -4,6 +4,12 @@ __pycache__/
 *.pt
 *.tmp
 dados/
+# Instalador montado e o que ele baixa/gera ao instalar
+build/
+python/
+modelos/
+exiftool/
+instalado.ok
 # Dados pessoais do usuário (pastas, decisões, prévias) e resultados dos testes (nomes de fotos e locais)
 catalogo/
 testes/resultados/

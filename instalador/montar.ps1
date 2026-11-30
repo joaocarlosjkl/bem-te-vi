@@ -1,0 +1,51 @@
+﻿# Bem-te-vi: monta o instalador LEVE em build\.
+#   powershell -ExecutionPolicy Bypass -File instalador\montar.ps1
+# Precisa: Git, Inno Setup 6 e o ExifTool instalado em C:\Program Files\exiftool.
+# Baixa (uma vez, fica em build\cache) o Python independente do projeto python-build-standalone
+# e confere o SHA-256 publicado.
+$ErrorActionPreference = 'Stop'
+$raiz = Split-Path $PSScriptRoot
+$build = Join-Path $raiz 'build'
+$cache = Join-Path $build 'cache'
+$app = Join-Path $build 'app'
+$git = 'C:\Program Files\Git\cmd\git.exe'
+$exiftool = 'C:\Program Files\exiftool'
+$iscc = @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe') |
+    Where-Object { Test-Path $_ } | Select-Object -First 1
+$pyTag = '20261124'
+$pyArq = 'cpython-3.13.18+20261124-x86_64-pc-windows-msvc-install_only.tar.gz'
+$pyUrl = "https://github.com/astral-sh/python-build-standalone/releases/download/$pyTag/" + [uri]::EscapeDataString($pyArq)
+
+New-Item -ItemType Directory -Force $cache | Out-Null
+if (Test-Path $app) { Remove-Item $app -Recurse -Force }
+New-Item -ItemType Directory $app | Out-Null
+
+Write-Host '1/4 Código (arquivos do Git, sem os de fora)'
+$lista = & $git -C $raiz ls-files --cached --others --exclude-standard
+foreach ($f in $lista) {
+    if ($f -match '^(instalador/|\.git)') { continue }
+    $origem = Join-Path $raiz $f
+    if (-not (Test-Path $origem)) { continue }  # apagado e ainda não registrado no Git
+    $destino = Join-Path $app $f
+    New-Item -ItemType Directory -Force (Split-Path $destino) | Out-Null
+    Copy-Item $origem $destino
+}
+
+Write-Host '2/4 Python'
+$tgz = Join-Path $cache $pyArq
+if (-not (Test-Path $tgz)) { Invoke-WebRequest $pyUrl -OutFile $tgz }
+$somas = Invoke-WebRequest "https://github.com/astral-sh/python-build-standalone/releases/download/$pyTag/SHA256SUMS" -UseBasicParsing
+$texto = if ($somas.Content -is [byte[]]) { [Text.Encoding]::ASCII.GetString($somas.Content) } else { $somas.Content }
+$esperado = (($texto -split "`n") | Where-Object { $_ -match [regex]::Escape($pyArq) }) -replace '\s.*$', ''
+$obtido = (Get-FileHash $tgz -Algorithm SHA256).Hash.ToLower()
+if (-not $esperado -or $esperado.ToLower() -ne $obtido) { throw "SHA-256 do Python não confere ($obtido)" }
+tar -xzf $tgz -C $app   # cria $app\python
+if (-not (Test-Path "$app\python\python.exe")) { throw 'python.exe não ficou em build\app\python' }
+
+Write-Host '3/4 ExifTool'
+Copy-Item $exiftool (Join-Path $app 'exiftool') -Recurse
+
+Write-Host '4/4 Instalador (Inno Setup)'
+& $iscc /Q (Join-Path $PSScriptRoot 'bem-te-vi.iss')
+if ($LASTEXITCODE) { throw "ISCC falhou ($LASTEXITCODE)" }
+Get-ChildItem $build -Filter '*.exe' | ForEach-Object { '{0}  {1:N1} MB' -f $_.Name, ($_.Length / 1MB) }

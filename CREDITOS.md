@@ -34,7 +34,9 @@ Learning*. NeurIPS 2025. https://arxiv.org/abs/2505.23883
 | O quê | Licença |
 |---|---|
 | ExifTool (Phil Harvey) | mesmos termos do Perl (Artistic ou GPL) |
-| Python | PSF License |
+| Python (compilação python-build-standalone, Astral) | PSF License (inclui OpenSSL: Apache-2.0; Tcl/Tk: BSD; e outras, ver `python\` no programa instalado) |
+| Inno Setup (Jordan Russell) | licença do Inno Setup (uso livre, inclusive comercial) — só monta o instalador |
+| Runtime do Visual C++ (Microsoft) | baixado do site da Microsoft durante a instalação, se faltar; não vai dentro do instalador |
 | PyTorch, torchvision | BSD-3-Clause (e componentes de terceiros, ver as licenças que acompanham) |
 | pybioclip, open_clip | MIT |
 | ultralytics | AGPL-3.0 |

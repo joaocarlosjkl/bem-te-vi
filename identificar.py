@@ -27,6 +27,13 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+import os
+
+# Instalado (Python junto do programa): o modelo BioCLIP fica em modelos\, dentro da pasta do
+# programa (sai junto ao desinstalar). Tem que vir antes de qualquer import do huggingface.
+if (Path(__file__).parent / "python").is_dir():
+    os.environ.setdefault("HF_HOME", str(Path(__file__).parent / "modelos"))
+
 from PIL import Image
 
 from catalogo import EXT_JPG, EXT_RAW, pasta_dados
