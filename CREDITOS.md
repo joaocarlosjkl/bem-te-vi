@@ -1,0 +1,48 @@
+# Créditos e licenças
+
+Bem-te-vi é software livre sob a **GNU AGPL-3.0** (arquivo `LICENSE`), sem nenhuma garantia.
+Ele usa os programas, modelos e dados abaixo, cada um com a sua licença.
+
+## Modelos
+
+| O quê | Para quê | Licença | Fonte |
+|---|---|---|---|
+| BioCLIP 2 (Imageomics) | sugerir a espécie | MIT | https://huggingface.co/imageomics/bioclip-2 |
+| TreeOfLife-200M, vetores de texto das espécies | lista de espécies do BioCLIP | CC0-1.0 | https://huggingface.co/datasets/imageomics/TreeOfLife-200M |
+| YOLO11 (Ultralytics) | achar as aves na foto | AGPL-3.0 | https://github.com/ultralytics/ultralytics |
+
+BioCLIP 2: Gu, J. et al. *BioCLIP 2: Emergent Properties from Scaling Hierarchical Contrastive
+Learning*. NeurIPS 2025. https://arxiv.org/abs/2505.23883
+
+## Dados
+
+- **eBird / Clements** (Cornell Lab of Ornithology): nomes em português e classificação das
+  aves. Fonte: [eBird.org](https://ebird.org). Baixados no computador de cada usuário pela API do
+  eBird, para uso pessoal e não comercial, conforme os
+  [termos da API do eBird](https://www.birds.cornell.edu/home/ebird-api-terms-of-use/).
+  Clements, J. F., P. C. Rasmussen, T. S. Schulenberg, M. J. Iliff, J. A. Gerbracht, D. Lepage,
+  A. Spencer, S. M. Billerman, B. L. Sullivan, M. Smith e C. L. Wood. *The eBird/Clements
+  checklist of Birds of the World*. https://www.birds.cornell.edu/clementschecklist/download/
+- **GBIF** (Global Biodiversity Information Facility): ocorrências de aves por estado, usadas
+  para montar as listas de espécies esperadas. Fonte: [GBIF.org](https://www.gbif.org). Os
+  registros vêm de muitas instituições, cada uma com a sua licença (CC0, CC BY ou CC BY-NC).
+- **IBGE**: lista de municípios e malha municipal (para transformar GPS em cidade). Dados
+  públicos abertos (Lei 12.527/2011). Fonte: IBGE, https://servicodados.ibge.gov.br
+
+## Programas e bibliotecas
+
+| O quê | Licença |
+|---|---|
+| ExifTool (Phil Harvey) | mesmos termos do Perl (Artistic ou GPL) |
+| Python | PSF License |
+| PyTorch, torchvision | BSD-3-Clause (e componentes de terceiros, ver as licenças que acompanham) |
+| pybioclip, open_clip | MIT |
+| ultralytics | AGPL-3.0 |
+| OpenCV (opencv-python) | Apache-2.0 (inclui FFmpeg, LGPL-2.1) |
+| rawpy | MIT (inclui LibRaw, LGPL-2.1 ou CDDL-1.0) |
+| Pillow | MIT-CMU |
+| NumPy | BSD-3-Clause |
+| demais bibliotecas instaladas pelo `requirements.txt` | MIT, BSD, Apache-2.0, MPL-2.0 ou PSF |
+
+O texto completo de cada licença acompanha a respectiva biblioteca (pasta `*.dist-info`) e vai
+junto no instalador.

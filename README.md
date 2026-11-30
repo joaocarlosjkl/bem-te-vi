@@ -130,7 +130,8 @@ RAW intocado, JPG com a imagem idêntica, tags e estrelas, caminhos com acento, 
 ## Licença e créditos
 
 Bem-te-vi é software livre, sob a licença **GNU AGPL-3.0** (veja `LICENSE`), a mesma do
-Ultralytics YOLO, que ele usa.
+Ultralytics YOLO, que ele usa. A lista completa de programas, modelos e dados, com as
+licenças de cada um, está em `CREDITOS.md`.
 
 - [BioCLIP 2](https://imageomics.github.io/bioclip-2/) (Imageomics): MIT.
 - [Ultralytics YOLO11](https://github.com/ultralytics/ultralytics): AGPL-3.0.
