@@ -1,0 +1,6 @@
+pybioclip>=2.1
+ultralytics>=8.3
+opencv-python>=4.8
+rawpy>=0.21
+pillow>=10.0
+numpy>=1.26

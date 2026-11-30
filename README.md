@@ -1,0 +1,139 @@
+# Bem-te-vi: catálogo de fotos
+
+Sugere a espécie de ave nas suas fotos e grava a espécie confirmada como tag no XMP,
+compatível com **Digikam** e **Lightroom**. Tudo roda no seu computador, com modelos abertos:
+o YOLO11 acha a ave e o BioCLIP 2 sugere a espécie, usando a lista de espécies esperadas
+para o estado onde a foto foi tirada (Brasil).
+
+Você só confirma: um clique (ou `Enter`) por foto, ou uma sequência inteira de uma vez.
+
+> **Versão de teste (0.9).** Funciona e já foi usada num acervo real, mas ainda está em
+> desenvolvimento. Teste primeiro numa cópia de uma pasta de fotos.
+
+*Bird species suggestions for your photo folders (Brazil), confirmed by you and written as
+XMP tags for Digikam and Lightroom. Runs locally on Windows. Interface in Portuguese.*
+
+## Segurança das suas fotos
+
+- **O arquivo RAW (CR3, NEF, ARW…) nunca é alterado.** As tags vão para o arquivo `foto.xmp`
+  ao lado de cada foto.
+- Nos **JPG**, as tags e estrelas vão também para dentro do arquivo, só nos metadados (a
+  imagem não muda), porque o Lightroom só lê os metadados de dentro do JPG.
+- Nada é gravado nas pastas de fotos sem você mandar ("Gravar tags", ou o interruptor
+  "Gravar ao confirmar", que vem desligado).
+- As fotos não saem do computador. A internet só é usada para baixar, uma vez, os modelos e
+  as listas públicas (GBIF, eBird, IBGE).
+
+## Instalar (Windows)
+
+Precisa de:
+- [Python](https://www.python.org/downloads/) 3.10 ou mais novo;
+- [ExifTool](https://exiftool.org/) instalado (lê e grava os metadados);
+- uns 5 GB livres (bibliotecas e modelos). Não precisa de placa de vídeo.
+
+No terminal, dentro da pasta do programa:
+
+```
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+Na primeira execução o programa baixa sozinho: o modelo YOLO11 (~110 MB), o BioCLIP 2
+(~1,5 GB), as listas de espécies do GBIF, a taxonomia do eBird e o mapa de municípios do IBGE.
+Tudo fica guardado; depois disso funciona sem internet.
+
+## Usar
+
+Dê dois cliques em `Bem-te-vi.bat`. A tela abre no navegador (só neste computador).
+
+1. **"+ Adicionar pasta"** no menu da esquerda e clique numa pasta. As fotos aparecem logo.
+2. **Identificar**: botão na tela, ou botão direito na pasta. Dá para pausar; pedir outra pasta
+   enquanto uma roda põe a nova numa fila.
+3. **Confirmar**: escolha a espécie (teclas `1`–`3`, ou ✓ na sugestão) e `Enter`.
+4. **Gravar tags**: feche o Digikam/Lightroom, pause a sincronização da nuvem (OneDrive,
+   Google Drive…) e clique em "Gravar tags". No Digikam, releia os metadados da pasta.
+
+`F1` (ou o botão "?") mostra a ajuda com todas as teclas.
+
+### Na tela
+
+- **Sequências**: fotos seguidas da mesma ave (até 20 s entre uma e outra e recortes
+  parecidos) formam uma sequência; a sugestão usa todas juntas e `Shift+Enter` confirma todas.
+- **Várias aves na mesma foto**: até 5 aves por foto, cada uma com a sua espécie. Botão direito
+  na foto: "Procurar aves de novo nesta foto" (mais sensível) ou "Marcar uma ave à mão".
+- **Grade** (`G`): todos os recortes, seleção como no Explorer (`Ctrl`/`Shift`+clique),
+  confirmar várias de uma vez, "Só pendentes".
+- **Estrelas**: `Shift`+`1`–`5` (`Shift`+`0` tira). Lê as estrelas que já existem (do XMP ou de
+  dentro da foto) e grava como o Digikam e o Lightroom.
+- **Sem ave** (`0`), **ave não identificada** (`N`), **🚩 conferir depois** (`?`).
+- **Busca e filtros**: `tuim`, `Psittacidae`, `pardal e rolinha` (as duas na mesma foto),
+  `beija-flor em Leandro Ferreira` (espécie + local), estrelas ≥ = ≤, "2+ aves"; nesta pasta
+  ou no catálogo todo.
+- **Incluir subpastas** (⧉ no menu): mostra juntas as fotos da pasta e das subpastas.
+- **Vídeos e áudios**: vista própria (um por vez ou grade), tocados dentro do programa.
+  "Separar áudio e vídeo" move esses arquivos para as subpastas `Vídeos` e `Áudios`.
+- **Renomear fotos** (botão direito na pasta): `data_hora` + seu texto + marca da câmera, ex.:
+  `20260328_131640_leandro_ferreira_Canon.CR3`, com prévia. Os XMP vão junto.
+
+Os arquivos de trabalho (prévias, recortes, sugestões, decisões) ficam em `catalogo/`, dentro
+da pasta do programa. Nas pastas de fotos só entra o `foto.xmp` (e os metadados dos JPG).
+
+## Como a espécie é escolhida
+
+- **Local**: o GPS da foto (vira município pelo mapa do IBGE, no próprio computador); sem GPS,
+  o estado e a cidade que você escolhe na tela (botão direito na pasta → "📍 Local").
+- **Lista de espécies esperadas do estado** (registros públicos do GBIF, que inclui eBird e
+  iNaturalist; espécies com 5+ registros). Se o modelo não achar nada nela, usa a lista do
+  Brasil; se ainda não achar, mostra "fora do esperado". Se o modelo estiver muito seguro
+  (80%+) de uma espécie fora da lista, ela aparece em âmbar (possível raridade).
+- **Aprende com você**: numa foto parecida com aves que você já confirmou, a espécie confirmada
+  ganha peso (📚). Espécies que o modelo não separa bem (ex.: inhapim × encontro) mostram ⚠.
+- Nomes em português e classificação: taxonomia do eBird (pt_BR).
+
+## Tags gravadas
+
+Classe > Ordem > Família > Gênero > Espécie, cada nível como uma tag:
+`Aves|Passeriformes|Turdidae|Turdus|Sabiá-laranjeira (Turdus rufiventris)`.
+Local no mesmo formato: `Brasil|Minas Gerais|Leandro Ferreira`.
+
+Campos: `digiKam:TagsList`, `MicrosoftPhoto:LastKeywordXMP`, `lr:hierarchicalSubject` e
+`dc:subject` (no JPG, também `IPTC:Keywords`). Estrelas em `xmp:Rating`,
+`MicrosoftPhoto:Rating` e `acdsee:rating`.
+
+- Ao gravar uma foto, as tags de **ave** que já estavam nela saem (ex.: uma árvore antiga
+  `Biota|Animais|Aves|…`), para não duplicar. As outras tags (locais, pessoas, eventos…) ficam.
+- Se a foto tiver também o sidecar `foto.CR3.xmp` (padrão do Digikam), fica um só: as tags
+  dele (menos as de ave) passam para o `foto.xmp` e ele vai para a Lixeira.
+- Foto marcada "Sem ave" recebe só o local. Gravar só estrelas não mexe nas tags.
+- Se a foto já tinha uma espécie nas tags, ela aparece como 1ª opção.
+- Rótulo próprio para a família (ex.: `Thraupidae (Sanhaços, Tiês, Saíras)`): preencha
+  `familias.csv`.
+
+## Testes
+
+`Testes.bat` → opção 1: testes rápidos de segurança (segundos, com arquivos criados na hora):
+RAW intocado, JPG com a imagem idêntica, tags e estrelas, caminhos com acento, busca.
+
+## Arquivos
+
+- `confirmar.py` + `confirmar.html`: a tela (servidor local em `127.0.0.1`).
+- `identificar.py`: detecção e sugestão de espécies (também roda sozinho no terminal:
+  `python identificar.py "C:\pasta" --local "Leandro Ferreira"`).
+- `catalogo.py`: pastas salvas e área de dados de cada pasta.
+- `taxonomia.py`: nomes, classificação, leitura e gravação do XMP (via ExifTool).
+- `localidade.py`: listas por estado (GBIF), municípios e mapa (IBGE), tags de local.
+- `metadados.py`: data, hora e GPS das fotos; sequências.
+- `memoria.py`: o que o programa aprende com as suas confirmações.
+- `renomear.py`: renomear as fotos de uma pasta.
+
+## Licença e créditos
+
+Bem-te-vi é software livre, sob a licença **GNU AGPL-3.0** (veja `LICENSE`), a mesma do
+Ultralytics YOLO, que ele usa.
+
+- [BioCLIP 2](https://imageomics.github.io/bioclip-2/) (Imageomics): MIT.
+- [Ultralytics YOLO11](https://github.com/ultralytics/ultralytics): AGPL-3.0.
+- [ExifTool](https://exiftool.org/) (Phil Harvey).
+- Dados: [GBIF](https://www.gbif.org/) (ocorrências), [eBird/Clements](https://www.birds.cornell.edu/clementschecklist/)
+  (taxonomia e nomes em português), [IBGE](https://www.ibge.gov.br/) (municípios e malha).

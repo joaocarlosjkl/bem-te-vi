@@ -1,0 +1,13 @@
+.venv/
+saida/
+__pycache__/
+*.pt
+*.tmp
+dados/
+# Dados pessoais do usuário (pastas, decisões, prévias) e resultados dos testes (nomes de fotos e locais)
+catalogo/
+testes/resultados/
+.claude/settings.local.json
+# Anotações de trabalho com caminhos e dados pessoais; backup pessoal
+CLAUDE.md
+Backup.bat

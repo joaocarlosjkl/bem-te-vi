@@ -1,0 +1,315 @@
+"""
+Bem-te-vi: testes rápidos (segundos). Garantem o que protege o acervo:
+RAW nunca alterado, JPG com a imagem idêntica, tags de ave trocadas sem perder as outras,
+estrelas, dois XMP viram um, caminhos com acento, e a lógica da busca.
+
+Usa só arquivos criados na hora (numa pasta temporária); nenhuma foto do acervo é tocada.
+O resultado vai para testes/resultados/<data>_rapidos.json e é comparado com o anterior.
+
+Uso:  python testes\\testes_rapidos.py
+"""
+
+import hashlib
+import json
+import shutil
+import sys
+import tempfile
+import time
+import traceback
+from datetime import datetime
+from pathlib import Path
+
+AQUI = Path(__file__).resolve().parent
+sys.path.insert(0, str(AQUI.parent))
+
+from PIL import Image  # noqa: E402
+
+import confirmar as C  # noqa: E402
+from taxonomia import (Taxonomia, especie_das_tags, estrelas_de, gravar_dentro_do_jpg, gravar_xmp,  # noqa: E402
+                       ler_xmp, rodar_exiftool)
+
+TAX = Taxonomia()
+LOCAL = ["Brasil", "Brasil|Minas Gerais", "Brasil|Minas Gerais|Leandro Ferreira"]
+VELHA = "Biota|Animais|Aves|Passeriformes|Thraupidae (Sanhaços, Tiês, Saíras)|Saíra-amarela (Stilpnia cayana)"
+TESTES = []
+
+
+def teste(f):
+    TESTES.append(f)
+    return f
+
+
+def sha(p: Path) -> str:
+    return hashlib.sha1(p.read_bytes()).hexdigest()
+
+
+def hs(x: Path) -> list[str]:
+    return ler_xmp(x)[0].get("XMP-lr:HierarchicalSubject", [])
+
+
+def exif(args: list[str]):
+    r = rodar_exiftool(["-overwrite_original", *args])
+    assert r.returncode == 0, r.stderr
+
+
+def raw_falso(d: Path, nome="foto.CR3") -> Path:
+    """Um "RAW" de mentira (bytes aleatórios): o programa nunca deve abrir para escrita."""
+    f = d / nome
+    f.write_bytes(bytes(range(256)) * 400)
+    return f
+
+
+def jpg_de_teste(d: Path, nome="foto.JPG") -> Path:
+    f = d / nome
+    img = Image.new("RGB", (240, 160))
+    img.putdata([(x % 256, y % 256, (x * y) % 256) for y in range(160) for x in range(240)])
+    img.save(f, quality=90)
+    return f
+
+
+# ---------------------------------------------------------------- gravação no XMP
+
+@teste
+def raw_nunca_e_alterado(d):
+    foto = raw_falso(d)
+    antes = sha(foto)
+    gravar_xmp(foto, TAX.caminho_tags("Turdus rufiventris") + LOCAL, [], None, estrelas=3)
+    assert sha(foto) == antes, "o RAW mudou!"
+    t, e = ler_xmp(d / "foto.xmp")
+    assert any("Turdus rufiventris" in x for x in t["XMP-lr:HierarchicalSubject"]), "espécie não foi para o foto.xmp"
+    assert e == 3, f"estrelas no xmp = {e}"
+
+
+@teste
+def gravar_dentro_de_raw_e_recusado(d):
+    foto = raw_falso(d)
+    try:
+        gravar_dentro_do_jpg(foto, ["Aves"], [], None, None, True)
+    except RuntimeError:
+        return
+    raise AssertionError("gravou dentro de um RAW")
+
+
+@teste
+def jpg_imagem_identica_e_tags_dentro(d):
+    jpg = jpg_de_teste(d)
+    exif([f"-XMP-lr:HierarchicalSubject+={VELHA}", "-XMP-lr:HierarchicalSubject+=Pessoas|Amigos|Jean",
+          "-XMP-dc:Subject+=Saíra-amarela (Stilpnia cayana)", "-IPTC:Keywords+=Saíra-amarela (Stilpnia cayana)",
+          "-charset", "iptc=utf8", str(jpg)])
+    pix = Image.open(jpg).tobytes()
+    gravar_xmp(jpg, TAX.caminho_tags("Thraupis sayaca") + LOCAL, [], None, estrelas=4)
+    assert Image.open(jpg).tobytes() == pix, "os pixels do JPG mudaram!"
+    t, e = ler_xmp(jpg)
+    h = t.get("XMP-lr:HierarchicalSubject", [])
+    assert not any(x.startswith("Biota|Animais|Aves") for x in h), "a árvore antiga de ave ficou dentro do JPG"
+    assert "Pessoas|Amigos|Jean" in h, "a tag de pessoa sumiu"
+    assert any("Thraupis sayaca" in x for x in h), "a espécie nova não entrou no JPG"
+    kw = t.get("IPTC:Keywords", [])
+    assert "Sanhaço-cinzento (Thraupis sayaca)" in kw, f"IPTC sem a espécie (ou acento errado): {kw}"
+    assert not any("Stilpnia" in k for k in kw), "a espécie antiga ficou no IPTC"
+    assert e == 4, f"estrelas dentro do JPG = {e}"
+    r = rodar_exiftool(["-s3", "-IFD0:Rating", "-IFD0:RatingPercent", "-XMP-microsoft:RatingPercent", str(jpg)])
+    assert r.stdout.split() == ["4", "75", "75"], f"campos de estrela: {r.stdout.split()}"
+    assert (d / "foto.xmp").exists(), "o JPG também deve ganhar o foto.xmp"
+
+
+@teste
+def tags_de_ave_antigas_saem_e_as_outras_ficam(d):
+    foto = raw_falso(d)
+    x = d / "foto.xmp"
+    exif([f"-XMP-lr:HierarchicalSubject+={VELHA}", "-XMP-lr:HierarchicalSubject+=Biota|Animais|Aves",
+          "-XMP-lr:HierarchicalSubject+=Brasil|Minas Gerais|Ouro Preto|Lavras Novas",
+          "-XMP-dc:Subject+=Aves", "-XMP-dc:Subject+=Lavras Novas", str(x)])
+    gravar_xmp(foto, TAX.caminho_tags("Stilpnia cayana") + LOCAL, [], None)
+    h = hs(x)
+    assert not any(t.startswith("Biota") for t in h), f"sobrou árvore antiga: {h}"
+    assert "Brasil|Minas Gerais|Ouro Preto|Lavras Novas" in h, "o local antigo (com Lugar) sumiu"
+    assert len(h) == len(set(h)), "tag repetida"
+
+
+@teste
+def mamifero_na_foto_mantem_biota(d):
+    foto = raw_falso(d)
+    x = d / "foto.xmp"
+    exif([f"-XMP-lr:HierarchicalSubject+={VELHA}", "-XMP-lr:HierarchicalSubject+=Biota|Animais|Mamíferos|Quati",
+          "-XMP-lr:HierarchicalSubject+=Biota|Animais", "-XMP-lr:HierarchicalSubject+=Biota", str(x)])
+    gravar_xmp(foto, TAX.caminho_tags("Stilpnia cayana"), [], None)
+    h = hs(x)
+    assert "Biota|Animais|Mamíferos|Quati" in h and "Biota" in h and "Biota|Animais" in h, h
+    assert VELHA not in h
+
+
+@teste
+def sem_ave_sem_local_nao_cria_arquivo(d):
+    foto = raw_falso(d)
+    assert gravar_xmp(foto, [], [], None) == ""
+    assert not (d / "foto.xmp").exists()
+
+
+@teste
+def so_estrelas_nao_mexe_nas_tags(d):
+    foto = raw_falso(d)
+    x = d / "foto.xmp"
+    exif([f"-XMP-lr:HierarchicalSubject+={VELHA}", "-XMP-lr:HierarchicalSubject+=Pessoas|Rita", str(x)])
+    antes = hs(x)
+    gravar_xmp(foto, [], [], None, estrelas=2, mexer_tags=False)
+    assert hs(x) == antes, "gravar só estrelas mudou as tags"
+    assert ler_xmp(x)[1] == 2
+
+
+@teste
+def dois_xmp_viram_um(d):
+    foto = raw_falso(d)
+    a, b = d / "foto.xmp", d / "foto.CR3.xmp"
+    exif(["-XMP-lr:HierarchicalSubject+=Brasil|Minas Gerais", str(a)])
+    exif(["-XMP-lr:HierarchicalSubject+=Pessoas|Rita", f"-XMP-lr:HierarchicalSubject+={VELHA}", "-XMP-xmp:Rating=5", str(b)])
+    gravar_xmp(foto, TAX.caminho_tags("Stilpnia cayana"), [], None, pasta_extra=d / "bk")
+    assert not b.exists() and (d / "bk" / "foto.CR3.xmp").exists(), "o 2º xmp não saiu da pasta"
+    h = hs(a)
+    assert "Pessoas|Rita" in h, "a tag do 2º xmp não veio"
+    assert not any(t.startswith("Biota") for t in h), "a árvore antiga de ave do 2º xmp veio junto"
+    assert ler_xmp(a)[1] == 5, "as estrelas do 2º xmp não vieram"
+
+
+@teste
+def regravar_nao_duplica(d):
+    foto = raw_falso(d)
+    novas = TAX.caminho_tags("Turdus rufiventris") + LOCAL
+    gravar_xmp(foto, novas, [], None)
+    gravar_xmp(foto, novas, novas, None)
+    t, _ = ler_xmp(d / "foto.xmp")
+    for campo, v in t.items():
+        assert len(v) == len(set(v)), f"duplicado em {campo}: {v}"
+
+
+@teste
+def caminho_com_acento(d):
+    p = d / "Pasta João Ação"
+    p.mkdir()
+    foto = raw_falso(p)
+    gravar_xmp(foto, TAX.caminho_tags("Turdus rufiventris"), [], None, estrelas=1)
+    assert ler_xmp(p / "foto.xmp")[1] == 1
+
+
+@teste
+def renomear_padrao_mesmo_segundo_e_sidecar(d):
+    import renomear
+
+    a, b = jpg_de_teste(d, "IMG_1.JPG"), jpg_de_teste(d, "IMG_2.JPG")
+    for f in (a, b):
+        exif(["-DateTimeOriginal=2026:03:28 13:16:40", "-Make=Canon", str(f)])
+    (d / "IMG_1.xmp").write_text('<x:xmpmeta xmlns:x="adobe:ns:meta/"/>', encoding="utf-8")
+    pix = Image.open(a).tobytes()
+    renomear.executar(str(d), "Leandro Ferreira")
+    nomes = sorted(p.name for p in d.iterdir())
+    esperado = ["20260328_131640_01_Leandro_Ferreira_Canon.JPG", "20260328_131640_Leandro_Ferreira_Canon.JPG",
+                "20260328_131640_Leandro_Ferreira_Canon.xmp"]
+    assert nomes == esperado, nomes
+    assert Image.open(d / esperado[1]).tobytes() == pix, "a foto mudou ao renomear"
+    assert not renomear.planejar(str(d), "Leandro Ferreira")["itens"], "renomear de novo mudaria nomes"
+
+
+# ---------------------------------------------------------------- leitura
+
+@teste
+def estrelas_dos_varios_campos(d):
+    assert estrelas_de({"XMP-microsoft:RatingPercent": 75}) == 4
+    assert estrelas_de({"IFD0:RatingPercent": 99}) == 5
+    assert estrelas_de({"XMP-xmp:Rating": -1}) == 0
+    assert estrelas_de({}) is None
+    assert estrelas_de({"XMP-acdsee:Rating": 2, "IFD0:Rating": 5}) == 2  # ordem do Digikam
+
+
+@teste
+def especie_das_tags_antigas_e_novas(d):
+    e = especie_das_tags([VELHA], TAX)
+    assert e and e["cientifico"] == "Stilpnia cayana", e
+    e = especie_das_tags(["Biota/Animais/Aves/Passeriformes/Turdidae/Sabiá-laranjeira"], TAX)
+    assert e and e["cientifico"] == "Turdus rufiventris", e
+    assert especie_das_tags(["Brasil|Minas Gerais"], TAX) is None
+
+
+# ---------------------------------------------------------------- busca
+
+def foto(esp=None, sug=None, estrelas=None, local="Leandro Ferreira - MG", extras=None, aves=1, decisao=True):
+    d = {"status": "confirmada", "cientifico": esp[0], "nome": esp[1], "familia": esp[2], "ordem": esp[3]} if esp and decisao else None
+    lista = [{"id": "1", "sugestoes": [sug] if sug else []}] + [{"id": str(i + 2), "sugestoes": []} for i in range(aves - 1)]
+    return {"decisao": d, "aves": lista, "decisoes_extras": extras or {}, "estrelas": estrelas, "estrelas_xmp": None,
+            "local_usado": {"rotulo": local, "municipio": local.split(" - ")[0], "uf_nome": "Minas Gerais", "uf": "MG"}}
+
+
+PARDAL = ("Passer domesticus", "pardal", "Passeridae", "Passeriformes")
+ROLINHA = ("Columbina talpacoti", "rolinha-roxa", "Columbidae", "Columbiformes")
+BEIJA = ("Eupetomena macroura", "beija-flor-tesoura", "Trochilidae", "Apodiformes")
+
+
+@teste
+def busca_varios_termos_local_e_estrelas(d):
+    c = lambda **k: C.criterios(k)
+    duas = foto(PARDAL, aves=2, extras={"2": {"status": "confirmada", "cientifico": ROLINHA[0], "nome": ROLINHA[1],
+                                              "familia": ROLINHA[2], "ordem": ROLINHA[3]}}, estrelas=4)
+    so_pardal = foto(PARDAL, estrelas=2)
+    beija_sp = foto(BEIJA, local="São Paulo - SP")
+    assert C.casa_busca(duas, c(texto="pardal e rolinha"))
+    assert not C.casa_busca(so_pardal, c(texto="pardal e rolinha"))
+    assert C.casa_busca(duas, c(etiquetas=["pardal", "rolinha", "Leandro Ferreira"]))
+    assert C.casa_busca(foto(BEIJA), c(texto="beija-flor em leandro ferreira"))
+    assert not C.casa_busca(beija_sp, c(texto="beija-flor em leandro ferreira"))
+    assert C.casa_busca(duas, c(texto="Columbidae"))  # família
+    assert C.casa_busca(duas, c(estrelas=4, op=">=")) and not C.casa_busca(so_pardal, c(estrelas=4, op=">="))
+    assert C.casa_busca(so_pardal, c(estrelas=2, op="=")) and C.casa_busca(so_pardal, c(estrelas=3, op="<="))
+    assert C.casa_busca(duas, c(varias=True)) and not C.casa_busca(so_pardal, c(varias=True))
+    pend = foto(decisao=False, sug={"cientifico": PARDAL[0], "nome": PARDAL[1], "familia": PARDAL[2], "ordem": PARDAL[3]})
+    assert C.casa_busca(pend, c(texto="pardal")) and not C.casa_busca(pend, c(texto="pardal", situacao="confirmadas"))
+    assert C.casa_busca(pend, c(situacao="pendentes")) and not C.casa_busca(duas, c(situacao="pendentes"))
+
+
+# ---------------------------------------------------------------- execução
+
+def rodar() -> dict:
+    res = {}
+    base = Path(tempfile.mkdtemp(prefix="bemtevi_testes_"))
+    try:
+        for f in TESTES:
+            d = base / f.__name__
+            d.mkdir()
+            t0 = time.time()
+            try:
+                f(d)
+                res[f.__name__] = {"ok": True, "s": round(time.time() - t0, 2)}
+                print(f"  ✓ {f.__name__}")
+            except Exception as e:
+                res[f.__name__] = {"ok": False, "erro": f"{type(e).__name__}: {e}", "s": round(time.time() - t0, 2)}
+                print(f"  ✗ {f.__name__}: {type(e).__name__}: {e}")
+                if "-v" in sys.argv:
+                    traceback.print_exc()
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+    return res
+
+
+def main():
+    print("Bem-te-vi: testes rápidos")
+    res = rodar()
+    ok = sum(r["ok"] for r in res.values())
+    print(f"\n{ok} de {len(res)} testes passaram.")
+    pasta = AQUI / "resultados"
+    pasta.mkdir(exist_ok=True)
+    anteriores = sorted(pasta.glob("*_rapidos.json"))
+    if anteriores:
+        ant = json.loads(anteriores[-1].read_text(encoding="utf-8"))["testes"]
+        quebrou = [n for n, r in res.items() if not r["ok"] and ant.get(n, {}).get("ok")]
+        voltou = [n for n, r in res.items() if r["ok"] and n in ant and not ant[n]["ok"]]
+        print(f"Comparando com {anteriores[-1].name}: "
+              + (f"PAROU de passar: {', '.join(quebrou)}. " if quebrou else "nada parou de passar. ")
+              + (f"Voltou a passar: {', '.join(voltou)}." if voltou else ""))
+    arq = pasta / f"{datetime.now():%Y-%m-%d_%H%M%S}_rapidos.json"
+    arq.write_text(json.dumps({"quando": datetime.now().isoformat(timespec="seconds"), "versao": C.VERSAO,
+                               "passaram": ok, "total": len(res), "testes": res}, ensure_ascii=False, indent=1),
+                   encoding="utf-8")
+    print(f"Resultado guardado em {arq}")
+    sys.exit(0 if ok == len(res) else 1)
+
+
+if __name__ == "__main__":
+    main()

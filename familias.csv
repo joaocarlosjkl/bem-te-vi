@@ -1,0 +1,6 @@
+# Rótulo de cada família na árvore de tags (opcional).
+# Formato: Família científica;Rótulo da tag
+# Sem linha aqui, a tag usa só o nome científico (ex.: Thraupidae).
+# Exemplo (tire o # do começo para valer):
+# Thraupidae;Thraupidae (Sanhaços, Tiês, Saíras)
+# Cracidae;Cracidae (Jacus, Aracuãs, Mutuns)

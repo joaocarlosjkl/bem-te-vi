@@ -1,0 +1,604 @@
+"""
+Taxonomia (nomes em português, ordem, família, gênero) e gravação das tags no XMP.
+
+- Nomes e classificação: taxonomia pública do eBird em pt_BR (dados/ebird_taxonomia_pt_BR.csv).
+- Tags: árvore Aves|<Ordem>|<Família>|<Gênero>|<Nome comum (Nome científico)>
+  (Classe > Ordem > Família > Gênero > Espécie), gravada no sidecar `foto.xmp` (nome
+  compatível com Lightroom e Digikam) nos campos digiKam:TagsList,
+  MicrosoftPhoto:LastKeywordXMP, lr:hierarchicalSubject e dc:subject.
+  Cada nível é uma tag distinta.
+- RAW (CR3, NEF...) NUNCA é alterado: recebe só o sidecar .xmp. JPG (exportação, não original)
+  recebe o mesmo também dentro do arquivo, só nos metadados, porque o Lightroom só lê de lá
+  Ver pode_gravar_dentro.
+"""
+
+import csv
+import os
+import shutil
+import subprocess
+import tempfile
+import unicodedata
+from pathlib import Path
+
+PASTA_DADOS = Path(__file__).parent / "dados"
+URL_EBIRD = "https://api.ebird.org/v2/ref/taxonomy/ebird?fmt=csv&locale=pt_BR"
+ARQ_EBIRD = PASTA_DADOS / "ebird_taxonomia_pt_BR.csv"
+URL_EBIRD_EN = "https://api.ebird.org/v2/ref/taxonomy/ebird?fmt=csv&locale=en"
+ARQ_EBIRD_EN = PASTA_DADOS / "ebird_taxonomia_en.csv"
+# Opcional: rótulo de cada família na árvore de tags (ex.: Thraupidae;Thraupidae (Sanhaços, Tiês, Saíras))
+ARQ_FAMILIAS = Path(__file__).parent / "familias.csv"
+
+RAIZ = ["Aves"]
+EXT_FOTOS = {".cr3", ".cr2", ".nef", ".arw", ".dng", ".orf", ".rw2", ".jpg", ".jpeg", ".tif", ".tiff", ".png"}
+
+
+def sem_acento(s: str) -> str:
+    """Minúsculo, sem acento, com hífen virando espaço (para a busca)."""
+    s = "".join(c for c in unicodedata.normalize("NFD", s) if unicodedata.category(c) != "Mn").lower()
+    return " ".join(s.replace("-", " ").split())
+
+
+def maiuscula(s: str) -> str:
+    return s[:1].upper() + s[1:] if s else s
+
+
+class Taxonomia:
+    def __init__(self):
+        self.por_cientifico: dict[str, dict] = {}
+        self.rotulo_familia = {}
+        for url, arq in ((URL_EBIRD, ARQ_EBIRD), (URL_EBIRD_EN, ARQ_EBIRD_EN)):
+            if not arq.exists():
+                import urllib.request
+
+                print(f"Baixando taxonomia do eBird ({arq.name}, uma vez só)...")
+                PASTA_DADOS.mkdir(exist_ok=True)
+                try:
+                    urllib.request.urlretrieve(url, arq)
+                except Exception as e:
+                    arq.unlink(missing_ok=True)
+                    print(f"  Não consegui baixar ({e}).")
+        if not ARQ_EBIRD.exists():
+            return
+        # O eBird devolve o nome em inglês quando não há tradução pt_BR: compara com a versão em inglês.
+        ingles = {}
+        self.por_ingles: dict[str, str] = {}  # nome em inglês -> científico (eBird)
+        if ARQ_EBIRD_EN.exists():
+            with open(ARQ_EBIRD_EN, encoding="utf-8") as f:
+                for l in csv.DictReader(f):
+                    ingles[l["SCIENTIFIC_NAME"]] = l["COMMON_NAME"].lower()
+                    if l["CATEGORY"] == "species":
+                        self.por_ingles[l["COMMON_NAME"].lower()] = l["SCIENTIFIC_NAME"]
+        with open(ARQ_EBIRD, encoding="utf-8") as f:
+            for l in csv.DictReader(f):
+                if l["CATEGORY"] != "species":
+                    continue
+                # Alguns nomes vêm com alternativas ("inhapim/rouxinol-do-rio-negro"). A barra
+                # separa níveis na árvore de tags do Digikam: fica só o primeiro nome.
+                self.por_cientifico[l["SCIENTIFIC_NAME"]] = {
+                    "cientifico": l["SCIENTIFIC_NAME"],
+                    "nome": l["COMMON_NAME"].split("/")[0].strip(),
+                    "nome_busca": l["COMMON_NAME"],
+                    "ordem": l["ORDER"],
+                    "familia": l["FAMILY_SCI_NAME"],
+                    "traduzido": l["COMMON_NAME"].lower() != ingles.get(l["SCIENTIFIC_NAME"], "").lower(),
+                }
+        if ARQ_FAMILIAS.exists():
+            with open(ARQ_FAMILIAS, encoding="utf-8-sig") as f:
+                for l in csv.reader(f, delimiter=";"):
+                    if len(l) >= 2 and l[0].strip() and not l[0].startswith("#"):
+                        self.rotulo_familia[l[0].strip()] = l[1].strip()
+
+    def resolver(self, cientifico: str, nome_en: str = "", familia: str = "") -> dict | None:
+        """Registro do eBird da espécie. O BioCLIP às vezes usa um nome científico antigo
+        (ex.: Aratinga aurea, Sturnella superciliaris). Tentativas, em ordem:
+          1. nome científico igual;
+          2. nome em inglês igual (se o 1 falhou, ou se o 1 deu uma espécie sem nome em
+             português e o 2 dá uma com nome em português: caso de espécie desmembrada);
+          3. mesma família e mesmo epíteto (gênero mudou), se houver uma única."""
+        t = self.por_cientifico.get(cientifico)
+        if nome_en and (not t or not t.get("traduzido")):
+            sci = self.por_ingles.get(nome_en.lower())
+            t2 = self.por_cientifico.get(sci) if sci else None
+            if t2 and (not t or t2.get("traduzido")):
+                t = t2
+        if not t and familia and " " in cientifico:
+            epiteto = cientifico.split()[-1]
+            iguais = [x for x in self.por_cientifico.values()
+                      if x["familia"] == familia and x["cientifico"].split()[-1] == epiteto]
+            if len(iguais) == 1:
+                t = iguais[0]
+        return t
+
+    def nome_pt(self, cientifico: str, nome_en: str = "") -> str:
+        """Nome em português, ou "" se o eBird não traduz (espécie de fora do Brasil)."""
+        t = self.resolver(cientifico, nome_en)
+        return t["nome"] if t and t.get("traduzido") else ""
+
+    def buscar(self, texto: str, prioridade: set | None = None, limite: int = 12) -> list[dict]:
+        """Busca por nome comum ou científico (sem ligar para acento/maiúscula)."""
+        q = sem_acento(texto.strip())
+        if len(q) < 2:
+            return []
+        if not hasattr(self, "_indice"):  # nomes já sem acento, preparados uma vez (era 0,2 s por busca)
+            self._indice = [(sem_acento(t["nome_busca"]), sem_acento(t["cientifico"]), t) for t in self.por_cientifico.values()]
+        achados = []
+        for alvo_n, alvo_c, t in self._indice:
+            if q in alvo_n or q in alvo_c:
+                pontos = (0 if alvo_n.startswith(q) or alvo_c.startswith(q) else 1,
+                          0 if prioridade and t["cientifico"] in prioridade else 1, len(alvo_n))
+                achados.append((pontos, t))
+        achados.sort(key=lambda x: x[0])
+        return [t for _, t in achados[:limite]]
+
+    def caminho_tags(self, cientifico: str, nome_pt: str = "", ordem: str = "", familia: str = "") -> list[str]:
+        """Lista de tags (do mais geral ao mais específico) para gravar. Cada item é um caminho "A|B|C"."""
+        t = self.por_cientifico.get(cientifico, {})
+        ordem = t.get("ordem") or ordem
+        familia = t.get("familia") or familia
+        nome_pt = nome_pt or t.get("nome", "")
+        genero = cientifico.split()[0]
+        rot_fam = self.rotulo_familia.get(familia, familia)
+        especie = f"{maiuscula(nome_pt)} ({cientifico})" if nome_pt else cientifico
+        # "/" e "|" separam níveis nos campos de tag: não podem aparecer dentro de um nível
+        limpa = lambda s: s.replace("/", "-").replace("|", "-").strip()
+        ordem, rot_fam, genero, especie = map(limpa, (ordem, rot_fam, genero, especie))
+        # Classe > Ordem > Família > Gênero > Espécie, cada nível como tag distinta
+        niveis = RAIZ + [ordem, rot_fam, genero, especie]
+        return ["|".join(niveis[:i]) for i in range(1, len(niveis) + 1)]
+
+
+# Espécies que o modelo (BioCLIP) não separa direito: quando ele sugere a da esquerda, a tela mostra
+# um alerta e oferece a da direita como opção. Chave = nome científico que o MODELO usa.
+# Para acrescentar casos: (espécie alternativa, texto do alerta).
+DESMEMBRADAS = {
+    "Icterus cayanensis": ("Icterus pyrrhopterus",
+                           "O modelo não separa o inhapim do encontro (hoje são espécies diferentes). "
+                           "Fora da Amazônia, costuma ser o encontro."),
+    "Icterus icterus": ("Icterus jamacaii",
+                        "O modelo confunde o corrupião com o sofrê (I. icterus, do norte). "
+                        "No Nordeste, Sudeste e Centro-Oeste, costuma ser o corrupião."),
+    "Icterus gularis": ("Icterus jamacaii", "Espécie de fora do Brasil: o modelo pode estar confundindo com o corrupião."),
+    "Icterus pectoralis": ("Icterus jamacaii", "Espécie de fora do Brasil: o modelo pode estar confundindo com o corrupião."),
+}
+
+
+def alertas_desmembradas(tax: "Taxonomia") -> dict:
+    """Para a tela: {nome do modelo: {"texto", "alternativa": {cientifico, nome, ordem, familia}}}."""
+    out = {}
+    for modelo, (alt, texto) in DESMEMBRADAS.items():
+        t = tax.resolver(alt)
+        if not t:
+            continue
+        a = {"cientifico": t["cientifico"], "nome": tax.nome_pt(t["cientifico"]) or t["nome"],
+             "ordem": t.get("ordem", ""), "familia": t.get("familia", ""), "nome_pt": True}
+        out[modelo] = {"texto": texto, "alternativa": a}
+        r = tax.resolver(modelo)  # também pelo nome já convertido (o eBird pode ter renomeado)
+        if r and r["cientifico"] != modelo:
+            out[r["cientifico"]] = out[modelo]
+    return out
+
+
+def sidecar(foto: Path) -> Path:
+    """foto.CR3 -> foto.xmp (nome compatível com Lightroom; o Digikam dele usa este modo)."""
+    return foto.with_suffix(".xmp")
+
+
+def para_lixeira(arquivo: Path) -> None:
+    """Manda o arquivo para a Lixeira do Windows (dá para recuperar). Fora do Windows, apaga."""
+    if os.name != "nt":
+        arquivo.unlink()
+        return
+    import ctypes
+    from ctypes import wintypes
+
+    class SHFILEOPSTRUCTW(ctypes.Structure):
+        _fields_ = [("hwnd", wintypes.HWND), ("wFunc", wintypes.UINT), ("pFrom", wintypes.LPCWSTR),
+                    ("pTo", wintypes.LPCWSTR), ("fFlags", ctypes.c_ushort), ("fAnyOperationsAborted", wintypes.BOOL),
+                    ("hNameMappings", ctypes.c_void_p), ("lpszProgressTitle", wintypes.LPCWSTR)]
+
+    FO_DELETE, FOF_SILENT, FOF_NOCONFIRMATION, FOF_ALLOWUNDO, FOF_NOERRORUI = 3, 0x4, 0x10, 0x40, 0x400
+    op = SHFILEOPSTRUCTW(None, FO_DELETE, str(arquivo.resolve()) + "\0", None,
+                         FOF_SILENT | FOF_NOCONFIRMATION | FOF_ALLOWUNDO | FOF_NOERRORUI, False, None, None)
+    if ctypes.windll.shell32.SHFileOperationW(ctypes.byref(op)) != 0 or arquivo.exists():
+        raise RuntimeError(f"não consegui mandar {arquivo.name} para a Lixeira")
+
+
+def sidecar_extra(foto: Path) -> Path | None:
+    """O outro sidecar que o Digikam cria no modo padrão (foto.CR3 -> foto.CR3.xmp), se existir.
+    O Bem-te-vi mantém um só: este vai para o backup quando a foto é gravada."""
+    extra = foto.with_name(foto.name + ".xmp")
+    return extra if extra.exists() and extra.resolve() != sidecar(foto).resolve() else None
+
+
+def especie_das_tags(tags: list[str], tax: "Taxonomia") -> dict | None:
+    """Espécie que já está nas tags de uma foto (árvore antiga Biota|Animais|Aves|... ou a nova Aves|...).
+
+    Pega a tag de ave mais funda e reconhece "Nome (Nome científico)" ou só o nome comum.
+    """
+    import re
+
+    aves = [t.replace("/", "|").split("|") for t in tags]
+    aves = sorted((n for n in aves if eh_tag_ave(n)), key=len, reverse=True)
+    for niveis in aves:
+        folha = niveis[-1].strip()
+        m = re.search(r"\(([A-Z][a-z]+ [a-z\-]+)\)\s*$", folha)
+        t = tax.resolver(m.group(1)) if m else None
+        if not t:
+            nome = sem_acento(re.sub(r"\s*\(.*\)\s*$", "", folha))
+            if not hasattr(tax, "_por_nome"):  # nome comum sem acento -> espécie (montado uma vez)
+                tax._por_nome = {}
+                for x in tax.por_cientifico.values():
+                    tax._por_nome.setdefault(sem_acento(x["nome"]), x)
+            t = tax._por_nome.get(nome)
+        if t:
+            return {"cientifico": t["cientifico"], "nome": tax.nome_pt(t["cientifico"]) or t["nome"],
+                    "ordem": t.get("ordem", ""), "familia": t.get("familia", ""), "tag": "|".join(niveis)}
+    return None
+
+
+# O que já foi lido de cada .xmp, enquanto o programa está aberto: {caminho: (data, tamanho, dados)}.
+# Trocar de pasta não chama o exiftool de novo se nenhum .xmp mudou (cada chamada custa ~0,4 s).
+_CACHE_XMP: dict[str, tuple] = {}
+# Também guardado em disco (a tela define o arquivo): ao abrir o programa de novo, a 1ª abertura de
+# cada pasta não precisa reler todos os .xmp (eram 2–4 s numa pasta de ~350 fotos).
+ARQ_CACHE_XMP: Path | None = None
+_cache_disco = {"carregado": False}
+_TRAVA_CACHE = __import__("threading").Lock()
+
+
+def _carregar_cache_xmp():
+    import json
+
+    _cache_disco["carregado"] = True
+    if ARQ_CACHE_XMP is None:
+        return
+    try:
+        for c, v in json.loads(ARQ_CACHE_XMP.read_text(encoding="utf-8")).items():
+            _CACHE_XMP.setdefault(c, tuple(v))
+    except (OSError, ValueError):
+        pass
+
+
+def _salvar_cache_xmp():
+    import json
+
+    if ARQ_CACHE_XMP is None:
+        return
+    with _TRAVA_CACHE:
+        try:
+            ARQ_CACHE_XMP.parent.mkdir(parents=True, exist_ok=True)
+            tmp = ARQ_CACHE_XMP.with_name(ARQ_CACHE_XMP.name + f".{os.getpid()}.tmp")
+            tmp.write_text(json.dumps(_CACHE_XMP, ensure_ascii=False), encoding="utf-8")
+            tmp.replace(ARQ_CACHE_XMP)
+        except OSError:
+            pass
+
+
+def ler_xmp_varios(xmps: list[Path], exiftool: str | None = None) -> dict[str, dict]:
+    """Tags hierárquicas e estrelas de vários .xmp numa chamada só do exiftool (só leitura).
+    {caminho normalizado: {"tags": [...], "estrelas": n ou None}}. Usa o que já foi lido se o
+    arquivo não mudou."""
+    import json
+
+    if not _cache_disco["carregado"]:
+        _carregar_cache_xmp()
+    out, ler = {}, []
+    for x in xmps:
+        try:
+            st = os.stat(x)
+        except OSError:
+            continue
+        c = os.path.normcase(os.path.abspath(str(x)))
+        guardado = _CACHE_XMP.get(c)
+        if guardado and guardado[0] == st.st_mtime and guardado[1] == st.st_size:
+            out[c] = guardado[2]
+        else:
+            ler.append((x, c, st))
+    if not ler:
+        return out
+    try:
+        r = rodar_exiftool(["-j", "-n", "-G1", "-XMP-lr:HierarchicalSubject", "-XMP-digiKam:TagsList",
+                            "-XMP-microsoft:LastKeywordXMP", *[f"-{c}" for c in CAMPOS_ESTRELAS[:3]],
+                            *[str(x) for x, _, _ in ler]], exiftool)
+        dados = json.loads(r.stdout or "[]")
+    except Exception:
+        return out
+    lidos = {}
+    for d in dados:
+        tags = []
+        for c in ("XMP-lr:HierarchicalSubject", "XMP-digiKam:TagsList", "XMP-microsoft:LastKeywordXMP"):
+            v = d.get(c)
+            tags += [str(x) for x in (v if isinstance(v, list) else [v])] if v is not None else []
+        lidos[os.path.normcase(os.path.abspath(d.get("SourceFile", "")))] = {"tags": tags, "estrelas": estrelas_de(d)}
+    for x, c, st in ler:
+        if c in lidos:
+            _CACHE_XMP[c] = (st.st_mtime, st.st_size, lidos[c])
+            out[c] = lidos[c]
+    if lidos:
+        _salvar_cache_xmp()
+    return out
+
+
+def _args_tags(tags: list[str], op: str, jpg: bool = False) -> list[str]:
+    a = []
+    for t in tags:
+        partes = t.split("|")
+        campos = [("XMP-digiKam:TagsList", "/".join(partes)),
+                  ("XMP-microsoft:LastKeywordXMP", "/".join(partes)),
+                  ("XMP-lr:HierarchicalSubject", "|".join(partes)),
+                  ("XMP-dc:Subject", partes[-1])]
+        if jpg:  # dentro do JPG o Lightroom e o Digikam também usam as palavras-chave IPTC
+            campos.append(("IPTC:Keywords", partes[-1]))
+        for campo, valor in campos:
+            a.append(f"-{campo}{op}={valor}")
+    return a
+
+
+# campo -> separador de níveis; None = só o último nível (nome solto); "*" = todos os níveis soltos
+CAMPOS_TAGS = {
+    "XMP-digiKam:TagsList": "/",
+    "XMP-microsoft:LastKeywordXMP": "/",
+    "XMP-lr:HierarchicalSubject": "|",
+    "XMP-dc:Subject": None,
+}
+# Dentro do JPG há mais dois: palavras-chave IPTC e uma lista antiga do Lightroom
+CAMPOS_TAGS_JPG = {**CAMPOS_TAGS, "IPTC:Keywords": None, "XMP-lr:WeightedFlatSubject": "*"}
+
+# Só estes podem ser alterados por dentro. RAW (CR3, NEF...) NUNCA: só o sidecar .xmp.
+EXT_GRAVAR_DENTRO = {".jpg", ".jpeg"}
+
+
+def pode_gravar_dentro(foto: Path) -> bool:
+    """JPG pode receber as tags dentro do arquivo (são exportações, não originais). RAW nunca."""
+    return foto.suffix.lower() in EXT_GRAVAR_DENTRO
+
+
+def rodar_exiftool(args: list[str], exiftool: str | None = None) -> subprocess.CompletedProcess:
+    """Roda o exiftool com os argumentos num arquivo UTF-8. Caminhos e tags com acento
+    (ex.: "Viagem São João") chegam certos; na linha de comando, o Windows os estraga."""
+    with tempfile.NamedTemporaryFile("w", suffix=".args", delete=False, encoding="utf-8") as f:
+        # IPTC em UTF-8 mesmo quando o arquivo não diz (Lightroom/Digikam gravam assim); sem isso,
+        # "Saíra" lido de um JPG sem a marca de charset vira "SaÃ­ra" e a tag antiga não sai
+        f.write("\n".join(["-charset", "filename=utf8", "-charset", "iptc=utf8", *args]))
+        arq = f.name
+    try:
+        return subprocess.run([exiftool or achar_exiftool(), "-@", arq], capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL)
+    finally:
+        Path(arq).unlink(missing_ok=True)
+
+
+# Estrelas: os campos que o Digikam lê, na mesma ordem (o Lightroom usa o xmp:Rating).
+# Os de % (MicrosoftPhoto e EXIF RatingPercent) usam 1/25/50/75/99.
+CAMPOS_ESTRELAS = ["XMP-xmp:Rating", "XMP-acdsee:Rating", "XMP-microsoft:RatingPercent",
+                   "IFD0:Rating", "IFD0:RatingPercent"]
+PCT_ESTRELAS = {0: 0, 1: 1, 2: 25, 3: 50, 4: 75, 5: 99}
+
+
+def _num(v) -> float | None:
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def estrelas_de(d: dict) -> int | None:
+    """Estrelas (0 a 5) a partir dos campos lidos pelo exiftool (-G1 -n). None se nenhum existe.
+    -1 (rejeitada, em alguns programas) vira 0."""
+    for campo in CAMPOS_ESTRELAS:
+        v = _num(d.get(campo))
+        if v is None:
+            continue
+        if campo.endswith("Percent"):
+            v = 0 if v <= 0 else 1 if v < 13 else 2 if v < 38 else 3 if v < 63 else 4 if v < 88 else 5
+        return max(0, min(5, int(round(v))))
+    return None
+
+
+def ler_xmp(xmp: Path, exiftool: str | None = None) -> tuple[dict[str, list[str]], int | None]:
+    """Tags (por campo) e estrelas que já estão no .xmp, ou dentro do JPG (só leitura).
+    ({}, None) se não existe."""
+    import json
+
+    if not xmp.exists():
+        return {}, None
+    campos = CAMPOS_TAGS_JPG if pode_gravar_dentro(xmp) else CAMPOS_TAGS
+    r = rodar_exiftool(["-j", "-n", "-struct", "-G1", *[f"-{c}" for c in campos],
+                        *[f"-{c}" for c in CAMPOS_ESTRELAS], str(xmp)], exiftool)
+    if r.returncode != 0:
+        raise RuntimeError(f"exiftool não conseguiu ler {xmp.name}: {r.stderr.strip()}")
+    d = (json.loads(r.stdout or "[]") or [{}])[0]
+    out = {}
+    for campo in campos:
+        v = d.get(campo)
+        if v is None:
+            continue
+        out[campo] = [str(x) for x in (v if isinstance(v, list) else [v])]
+    return out, estrelas_de(d)
+
+
+def ler_tags_xmp(xmp: Path, exiftool: str | None = None) -> dict[str, list[str]]:
+    """Tags que já estão no .xmp, por campo (só leitura). {} se o arquivo não existe."""
+    return ler_xmp(xmp, exiftool)[0]
+
+
+def eh_tag_ave(niveis: list[str]) -> bool:
+    """Tag de ave: árvore antiga (Biota|Animais|Aves|...) ou a nova (Aves|...)."""
+    return niveis[:3] == ["Biota", "Animais", "Aves"] or niveis[:1] == ["Aves"]
+
+
+def tags_ave_a_remover(existentes: dict[str, list[str]], campos: dict | None = None) -> list[str]:
+    """Argumentos do exiftool que tiram as tags de ave que já estão no .xmp (ou dentro do JPG).
+
+    Tira tudo de Biota|Animais|Aves para baixo (e a árvore nova Aves|...). Biota|Animais e Biota
+    saem só se não sobrar outra tag embaixo deles (ex.: um mamífero na mesma foto). No dc:Subject
+    e no IPTC sai o nome solto (ex.: "Aves", "Saíra-amarela (...)"), se nenhuma tag que fica usar
+    o mesmo nome. Todas as outras tags (locais, pessoas, eventos...) ficam.
+    """
+    campos = campos or CAMPOS_TAGS
+    caminhos = set()
+    for campo, sep in campos.items():
+        if sep and sep != "*":
+            caminhos |= {tuple(t.split(sep)) for t in existentes.get(campo, [])}
+    sair = {c for c in caminhos if eh_tag_ave(list(c))}
+    ficam = caminhos - sair
+    for pai in (("Biota", "Animais"), ("Biota",)):
+        if pai in ficam and not any(len(c) > len(pai) and c[:len(pai)] == pai for c in ficam):
+            ficam.discard(pai)
+            sair.add(pai)
+    folhas_ficam = {c[-1] for c in ficam}
+    niveis_ficam = {n for c in ficam for n in c}
+    args = []
+    for campo, sep in campos.items():
+        atuais = set(existentes.get(campo, []))
+        if sep == "*":  # lista solta com os nomes de todos os níveis
+            for v in sorted({n for c in sair for n in c}):
+                if v in atuais and v not in niveis_ficam:
+                    args.append(f"-{campo}-={v}")
+            continue
+        for c in sorted(sair):
+            valor = c[-1] if sep is None else sep.join(c)
+            if valor in atuais and (sep is not None or valor not in folhas_ficam):
+                args.append(f"-{campo}-={valor}")
+    return args
+
+
+def achar_exiftool() -> str:
+    """Caminho do exiftool: no PATH ou no local padrão de instalação."""
+    import shutil as _sh
+
+    padrao = Path(r"C:\Program Files\exiftool\exiftool.exe")
+    return _sh.which("exiftool") or (str(padrao) if padrao.exists() else "exiftool")
+
+
+def tags_sem_ave(existentes: dict[str, list[str]], incluir_aves: bool = False) -> list[str]:
+    """Argumentos do exiftool que acrescentam as tags de `existentes` que NÃO são de ave
+    (usado para trazer as tags do outro sidecar antes de mandá-lo para o backup).
+    `incluir_aves`: traz todas (quando a gravação não mexe na espécie, ex.: só estrelas)."""
+    sai = set() if incluir_aves else set(tags_ave_a_remover(existentes))
+    args = []
+    for campo, valores in existentes.items():
+        for v in valores:
+            if f"-{campo}-={v}" not in sai:
+                args += [f"-{campo}-={v}", f"-{campo}+={v}"]  # tira antes de pôr: evita duplicar
+    return args
+
+
+def _operacoes(atuais: dict, novas: list[str], antigas: list[str], estrelas: int | None,
+               mexer_tags: bool, jpg: bool) -> list[str]:
+    """Argumentos do exiftool para trocar as tags e as estrelas (no .xmp ou dentro do JPG)."""
+    ops = []
+    if mexer_tags:
+        remover = [t for t in antigas if t not in novas]
+        ops += _args_tags(remover, "-", jpg)
+        # Tags de ave que já estavam (árvore antiga do Digikam ou outra espécie): saem
+        ops += tags_ave_a_remover(atuais, CAMPOS_TAGS_JPG if jpg else CAMPOS_TAGS)
+        ops += _args_tags(novas, "-", jpg)  # tira antes de pôr: evita duplicar
+        ops += _args_tags(novas, "+", jpg)
+        if jpg and novas:
+            ops.append("-IPTC:CodedCharacterSet=UTF8")  # acentos certos nas palavras-chave IPTC
+    if estrelas is not None:  # os mesmos campos que o Digikam grava (no JPG, também no EXIF)
+        ops += [f"-XMP-xmp:Rating={estrelas}", f"-XMP-acdsee:Rating={estrelas}",
+                f"-XMP-microsoft:RatingPercent={PCT_ESTRELAS.get(estrelas, 0)}"]
+        if jpg:
+            ops += [f"-IFD0:Rating={estrelas}", f"-IFD0:RatingPercent={PCT_ESTRELAS.get(estrelas, 0)}"]
+    return ops
+
+
+def _sem_repetir(ops: list[str]) -> list[str]:
+    """O exiftool aplica todos os "+=" depois dos "-=": um mesmo valor acrescentado duas vezes
+    (ex.: veio do outro sidecar e também das tags novas) ficaria duplicado."""
+    vistos, out = set(), []
+    for a in ops:
+        if a.split("=", 1)[0].endswith("+"):
+            if a in vistos:
+                continue
+            vistos.add(a)
+        out.append(a)
+    return out
+
+
+def gravar_dentro_do_jpg(foto: Path, novas: list[str], antigas: list[str], pasta_backup: Path | None,
+                         estrelas: int | None, mexer_tags: bool, exiftool: str | None = None) -> bool:
+    """Grava as mesmas tags/estrelas DENTRO do JPG (só metadados; a imagem não muda).
+    O Lightroom só lê os metadados de dentro do JPG. RAW é recusado sempre."""
+    if not pode_gravar_dentro(foto):
+        raise RuntimeError(f"Recusado: só JPG pode ser alterado por dentro ({foto.name})")
+    atuais, _ = ler_xmp(foto, exiftool)
+    ops = _sem_repetir(_operacoes(atuais, novas, antigas, estrelas, mexer_tags, jpg=True))
+    if not ops:
+        return False
+    if pasta_backup is not None:
+        pasta_backup.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(foto, pasta_backup / foto.name)
+    r = rodar_exiftool(["-overwrite_original", "-m", *ops, str(foto)], exiftool)
+    if r.returncode != 0 or "error" in (r.stderr or "").lower():
+        raise RuntimeError(f"exiftool falhou dentro de {foto.name}: {r.stderr.strip() or r.stdout.strip()}")
+    return True
+
+
+def gravar_xmp(foto: Path, novas: list[str], antigas: list[str], pasta_backup: Path | None,
+               exiftool: str | None = None, pasta_extra: Path | None = None,
+               estrelas: int | None = None, mexer_tags: bool = True) -> str:
+    """Grava as tags (e as estrelas) no sidecar foto.xmp. RAW nunca é alterado; JPG recebe
+    o mesmo também dentro do arquivo (ver gravar_dentro_do_jpg), como o Digikam dele faz.
+
+    `estrelas`: 0 a 5 (None = não mexe). `mexer_tags=False`: só estrelas; as tags ficam como estão.
+
+    `antigas`: tags que NÓS gravamos antes e devem sair (ex.: local trocado).
+    Tags de ave que já estejam no .xmp saem sempre (ver tags_ave_a_remover): a foto fica só
+    com a espécie confirmada agora (ou sem ave). As outras tags ficam.
+    Antes de alterar um .xmp que já existe, guarda uma cópia em `pasta_backup`
+    (None = sem backup).
+    Um sidecar só: se existir também foto.CR3.xmp (modo padrão do Digikam), as tags dele que não
+    são de ave vêm para o foto.xmp (ou ele vira o foto.xmp, se este não existir) e ele vai para
+    `pasta_extra` (padrão: <pasta da foto>\\backup_xmp\\<data_hora>\\).
+    Devolve o caminho do .xmp gravado.
+    """
+    from datetime import datetime
+
+    xmp = sidecar(foto)
+    if xmp.suffix.lower() != ".xmp" or xmp.resolve() == foto.resolve():
+        raise RuntimeError(f"Recusado: destino não é um .xmp ({xmp})")
+    extra = sidecar_extra(foto)
+    if xmp.exists() and pasta_backup is not None:
+        pasta_backup.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(xmp, pasta_backup / xmp.name)
+
+    tags = []
+    criado_do_extra = False
+    estrelas_extra = None
+    if extra is not None:
+        if xmp.exists():
+            tags_extra, estrelas_extra = ler_xmp(extra, exiftool)
+            tags += tags_sem_ave(tags_extra, incluir_aves=not mexer_tags)
+        else:
+            shutil.copy2(extra, xmp)  # guarda tudo o que o outro tinha (nota, rótulos, rostos...)
+            criado_do_extra = True
+
+    tags_atuais, estrelas_atuais = ler_xmp(xmp, exiftool)
+    estrelas_escolhidas = estrelas
+    # Estrelas: as escolhidas agora; se não escolheu e só o outro sidecar tinha, vêm de lá
+    if estrelas is None and estrelas_atuais is None and estrelas_extra is not None:
+        estrelas = estrelas_extra
+    tags += _operacoes(tags_atuais, novas, antigas, estrelas, mexer_tags, jpg=False)
+    if not xmp.exists() and not ((mexer_tags and novas) or estrelas):
+        if pode_gravar_dentro(foto) and mexer_tags:  # ex.: "sem ave" sem local: ainda limpa as aves do JPG
+            gravar_dentro_do_jpg(foto, novas, antigas, pasta_backup, estrelas_escolhidas, mexer_tags, exiftool)
+        return ""  # nada a gravar nem a limpar no sidecar
+    tags = _sem_repetir(tags)
+    r = rodar_exiftool(["-overwrite_original", "-m", *tags, str(xmp)], exiftool) if tags else None
+    if r is not None and (r.returncode != 0 or "error" in (r.stderr or "").lower()):
+        if criado_do_extra:
+            xmp.unlink(missing_ok=True)  # volta como estava
+        raise RuntimeError(f"exiftool falhou em {xmp.name}: {r.stderr.strip() or r.stdout.strip()}")
+    if extra is not None:
+        if pasta_extra is None:  # o 2º sidecar já foi juntado ao foto.xmp: vai para a Lixeira (recuperável)
+            para_lixeira(extra)
+        else:
+            pasta_extra.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(extra), str(pasta_extra / extra.name))
+    # JPG: o mesmo também dentro do arquivo (o Lightroom só lê de dentro do JPG)
+    if pode_gravar_dentro(foto):
+        gravar_dentro_do_jpg(foto, novas, antigas, pasta_backup, estrelas_escolhidas, mexer_tags, exiftool)
+    return str(xmp)

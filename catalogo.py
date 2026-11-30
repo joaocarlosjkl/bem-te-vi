@@ -1,0 +1,278 @@
+"""
+Bem-te-vi: catálogo — pastas de fotos, configuração e área de dados de cada pasta.
+
+- catalogo/config.json: pastas-raiz escolhidas pelo usuário e a última pasta aberta.
+- catalogo/pastas/<nome>_<código>/: arquivos de trabalho de cada pasta de fotos
+  (resultados, decisões, recortes, prévias). Nada disso vai para dentro do acervo;
+  nas pastas de fotos só entra o foto.xmp, quando o usuário manda gravar.
+"""
+
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+AQUI = Path(__file__).parent
+PASTA_CATALOGO = AQUI / "catalogo"
+ARQ_CONFIG = PASTA_CATALOGO / "config.json"
+
+EXT_RAW = {".cr3", ".cr2", ".nef", ".arw", ".dng", ".orf", ".rw2"}
+EXT_JPG = {".jpg", ".jpeg", ".png", ".tif", ".tiff"}
+EXT_FOTOS = EXT_RAW | EXT_JPG
+EXT_VIDEO = {".mp4", ".mov", ".avi", ".mts", ".m2ts", ".mkv", ".wmv", ".3gp", ".m4v", ".mpg", ".mpeg", ".webm"}
+EXT_AUDIO = {".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg", ".wma", ".amr", ".opus"}
+# Subpastas criadas pelo botão "Separar áudio e vídeo"
+PASTA_VIDEO, PASTA_AUDIO = "Vídeos", "Áudios"
+# Pastas que não aparecem na árvore
+IGNORAR = {"backup_xmp", "$recycle.bin", "system volume information"}
+
+
+def _ler_json(arq: Path, padrao):
+    try:
+        return json.loads(arq.read_text(encoding="utf-8-sig"))  # aceita arquivo salvo com BOM (Bloco de Notas)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return padrao
+
+
+def ler_config() -> dict:
+    c = _ler_json(ARQ_CONFIG, {})
+    c.setdefault("raizes", [])
+    c.setdefault("ultima", None)
+    return c
+
+
+def salvar_config(c: dict):
+    PASTA_CATALOGO.mkdir(exist_ok=True)
+    tmp = ARQ_CONFIG.with_suffix(".tmp")
+    tmp.write_text(json.dumps(c, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp.replace(ARQ_CONFIG)
+
+
+def normalizar(caminho: str) -> str:
+    return str(Path(os.path.abspath(caminho)))
+
+
+def pasta_dados(pasta: str | Path) -> Path:
+    """Área de dados do Bem-te-vi para uma pasta de fotos (sempre a mesma para o mesmo caminho)."""
+    p = normalizar(str(pasta))
+    cod = hashlib.sha1(os.path.normcase(p).encode("utf-8")).hexdigest()[:10]
+    nome = re.sub(r"[^\w\- ]", "_", Path(p).name)[:40].strip() or "raiz"
+    return PASTA_CATALOGO / "pastas" / f"{nome}_{cod}"
+
+
+def eh_foto(nome: str) -> bool:
+    return os.path.splitext(nome)[1].lower() in EXT_FOTOS
+
+
+def _resumo(caminho: str) -> dict:
+    """Informações de uma pasta para a árvore: fotos, subpastas, se já foi identificada e quantas decididas."""
+    fotos, tem_sub = 0, False
+    try:
+        with os.scandir(caminho) as it:
+            for e in it:
+                try:
+                    if e.is_dir(follow_symlinks=False):
+                        if not e.name.startswith(".") and e.name.lower() not in IGNORAR:
+                            tem_sub = True
+                    elif eh_foto(e.name):
+                        fotos += 1
+                except OSError:
+                    pass
+        acessivel = True
+    except OSError:
+        acessivel = False
+    dados = pasta_dados(caminho)
+    identificada = (dados / "resultados.json").exists()
+    decididas = len(_ler_json(dados / "confirmacoes.json", {})) if identificada else 0
+    return {"caminho": normalizar(caminho), "nome": Path(caminho).name or caminho, "fotos": fotos,
+            "tem_sub": tem_sub, "identificada": identificada, "decididas": decididas, "acessivel": acessivel}
+
+
+def fotos_da_pasta(caminho: str) -> list[str]:
+    """Nomes das fotos direto na pasta (sem subpastas), em ordem de nome."""
+    try:
+        with os.scandir(caminho) as it:
+            return sorted((e.name for e in it if e.is_file() and eh_foto(e.name)), key=str.lower)
+    except OSError:
+        return []
+
+
+def _tipo_midia(nome: str) -> str | None:
+    ext = os.path.splitext(nome)[1].lower()
+    return "video" if ext in EXT_VIDEO else "audio" if ext in EXT_AUDIO else None
+
+
+def lista_midias(caminho: str) -> list[dict]:
+    """Vídeos e áudios direto na pasta: [{"nome", "tipo", "tamanho"}] em ordem de nome (só olha o nome, rápido)."""
+    out = []
+    try:
+        with os.scandir(caminho) as it:
+            for e in it:
+                t = e.is_file() and _tipo_midia(e.name)
+                if t:
+                    out.append({"nome": e.name, "tipo": t, "tamanho": e.stat().st_size})
+    except OSError:
+        pass
+    return sorted(out, key=lambda m: m["nome"].lower())
+
+
+def midias_da_pasta(caminho: str) -> dict:
+    """Quantos vídeos e áudios estão direto na pasta."""
+    n = {"video": 0, "audio": 0}
+    try:
+        with os.scandir(caminho) as it:
+            for e in it:
+                t = e.is_file() and _tipo_midia(e.name)
+                if t:
+                    n[t] += 1
+    except OSError:
+        pass
+    return n
+
+
+def separar_midias(caminho: str) -> dict:
+    """Move os vídeos e áudios da pasta para as subpastas "Vídeos" e "Áudios" (cria se precisar).
+
+    Vão junto os arquivos que acompanham cada um: video.MP4.xmp, video.THM/.LRV e video.xmp
+    (este só se nenhuma foto tiver o mesmo nome). Nada é apagado nem sobrescrito: se já existir
+    um arquivo com o mesmo nome no destino, aquele fica onde está e aparece em "pulados".
+    """
+    import shutil
+
+    pasta = Path(normalizar(caminho))
+    arquivos = [e for e in pasta.iterdir() if e.is_file()]
+    por_nome = {a.name.lower(): a for a in arquivos}
+    stems_fotos = {a.stem.lower() for a in arquivos if eh_foto(a.name)}
+    movidos, pulados = [], []
+    for a in arquivos:
+        tipo = _tipo_midia(a.name)
+        if not tipo or not a.exists():
+            continue
+        destino = pasta / (PASTA_VIDEO if tipo == "video" else PASTA_AUDIO)
+        junto = [a]
+        for nome in (a.name + ".xmp", a.stem + ".thm", a.stem + ".lrv"):
+            if nome.lower() in por_nome:
+                junto.append(por_nome[nome.lower()])
+        if a.stem.lower() not in stems_fotos and (a.stem + ".xmp").lower() in por_nome:
+            junto.append(por_nome[(a.stem + ".xmp").lower()])
+        junto = [x for x in dict.fromkeys(junto) if x.exists()]  # (dois vídeos com o mesmo .THM)
+        if any((destino / x.name).exists() for x in junto):
+            pulados.append(a.name)
+            continue
+        destino.mkdir(exist_ok=True)
+        for x in junto:
+            shutil.move(str(x), str(destino / x.name))
+        movidos.append(a.name)
+    return {"movidos": movidos, "pulados": pulados}
+
+
+def miniatura(pasta: str, arquivo: str, grande: bool = False) -> bytes:
+    """JPEG reduzido de uma foto da pasta (para ver as fotos antes de identificar).
+
+    Só lê a foto. Fica guardado em catalogo/pastas/<pasta>/miniaturas/ e é refeito se a foto mudar.
+    """
+    import io
+    import threading
+
+    from identificar import abrir_imagem
+
+    if not arquivo or arquivo != os.path.basename(arquivo) or not eh_foto(arquivo):
+        raise ValueError("arquivo inválido")
+    foto = Path(normalizar(pasta)) / arquivo
+    tam = 1600 if grande else 360
+    destino = pasta_dados(pasta) / "miniaturas" / ("g" if grande else "p") / (arquivo + ".jpg")
+    try:
+        if destino.stat().st_mtime >= foto.stat().st_mtime:
+            return destino.read_bytes()
+    except OSError:
+        pass
+    img = abrir_imagem(foto, reduzir=tam)
+    img.thumbnail((tam, tam))
+    buf = io.BytesIO()
+    img.save(buf, "JPEG", quality=85)
+    dados = buf.getvalue()
+    try:
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        tmp = destino.with_name(f"{destino.name}.{threading.get_ident()}.tmp")
+        tmp.write_bytes(dados)
+        tmp.replace(destino)
+    except OSError:
+        pass  # sem cache desta vez; a imagem vai assim mesmo
+    return dados
+
+
+def fotos_identificadas(caminho: str) -> set[str]:
+    """Nomes das fotos que já estão no resultados.json da pasta (vazio se não identificada)."""
+    r = _ler_json(pasta_dados(caminho) / "resultados.json", {})
+    return {f["arquivo"] for f in r.get("fotos", [])}
+
+
+def info_pasta(caminho: str) -> dict:
+    """Para o menu do botão direito: fotos, se já foi identificada, fotos novas e vídeos/áudios."""
+    caminho = normalizar(caminho)
+    no_disco = fotos_da_pasta(caminho)
+    ja = fotos_identificadas(caminho)
+    identificada = (pasta_dados(caminho) / "resultados.json").exists()
+    return {"caminho": caminho, "fotos": len(no_disco), "identificada": identificada,
+            "novas": len([a for a in no_disco if a not in ja]) if identificada else 0,
+            "midias": midias_da_pasta(caminho)}
+
+
+def buscar_pastas(raizes: list[str], texto: str, limite: int = 60, segundos: float = 4.0) -> list[dict]:
+    """Pastas (dentro das pastas-raiz) cujo nome contém o texto, sem ligar para acento/maiúscula."""
+    import time
+    import unicodedata
+
+    norm = lambda s: "".join(c for c in unicodedata.normalize("NFD", s.lower()) if unicodedata.category(c) != "Mn")
+    q = norm(texto.strip())
+    if len(q) < 2:
+        return []
+    fim = time.time() + segundos
+    achadas = []
+    for raiz in raizes:
+        from collections import deque
+
+        fila = deque([raiz])  # por níveis: as pastas mais "de cima" aparecem primeiro
+        while fila and len(achadas) < limite and time.time() < fim:
+            atual = fila.popleft()
+            try:
+                with os.scandir(atual) as it:
+                    subs = sorted((e.path for e in it if e.is_dir(follow_symlinks=False)
+                                   and not e.name.startswith(".") and e.name.lower() not in IGNORAR),
+                                  key=lambda p: Path(p).name.lower())
+            except OSError:
+                continue
+            for s in subs:
+                if q in norm(Path(s).name):
+                    r = _resumo(s)
+                    r["onde"] = str(Path(s).parent)
+                    achadas.append(r)
+            fila.extend(subs)
+    return achadas[:limite]
+
+
+def subpastas(caminho: str) -> list[dict]:
+    try:
+        with os.scandir(caminho) as it:
+            nomes = sorted((e.path for e in it if e.is_dir(follow_symlinks=False)
+                            and not e.name.startswith(".") and e.name.lower() not in IGNORAR),
+                           key=lambda p: Path(p).name.lower())
+    except OSError:
+        return []
+    return [_resumo(p) for p in nomes]
+
+
+def raizes(config: dict) -> list[dict]:
+    return [_resumo(r) for r in config["raizes"]]
+
+
+def escolher_pasta_windows() -> str:
+    """Abre a janela do Windows para escolher uma pasta. Devolve '' se cancelar."""
+    codigo = ("import tkinter as tk; from tkinter import filedialog; r = tk.Tk(); r.withdraw(); "
+              "r.attributes('-topmost', True); print(filedialog.askdirectory(title='Bem-te-vi: escolha uma pasta de fotos') or '')")
+    r = subprocess.run([sys.executable, "-c", codigo], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    escolhida = (r.stdout or "").strip()
+    return normalizar(escolhida) if escolhida else ""

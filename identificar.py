@@ -1,0 +1,649 @@
+"""
+Bem-te-vi: catálogo de fotos — identificar.
+
+Para cada foto da pasta:
+  1. lê a prévia JPEG embutida no RAW (CR3/NEF...) ou abre o JPG;
+  2. procura aves com YOLO (classe "bird" do COCO) e recorta a maior;
+  3. pede ao BioCLIP 2 as espécies mais prováveis, priorizando as da localidade
+     (estado -> Brasil -> "fora do esperado");
+  4. grava na pasta de saída: recortes, prévias, resultados.csv, resultados.json
+     (lido pela tela de confirmação) e relatorio.html.
+
+NÃO altera nada na pasta das fotos.
+
+Uso:
+  python identificar.py "<pasta>"                      (pergunta a localidade)
+  python identificar.py "<pasta>" --local "Leandro Ferreira"
+  python identificar.py "<pasta>" --estado MG --limite 20
+"""
+
+import argparse
+import csv
+import html
+import io
+import json
+import sys
+import time
+from datetime import datetime
+from pathlib import Path
+
+from PIL import Image
+
+from catalogo import EXT_JPG, EXT_RAW, pasta_dados
+COCO_BIRD = 14  # índice da classe "bird" no COCO
+ROTACAO_RAW = {3: 180, 5: 90, 6: 270}  # rawpy sizes.flip -> graus (sentido anti-horário do PIL)
+
+
+def abrir_imagem(caminho: Path, reduzir: int | None = None) -> Image.Image:
+    """Abre a foto (só leitura). Para RAW usa a prévia JPEG embutida (rápido e suficiente).
+
+    `reduzir`: tamanho aproximado desejado; o JPEG já é lido reduzido (bem mais rápido,
+    usado nas miniaturas). None = tamanho cheio (usado na identificação).
+    """
+    ext = caminho.suffix.lower()
+    if ext in EXT_JPG:
+        from PIL import ImageOps
+
+        im = Image.open(caminho)
+        if reduzir:
+            im.draft("RGB", (reduzir, reduzir))
+        return ImageOps.exif_transpose(im).convert("RGB")
+    import rawpy
+
+    with rawpy.imread(str(caminho)) as raw:
+        flip = raw.sizes.flip
+        try:
+            thumb = raw.extract_thumb()
+            if thumb.format == rawpy.ThumbFormat.JPEG:
+                img = Image.open(io.BytesIO(thumb.data))
+                if reduzir:
+                    img.draft("RGB", (reduzir, reduzir))
+                img = img.convert("RGB")
+            else:
+                img = Image.fromarray(thumb.data).convert("RGB")
+        except (rawpy.LibRawNoThumbnailError, rawpy.LibRawUnsupportedThumbnailError):
+            return Image.fromarray(raw.postprocess(half_size=True)).convert("RGB")
+    if flip in ROTACAO_RAW:
+        img = img.rotate(ROTACAO_RAW[flip], expand=True)
+    return img
+
+
+def recortar_aves(detector, img: Image.Image, conf_min: float, conf_extra: float = 0.40,
+                  area_min: float = 0.10, max_aves: int = 5, margem: float = 0.15):
+    """Recorta as aves da foto, da maior para a menor: [(recorte, confiança, caixa), ...].
+    Sem ave detectada: [(img, None, None)] (a foto inteira vai para o classificador).
+
+    A maior é a ave principal. As outras entram se: confiança >= conf_extra, área >= area_min
+    da área da maior (ignora as minúsculas do fundo) e não estão quase dentro de outra já
+    aceita (o detector às vezes marca a mesma ave duas vezes).
+    """
+    res = detector.predict(img, classes=[COCO_BIRD], conf=conf_min, verbose=False)[0]
+    if res.boxes is None or len(res.boxes) == 0:
+        return [(img, None, None)]
+    area = lambda c: max(0.0, c[2] - c[0]) * max(0.0, c[3] - c[1])
+    itens = sorted(zip(res.boxes.xyxy.tolist(), res.boxes.conf.tolist()), key=lambda x: area(x[0]), reverse=True)
+    aceitas = [itens[0]]
+    for cx, conf in itens[1:]:
+        if len(aceitas) >= max_aves or conf < conf_extra or area(cx) < area_min * area(aceitas[0][0]):
+            continue
+        dentro = False
+        for ax, _ in aceitas:
+            inter = [max(cx[0], ax[0]), max(cx[1], ax[1]), min(cx[2], ax[2]), min(cx[3], ax[3])]
+            if area(inter) > 0.6 * area(cx):
+                dentro = True
+                break
+        if not dentro:
+            aceitas.append((cx, conf))
+    out = []
+    for (x1, y1, x2, y2), conf in aceitas:
+        w, h = x2 - x1, y2 - y1
+        x1, y1 = max(0, x1 - w * margem), max(0, y1 - h * margem)
+        x2, y2 = min(img.width, x2 + w * margem), min(img.height, y2 + h * margem)
+        caixa = (int(x1), int(y1), int(x2), int(y2))
+        out.append((img.crop(caixa), conf, caixa))
+    return out
+
+
+class Sugestor:
+    """BioCLIP 2 restrito a aves, com prioridade para as listas de localidade.
+
+    Ordem: espécies do estado -> espécies do Brasil -> qualquer ave ("fora do esperado").
+    Uma lista é usada se a soma das probabilidades das espécies dela passar de `limiar`.
+    """
+
+    def __init__(self, classificador, listas: list[tuple[str, set]], limiar: float, conf_fora: float):
+        import torch
+
+        self.torch = torch
+        self.clf = classificador
+        nomes = classificador.txt_names  # [[reino, filo, classe, ordem, família, gênero, epíteto], comum]
+        idx_aves = [i for i, n in enumerate(nomes) if n[0][2] == "Aves"]
+        self.idx_aves = torch.tensor(idx_aves)
+        self.especies = [f"{nomes[i][0][-2]} {nomes[i][0][-1]}" for i in idx_aves]
+        self.comuns = [nomes[i][1] for i in idx_aves]
+        self.ordens = [nomes[i][0][3] for i in idx_aves]
+        self.familias = [nomes[i][0][4] for i in idx_aves]
+        self.listas = []
+        for rotulo, conjunto in listas:
+            pos = [j for j, e in enumerate(self.especies) if e in conjunto]
+            if pos:
+                print(f"  lista {rotulo}: {len(conjunto)} espécies, {len(pos)} reconhecidas pelo BioCLIP")
+                self.listas.append((rotulo, torch.tensor(pos)))
+        self.limiar = limiar
+        self.conf_fora = conf_fora
+
+    def analisar(self, img):
+        """Devolve (p, eh_ave, vetor): probabilidades entre as aves, se o modelo viu uma ave,
+        e o vetor normalizado da imagem (usado para comparar fotos seguidas)."""
+        with self.torch.no_grad():
+            vetor = self.clf.create_image_features([self.clf.ensure_rgb_image(img)], normalize=True)
+            probs = self.clf.create_probabilities(vetor, self.clf.get_txt_embeddings()).detach().cpu()[0]
+        eh_ave = self.clf.txt_names[int(probs.argmax())][0][2] == "Aves"
+        p = probs[self.idx_aves]
+        return p / p.sum(), eh_ave, vetor.detach().cpu()[0]
+
+    def sugerir(self, img, k: int) -> dict:
+        p, eh_ave, _ = self.analisar(img)
+        return {"eh_ave": eh_ave, **self.escolher(p, k)}
+
+    def escolher(self, p, k: int) -> dict:
+        """Aplica as listas de localidade às probabilidades `p` (de uma foto ou da média de uma sequência)."""
+        rotulo, pos = "fora do esperado", None
+        for r, idx in self.listas:
+            if p[idx].sum() >= self.limiar:
+                rotulo, pos = r, idx
+                break
+        q = p if pos is None else self.torch.zeros_like(p).index_copy_(0, pos, p[pos])
+        massa = float(q.sum())
+        top = (q / massa).topk(k)
+
+        # Ave de fora da lista escolhida, mas com o modelo muito seguro: avisa (raridade?)
+        alerta = None
+        j = int(p.argmax())
+        if pos is not None and j not in set(pos.tolist()) and p[j] >= self.conf_fora:
+            alerta = self._item(j, float(p[j]))
+
+        return {
+            "lista": rotulo,
+            "massa_lista": massa,
+            "alerta_fora": alerta,
+            "top": [self._item(int(i), float(s)) for s, i in zip(top.values, top.indices)],
+        }
+
+    def _item(self, j: int, score: float) -> dict:
+        return {"cientifico": self.especies[j], "nome_en": self.comuns[j], "score": score,
+                "ordem": self.ordens[j], "familia": self.familias[j]}
+
+
+def escolher_local(args, fotos: list[Path], locais_gps: list[dict]) -> dict | None:
+    """Localidade da pasta (para a lista de espécies e para as fotos sem GPS).
+
+    --local / --estado; senão, se a maioria das fotos tem GPS, o município mais comum;
+    senão pergunta (Enter = sem local, lista do Brasil).
+    """
+    from collections import Counter
+
+    from localidade import resolver_local
+
+    if args.estado:
+        return resolver_local(args.estado) or sys.exit(f"Estado desconhecido: {args.estado}")
+    if args.local is None and locais_gps and len(locais_gps) >= len(fotos) / 2:
+        rot, _ = Counter(l["rotulo"] for l in locais_gps).most_common(1)[0]
+        local = next(l for l in locais_gps if l["rotulo"] == rot)
+        print(f"Localidade pelo GPS das fotos: {local['rotulo']} ({len(locais_gps)} de {len(fotos)} fotos com GPS)")
+        return local
+    texto = args.local
+    # Pela tela (--sem-perguntas) não há quem responda; no Windows, isatty() engana com stdin nulo
+    if texto is None and not args.sem_perguntas and sys.stdin.isatty():
+        while True:
+            try:
+                texto = input("Localidade das fotos (cidade ou estado; Enter = sem local, lista do Brasil): ").strip()
+            except EOFError:
+                texto = ""
+            if not texto or resolver_local(texto):
+                break
+            print("  Não reconheci. Tente de novo (ex.: Leandro Ferreira, MG, Minas Gerais).")
+    if texto:
+        local = resolver_local(texto)
+        if not local:
+            sys.exit(f"Localidade não reconhecida: {texto}")
+        return local
+    # O nome dos arquivos e das pastas NÃO é mais usado (ex.: "Serra Sagrada"
+    # virava o município de Serra-ES). Sem GPS e sem local escolhido: lista do Brasil.
+    print("Sem GPS e sem local escolhido: usando a lista do Brasil. Escolha o local na tela para melhorar.")
+    return None
+
+
+def controle_pela_tela():
+    """Pausar/continuar pedidos pela tela do Bem-te-vi (linhas "pausar"/"continuar" no stdin).
+
+    Devolve uma função para chamar antes de cada foto: espera enquanto estiver pausado.
+    Se a tela fechar, o stdin acaba e a identificação para (não fica um processo perdido).
+    """
+    import os
+    import threading
+
+    # Tira o canal do stdin padrão: no Windows, um programa filho (ex.: exiftool) que herde
+    # um canal com leitura pendente trava. Os filhos passam a receber uma entrada vazia.
+    canal = open(os.dup(0), encoding="utf-8", errors="replace")
+    nulo = os.open(os.devnull, os.O_RDONLY)
+    os.dup2(nulo, 0)
+    os.close(nulo)
+    if os.name == "nt":
+        import ctypes
+        import msvcrt
+
+        ctypes.windll.kernel32.SetStdHandle(-10, msvcrt.get_osfhandle(0))  # STD_INPUT_HANDLE
+    sys.stdin = open(os.devnull, encoding="utf-8")
+
+    rodar = threading.Event()
+    rodar.set()
+    fim = threading.Event()
+
+    def ler():
+        for linha in canal:
+            c = linha.strip()
+            if c == "pausar":
+                rodar.clear()
+            elif c == "continuar":
+                rodar.set()
+        fim.set()
+        rodar.set()
+
+    threading.Thread(target=ler, daemon=True).start()
+
+    def checar():
+        if not rodar.is_set():
+            print("Pausado.", flush=True)
+            rodar.wait()
+            if not fim.is_set():
+                print("Continuando...", flush=True)
+        if fim.is_set():
+            sys.exit("A tela do Bem-te-vi foi fechada: identificação interrompida.")
+
+    return checar
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Sugere a espécie de ave em cada foto de uma pasta.")
+    ap.add_argument("pasta", type=Path, nargs="?", help="pasta com as fotos (se faltar, pergunta)")
+    ap.add_argument("--saida", type=Path, default=None,
+                    help="pasta de resultados (padrão: a área da pasta no catálogo, catalogo/pastas/...)")
+    ap.add_argument("--limite", type=int, default=0, help="processar só as N primeiras fotos (0 = todas)")
+    ap.add_argument("--top", type=int, default=3, help="quantas sugestões por foto")
+    ap.add_argument("--conf-ave", type=float, default=0.25, help="confiança mínima da detecção de ave")
+    ap.add_argument("--conf-extra", type=float, default=0.40,
+                    help="confiança mínima para contar uma 2ª, 3ª... ave na mesma foto")
+    ap.add_argument("--yolo", default="yolo11x.pt", help="modelo YOLO (yolo11n.pt é mais rápido)")
+    ap.add_argument("--local", help='localidade: cidade ou estado (ex.: "Leandro Ferreira", "MG")')
+    ap.add_argument("--estado", help="sigla do estado (ex.: MG); atalho para --local")
+    ap.add_argument("--min-registros", type=int, default=5,
+                    help="registros mínimos no GBIF para a espécie entrar numa lista (padrão: 5)")
+    ap.add_argument("--limiar-lista", type=float, default=0.05,
+                    help="usa a lista se a soma das probabilidades dela passar disso (padrão: 0.05)")
+    ap.add_argument("--conf-fora", type=float, default=0.80,
+                    help="avisa espécie fora da lista se o modelo tiver pelo menos essa confiança")
+    ap.add_argument("--seg-seq", type=float, default=None,
+                    help="segundos máximos entre fotos da mesma sequência (padrão: metadados.SEG_MAX)")
+    ap.add_argument("--sim-seq", type=float, default=None,
+                    help="semelhança mínima entre recortes da mesma sequência, 0 a 1 (padrão: metadados.SIM_MIN)")
+    ap.add_argument("--sem-perguntas", action="store_true",
+                    help="não perguntar nada (usado quando roda pela tela do Bem-te-vi)")
+    ap.add_argument("--area-min", type=float, default=0.10,
+                    help="2ª, 3ª... ave só conta se a área for pelo menos isto da área da maior")
+    ap.add_argument("--so", help="refaz só esta foto (nome do arquivo) numa pasta já identificada")
+    ap.add_argument("--lista", type=Path,
+                    help="arquivo de texto com os nomes das fotos a identificar (uma por linha); usado pelos testes")
+    ap.add_argument("--sem-memoria", action="store_true",
+                    help="não usar a memória das confirmações (fotos que o usuário já confirmou)")
+    ap.add_argument("--memoria-exclui-pasta", action="store_true",
+                    help="a memória não usa as confirmações desta pasta (teste de acerto honesto)")
+    ap.add_argument("--novas", action="store_true",
+                    help="identifica só as fotos que entraram depois (pasta já identificada); o resto fica")
+    ap.add_argument("--sensivel", action="store_true",
+                    help="detecção mais sensível (aves pequenas/escondidas); usado ao refazer uma foto")
+    ap.add_argument("--controle", action="store_true",
+                    help="aceitar pausar/continuar pelo stdin (usado pela tela do Bem-te-vi)")
+    args = ap.parse_args()
+    checar_pausa = controle_pela_tela() if args.controle else (lambda: None)
+    import metadados
+
+    args.seg_seq = metadados.SEG_MAX if args.seg_seq is None else args.seg_seq
+    args.sim_seq = metadados.SIM_MIN if args.sim_seq is None else args.sim_seq
+
+    if args.pasta is None:
+        if not sys.stdin.isatty():
+            sys.exit("Informe a pasta das fotos.")
+        args.pasta = Path(input("Pasta das fotos: ").strip().strip('"'))
+    if not args.pasta.is_dir():
+        sys.exit(f"Pasta não encontrada: {args.pasta}")
+    if args.saida is None:
+        args.saida = pasta_dados(args.pasta)
+    args.saida.mkdir(parents=True, exist_ok=True)
+
+    if args.sensivel:
+        args.conf_ave, args.conf_extra, args.area_min = min(args.conf_ave, 0.10), 0.15, 0.02
+    anterior = None
+    if args.so:  # só uma foto, numa pasta já identificada: o resto do resultados.json fica
+        anterior = json.loads((args.saida / "resultados.json").read_text(encoding="utf-8"))
+        fotos = [args.pasta / args.so]
+        if not fotos[0].is_file():
+            sys.exit(f"Foto não encontrada: {fotos[0]}")
+    elif args.novas:  # "Atualizar pasta": só as fotos que ainda não estão no resultados.json
+        anterior = json.loads((args.saida / "resultados.json").read_text(encoding="utf-8"))
+        ja = {r["arquivo"] for r in anterior["fotos"]}
+        fotos = sorted(p for p in args.pasta.iterdir() if p.suffix.lower() in EXT_RAW | EXT_JPG and p.name not in ja)
+        if not fotos:
+            print("Nenhuma foto nova nesta pasta.")
+            return
+    else:
+        fotos = sorted(p for p in args.pasta.iterdir() if p.suffix.lower() in EXT_RAW | EXT_JPG)
+    if args.lista:  # só as fotos da lista (testes de acerto)
+        nomes = {l.strip().lower() for l in args.lista.read_text(encoding="utf-8").splitlines() if l.strip()}
+        fotos = [f for f in fotos if f.name.lower() in nomes]
+    if args.limite:
+        fotos = fotos[: args.limite]
+    if not fotos:
+        sys.exit("Nenhuma foto encontrada.")
+
+    from localidade import local_da_coordenada
+    from metadados import agrupar, ler_metadados
+
+    print("Lendo data e GPS das fotos...")
+    meta = ler_metadados(fotos)
+    # Ordem de captura (para achar as sequências); sem data, fica pelo nome
+    fotos.sort(key=lambda f: (meta[f]["data"] is None, meta[f]["data"] or datetime.min, f.name))
+    cache_gps = {}
+    for f in fotos:
+        g = meta[f]["gps"]
+        if g:
+            chave = (round(g[0], 3), round(g[1], 3))
+            if chave not in cache_gps:
+                cache_gps[chave] = local_da_coordenada(*g)
+            meta[f]["local"] = cache_gps[chave]
+    locais_gps = [meta[f]["local"] for f in fotos if meta[f].get("local")]
+
+    local = anterior.get("local") if anterior else escolher_local(args, fotos, locais_gps)
+
+    from localidade import carregar_lista
+    from taxonomia import Taxonomia
+
+    tax = Taxonomia()
+    listas = []
+    if local:
+        listas.append((local["uf"], carregar_lista(local["uf"], args.min_registros)))
+    listas.append(("Brasil", carregar_lista(None, args.min_registros)))
+
+    print("Carregando modelos (a primeira vez baixa da internet, alguns GB)...")
+    from ultralytics import YOLO
+
+    # O YOLO tem que carregar ANTES de importar o bioclip: o pybioclip liga
+    # TORCH_FORCE_WEIGHTS_ONLY_LOAD=true ao ser importado, e isso impede o torch
+    # de abrir o checkpoint do Ultralytics.
+    detector = YOLO(args.yolo)
+    from bioclip import TreeOfLifeClassifier
+
+    sugestor = Sugestor(TreeOfLifeClassifier(),  # BioCLIP 2 é o padrão do pybioclip
+                        listas, args.limiar_lista, args.conf_fora)
+
+    # Memória: as fotos que o usuário já confirmou ajudam a sugerir (ver memoria.py)
+    from memoria import Memoria, misturar
+
+    memoria = None if args.sem_memoria else Memoria(exclui_pasta=str(args.pasta) if args.memoria_exclui_pasta else None)
+    if memoria is not None:
+        print(f"Memória: {len(memoria)} aves já confirmadas ajudam nas sugestões.")
+    N_CAND = 10  # candidatas do modelo antes de misturar com a memória
+
+    def sugerir_com_memoria(p_ou_s, vetores, caminho=None):
+        """Top do modelo (já com as listas do local) + memória das confirmações -> top final."""
+        s = p_ou_s if isinstance(p_ou_s, dict) else sugestor.escolher(p_ou_s, N_CAND)
+        cands = [com_nome(x) for x in s["top"]]
+        if memoria is not None and len(memoria):
+            cands = misturar(cands, memoria.votos(vetores, ignorar=caminho), args.top)
+        return s, cands[: args.top]
+
+    pasta_recortes = args.saida / "recortes"
+    pasta_previas = args.saida / "previas"
+    pasta_recortes.mkdir(parents=True, exist_ok=True)
+    pasta_previas.mkdir(parents=True, exist_ok=True)
+
+    def com_nome(item):
+        """Completa com o nome em português e a classificação do eBird (nome científico atual)."""
+        item = dict(item)
+        item["cientifico_modelo"] = item["cientifico"]
+        t = tax.resolver(item["cientifico"], item["nome_en"], item.get("familia", ""))
+        if t:
+            item.update(cientifico=t["cientifico"], ordem=t["ordem"], familia=t["familia"])
+        pt = tax.nome_pt(item["cientifico"])
+        item["nome"] = pt or item["nome_en"]
+        item["nome_pt"] = bool(pt)
+        return item
+
+    def dados_foto(foto):
+        m = meta[foto]
+        return {"data": m["data"].isoformat(timespec="milliseconds") if m["data"] else None,
+                "gps": m["gps"], "local_foto": m.get("local")}
+
+    probs, vetores = [], []  # por foto, na mesma ordem (None se deu erro)
+    registros = []  # para o JSON da tela de confirmação
+    linhas = []     # para o CSV e o relatório
+    inicio = time.time()
+    for n, foto in enumerate(fotos, 1):
+        checar_pausa()
+        t0 = time.time()
+        try:
+            img = abrir_imagem(foto)
+            achadas = recortar_aves(detector, img, args.conf_ave, args.conf_extra, args.area_min)
+            recorte, conf, caixa = achadas[0]  # a maior: ave principal (usada nas sequências)
+
+            previa = img.copy()
+            previa.thumbnail((1600, 1600))
+            previa.save(pasta_previas / f"{foto.stem}.jpg", quality=85)
+            pct_caixa = lambda c: [round(c[0] / img.width, 4), round(c[1] / img.height, 4),
+                                   round(c[2] / img.width, 4), round(c[3] / img.height, 4)] if c else None
+            caixa_pct = pct_caixa(caixa)
+
+            recorte.thumbnail((1024, 1024))
+            arq_recorte = pasta_recortes / f"{foto.stem}.jpg"
+            recorte.save(arq_recorte, quality=90)
+
+            p, eh_ave, vetor = sugestor.analisar(recorte)
+            s, top = sugerir_com_memoria(p, [vetor], str(foto.resolve()))
+            s = {"eh_ave": eh_ave, **s}
+            probs.append(p)
+            vetores.append(vetor)
+            alerta = com_nome(s["alerta_fora"]) if s["alerta_fora"] else None
+            # Cada ave da foto, com as suas sugestões (a 1ª é a principal, igual aos campos de cima)
+            aves = [{"caixa": caixa_pct, "recorte": f"recortes/{arq_recorte.name}", "conf": conf,
+                     "lista": s["lista"], "alerta_fora": alerta, "sugestoes": top}]
+            for k, (rec_k, conf_k, caixa_k) in enumerate(achadas[1:], 2):
+                rec_k.thumbnail((1024, 1024))
+                arq_k = pasta_recortes / f"{foto.stem}_ave{k}.jpg"
+                rec_k.save(arq_k, quality=90)
+                p_k, _, v_k = sugestor.analisar(rec_k)
+                s_k, top_k = sugerir_com_memoria(p_k, [v_k])
+                aves.append({"caixa": pct_caixa(caixa_k), "recorte": f"recortes/{arq_k.name}", "conf": conf_k,
+                             "lista": s_k["lista"], "sugestoes": top_k,
+                             "alerta_fora": com_nome(s_k["alerta_fora"]) if s_k["alerta_fora"] else None})
+            registros.append({
+                "arquivo": foto.name,
+                "caminho": str(foto.resolve()),
+                **dados_foto(foto),
+                "previa": f"previas/{foto.stem}.jpg",
+                "recorte": f"recortes/{arq_recorte.name}",
+                "conf_deteccao": conf,
+                "caixa": caixa_pct,
+                "classificador_viu_ave": s["eh_ave"],
+                "lista": s["lista"],
+                "massa_lista": s["massa_lista"],
+                "alerta_fora": alerta,
+                "sugestoes": top,
+                "aves": aves,
+            })
+
+            linha = {
+                "arquivo": foto.name,
+                "ave_detectada": "sim" if conf is not None else "não",
+                "conf_deteccao": f"{conf:.2f}" if conf is not None else "",
+                "classificador_viu_ave": "sim" if s["eh_ave"] else "não",
+                "lista": s["lista"],
+                "massa_lista": f"{s['massa_lista']:.2f}",
+                "alerta_fora": f"{alerta['cientifico']} ({alerta['score']:.2f})" if alerta else "",
+                "recorte": f"recortes/{arq_recorte.name}",
+            }
+            for i in range(args.top):
+                p = top[i] if i < len(top) else {}
+                linha[f"especie_{i+1}"] = p.get("cientifico", "")
+                linha[f"nome_{i+1}"] = p.get("nome", "")
+                linha[f"nome_en_{i+1}"] = p.get("nome_en", "")
+                linha[f"score_{i+1}"] = f"{p['score']:.2f}" if p else ""
+            linhas.append(linha)
+            mais = "".join(f" + ave {k}: {a['sugestoes'][0]['nome']}" for k, a in enumerate(aves[1:], 2) if a["sugestoes"])
+            print(f"[{n}/{len(fotos)}] {foto.name}: {linha['nome_1']} - {linha['especie_1']} ({linha['score_1']}) "
+                  f"[{linha['lista']} {linha['massa_lista']}]{mais}"
+                  f"{' ALERTA ' + linha['alerta_fora'] if linha['alerta_fora'] else ''} {time.time() - t0:.1f}s")
+        except Exception as e:  # uma foto com problema não derruba o lote
+            print(f"[{n}/{len(fotos)}] {foto.name}: ERRO {e}")
+            linhas.append({"arquivo": foto.name, "erro": str(e)})
+            registros.append({"arquivo": foto.name, "caminho": str(foto.resolve()), **dados_foto(foto), "erro": str(e)})
+            probs.append(None)
+            vetores.append(None)
+
+    import numpy as np
+
+    if anterior and args.so:  # só uma foto: troca o registro dela e mantém o resto (sequência, decisões...)
+        novo = registros[0]
+        i = next((k for k, r in enumerate(anterior["fotos"]) if r["arquivo"] == novo["arquivo"]), None)
+        if i is None:
+            novo["grupo"] = None
+            anterior["fotos"].append(novo)
+        else:
+            novo["grupo"] = anterior["fotos"][i].get("grupo")
+            anterior["fotos"][i] = novo
+            arq_v = args.saida / "vetores.npy"
+            if vetores[0] is not None and arq_v.exists():
+                v = np.load(arq_v)
+                if i < len(v) and v.shape[1] == vetores[0].shape[0]:
+                    v[i] = vetores[0].numpy()
+                    np.save(arq_v, v)
+        anterior["gerado_em"] = datetime.now().isoformat(timespec="seconds")  # imagens novas na tela
+        (args.saida / "resultados.json").write_text(json.dumps(anterior, ensure_ascii=False, indent=1), encoding="utf-8")
+        print(f"\nPronto: {novo['arquivo']} com {len(novo.get('aves') or [])} ave(s).")
+        return
+
+    # Vetores dos recortes, na ordem do resultados.json (para reajustar as sequências sem rodar de novo)
+
+    dim = next((v.shape[0] for v in vetores if v is not None), 1)
+    mat = np.stack([v.numpy() if v is not None else np.zeros(dim, "float32") for v in vetores])
+    if not anterior:
+        np.save(args.saida / "vetores.npy", mat)
+
+    # Sequências (rajadas da mesma ave): a sugestão do grupo usa a média de todas as fotos dele
+    nums = agrupar([meta[f]["data"] for f in fotos], vetores, args.seg_seq, args.sim_seq)
+    grupos = {}
+    for r, g, p, v in zip(registros, nums, probs, vetores):
+        r["grupo"] = g
+        grupos.setdefault(g, []).append((r, p, v))
+    seqs = {}
+    for g, itens in grupos.items():
+        ps = [p for _, p, _ in itens if p is not None]
+        if len(itens) < 2 or not ps:
+            continue
+        import torch
+
+        # Média das fotos da sequência + memória (votos de todas as fotos dela)
+        s, top_seq = sugerir_com_memoria(torch.stack(ps).mean(0), [v for _, _, v in itens if v is not None])
+        seqs[str(g)] = {
+            "fotos": [r["arquivo"] for r, _, _ in itens],
+            "lista": s["lista"],
+            "alerta_fora": com_nome(s["alerta_fora"]) if s["alerta_fora"] else None,
+            "sugestoes": top_seq,
+        }
+    em_seq = sum(len(s["fotos"]) for s in seqs.values())
+    print(f"\nSequências: {len(seqs)} (com {em_seq} fotos); {len(fotos) - em_seq} fotos avulsas.")
+
+    if anterior and args.novas:  # junta as novas às que já estavam (decisões e sequências antigas ficam)
+        base = 1 + max([r["grupo"] for r in anterior["fotos"] if r.get("grupo") is not None] + [-1])
+        for r in registros:
+            r["grupo"] = r["grupo"] + base if r.get("grupo") is not None else None
+        for g, s in seqs.items():
+            anterior.setdefault("sequencias", {})[str(int(g) + base)] = s
+        arq_v = args.saida / "vetores.npy"
+        velhos = np.load(arq_v) if arq_v.exists() else None
+        if velhos is None or len(velhos) != len(anterior["fotos"]) or velhos.shape[1] != mat.shape[1]:
+            velhos = np.zeros((len(anterior["fotos"]), mat.shape[1]), "float32")
+        todos = list(zip(anterior["fotos"] + registros, list(velhos) + list(mat)))
+        todos.sort(key=lambda x: (x[0].get("data") is None, x[0].get("data") or "", x[0]["arquivo"]))  # ordem de captura
+        anterior["fotos"] = [r for r, _ in todos]
+        np.save(arq_v, np.stack([v for _, v in todos]))
+        anterior["gerado_em"] = datetime.now().isoformat(timespec="seconds")
+        (args.saida / "resultados.json").write_text(json.dumps(anterior, ensure_ascii=False, indent=1), encoding="utf-8")
+        from metadados import ler_dentro_das_fotos
+
+        ler_dentro_das_fotos(fotos, args.saida / "dentro_das_fotos.json")
+        print(f"\nPronto: {len(registros)} foto(s) nova(s) acrescentada(s); agora são {len(anterior['fotos'])}.")
+        return
+
+    campos = []
+    for l in linhas:
+        for c in l:
+            if c not in campos:
+                campos.append(c)
+    with open(args.saida / "resultados.csv", "w", newline="", encoding="utf-8-sig") as f:
+        w = csv.DictWriter(f, fieldnames=campos, delimiter=";")
+        w.writeheader()
+        w.writerows(linhas)
+
+    (args.saida / "resultados.json").write_text(json.dumps({
+        "pasta": str(args.pasta.resolve()),
+        "local": local,
+        "gerado_em": datetime.now().isoformat(timespec="seconds"),
+        "fotos": registros,
+        "sequencias": seqs,
+    }, ensure_ascii=False, indent=1), encoding="utf-8")
+
+    # Estrelas e tags que já estão dentro das fotos (Lightroom/Digikam/câmera): lidas agora para a tela abrir rápido
+    from metadados import ler_dentro_das_fotos
+
+    print("Lendo as estrelas e tags que já existem dentro das fotos...")
+    ler_dentro_das_fotos(fotos, args.saida / "dentro_das_fotos.json")
+
+    gerar_relatorio(linhas, args.saida / "relatorio.html", args.top)
+    print(f"\nPronto: {len(linhas)} fotos em {time.time() - inicio:.0f}s.")
+    print(f"Relatório: {args.saida / 'relatorio.html'}")
+    print("Para confirmar as espécies, abra o Bem-te-vi.bat.")
+
+
+def gerar_relatorio(linhas, destino: Path, top: int):
+    cards = []
+    for l in linhas:
+        if "erro" in l:
+            cards.append(f"<div class=c><b>{html.escape(l['arquivo'])}</b><p class=e>Erro: {html.escape(l['erro'])}</p></div>")
+            continue
+        sug = "".join(
+            f"<li>{html.escape(l.get(f'nome_{i}', ''))} <i>{html.escape(l.get(f'especie_{i}', ''))}</i>"
+            f" <span>{l.get(f'score_{i}', '')}</span></li>"
+            for i in range(1, top + 1) if l.get(f"especie_{i}")
+        )
+        aviso = "" if l["ave_detectada"] == "sim" else "<p class=e>Nenhuma ave detectada: foto inteira</p>"
+        aviso += f"<p><span>Lista: {html.escape(l.get('lista', ''))}</span></p>"
+        if l.get("alerta_fora"):
+            aviso += f"<p class=e>Fora do esperado, mas provável: <i>{html.escape(l['alerta_fora'])}</i></p>"
+        cards.append(
+            f"<div class=c><img src='{html.escape(l['recorte'])}' loading=lazy>"
+            f"<b>{html.escape(l['arquivo'])}</b>{aviso}<ol>{sug}</ol></div>"
+        )
+    destino.write_text(
+        "<!doctype html><meta charset=utf-8><title>Bem-te-vi</title><style>"
+        "body{font-family:system-ui;background:#16181a;color:#e8eaec;margin:24px}"
+        ".g{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px}"
+        ".c{background:#1c1f22;border:1px solid #2a2e32;border-radius:10px;padding:12px;font-size:13px}"
+        ".c img{width:100%;height:200px;object-fit:contain;background:#0e1011;border-radius:6px}"
+        "ol{padding-left:18px}span{color:#9aa1a8}.e{color:#f0c27a}"
+        "</style><h1>Bem-te-vi: catálogo de fotos</h1><div class=g>" + "".join(cards) + "</div>",
+        encoding="utf-8",
+    )
+
+
+if __name__ == "__main__":
+    main()

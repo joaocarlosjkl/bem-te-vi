@@ -1,0 +1,1304 @@
+"""
+Bem-te-vi: catálogo de fotos — tela (servidor local).
+
+Abre no navegador uma tela local (só neste computador) com:
+- menu lateral de pastas (as pastas-raiz escolhidas ficam salvas em catalogo/config.json);
+- identificação da pasta pela própria tela (roda o identificar.py);
+- confirmação da espécie de cada foto e gravação das tags.
+
+- Os arquivos de trabalho de cada pasta ficam em catalogo/pastas/... (ver catalogo.py).
+- As tags só são gravadas quando você clica em "Gravar tags": no sidecar foto.xmp e, nos
+  JPG, também dentro do arquivo (só metadados). RAW nunca é alterado.
+
+Uso:
+  python confirmar.py
+"""
+
+import argparse
+import json
+import mimetypes
+import os
+import re
+import subprocess
+import sys
+import threading
+import time
+import webbrowser
+from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlparse
+
+import catalogo
+from taxonomia import Taxonomia, gravar_xmp, pode_gravar_dentro
+
+AQUI = Path(__file__).parent
+TRAVA = threading.Lock()
+LEITURA_PESADA = threading.Lock()  # ler estrelas/tags de dentro das fotos: uma pasta por vez
+GRAVANDO = threading.RLock()  # "Gravar ao confirmar": uma gravação por vez (mesmo .xmp, gravadas.json)
+_CACHE_EXIF: dict = {}  # caminho -> (data+tamanho, dados da câmera)
+
+
+# Tipo enviado ao navegador: .mov/.m4v da câmera costumam ser H.264, que o Edge toca se vier como mp4
+TIPO_MIDIA = {".mp4": "video/mp4", ".m4v": "video/mp4", ".mov": "video/mp4", ".webm": "video/webm", ".mkv": "video/webm",
+              ".mp3": "audio/mpeg", ".wav": "audio/wav", ".m4a": "audio/mp4", ".aac": "audio/aac",
+              ".ogg": "audio/ogg", ".opus": "audio/ogg", ".flac": "audio/flac"}
+
+
+def arquivo_midia(pasta: str, nome: str) -> Path:
+    """Vídeo/áudio direto na pasta aberta (só o nome: não aceita caminho para fora dela)."""
+    if not nome or os.path.basename(nome) != nome or not catalogo._tipo_midia(nome):
+        raise ValueError("arquivo desconhecido")
+    arq = Path(pasta) / nome
+    if not arq.is_file():
+        raise ValueError("arquivo não encontrado")
+    return arq
+
+
+_SEM_MINI_VIDEO = threading.Semaphore(2)  # no máximo 2 vídeos sendo abertos ao mesmo tempo (CPU)
+
+
+def _cache_midias(pasta: str) -> Path:
+    return catalogo.pasta_dados(pasta) / "miniaturas" / "midias.json"
+
+
+def miniatura_video(pasta: str, nome: str) -> bytes:
+    """Um quadro do vídeo (aos 1 s), em JPG pequeno, guardado em catalogo/pastas/<pasta>/miniaturas/.
+    Também guarda a duração. Feito só quando a miniatura aparece na tela (~0,25 s por vídeo, uma vez)."""
+    arq = arquivo_midia(pasta, nome)
+    st = arq.stat()
+    marca = f"{int(st.st_mtime)}_{st.st_size}"
+    destino = catalogo.pasta_dados(pasta) / "miniaturas" / f"video_{arq.stem}_{marca}.jpg"
+    if destino.exists():
+        return destino.read_bytes()
+    if catalogo._tipo_midia(nome) != "video":
+        raise ValueError("não é vídeo")
+    import cv2
+
+    with _SEM_MINI_VIDEO:
+        c = cv2.VideoCapture(str(arq))
+        try:
+            fps, n = c.get(cv2.CAP_PROP_FPS) or 0, c.get(cv2.CAP_PROP_FRAME_COUNT) or 0
+            dur = n / fps if fps else None
+            c.set(cv2.CAP_PROP_POS_MSEC, 1000 if not dur or dur > 2 else 0)
+            ok, quadro = c.read()
+            if not ok:
+                c.set(cv2.CAP_PROP_POS_FRAMES, 0)
+                ok, quadro = c.read()
+        finally:
+            c.release()
+    if not ok:
+        raise ValueError("não consegui ler o vídeo")
+    h, w = quadro.shape[:2]
+    quadro = cv2.resize(quadro, (480, max(1, round(480 * h / w))), interpolation=cv2.INTER_AREA)
+    ok, jpg = cv2.imencode(".jpg", quadro, [cv2.IMWRITE_JPEG_QUALITY, 80])
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    destino.write_bytes(jpg.tobytes())
+    with TRAVA:  # duração guardada para a lista
+        info = ler_json(_cache_midias(pasta), {})
+        info[nome] = {"marca": marca, "duracao": round(dur, 1) if dur else None, "largura": w, "altura": h}
+        salvar_json(_cache_midias(pasta), info)
+    return destino.read_bytes()
+
+
+def lista_midias(pasta: str) -> list[dict]:
+    """Vídeos e áudios da pasta, com a duração quando já conhecida (da miniatura)."""
+    info = ler_json(_cache_midias(pasta), {})
+    out = []
+    for m in catalogo.lista_midias(pasta):
+        i = info.get(m["nome"]) or {}
+        out.append(dict(m, duracao=i.get("duracao"), largura=i.get("largura"), altura=i.get("altura")))
+    return out
+
+
+def dados_camera(caminho: str) -> dict:
+    """Câmera, lente, ISO, velocidade, abertura e distância focal (só leitura, guardado na memória)."""
+    from taxonomia import rodar_exiftool
+
+    p = Path(caminho)
+    if not p.is_file() or not catalogo.eh_foto(p.name):
+        raise ValueError("foto desconhecida")
+    st = p.stat()
+    marca = (st.st_mtime, st.st_size)
+    if caminho in _CACHE_EXIF and _CACHE_EXIF[caminho][0] == marca:
+        return _CACHE_EXIF[caminho][1]
+    r = rodar_exiftool(["-j", "-fast", "-Model", "-LensModel", "-LensID", "-ISO", "-ExposureTime",
+                        "-FNumber", "-FocalLength", str(p)])
+    d = (json.loads(r.stdout or "[{}]") or [{}])[0]
+    lente = str(d.get("LensModel") or d.get("LensID") or "")
+    out = {"camera": str(d.get("Model") or ""), "lente": lente if not lente.lower().startswith("unknown") else "",
+           "iso": d.get("ISO"), "velocidade": str(d.get("ExposureTime") or ""),
+           "abertura": d.get("FNumber"), "focal": str(d.get("FocalLength") or "")}
+    _CACHE_EXIF[caminho] = (marca, out)
+    return out
+_LISTAS = {}  # listas de espécies por estado (GBIF), lidas uma vez
+
+
+# ---------- Busca e filtro ----------
+# Texto: "tuim" · "pardal e rolinha" (as duas na mesma foto) · "beija-flor em Leandro Ferreira".
+# Cada termo precisa achar uma espécie da foto (nome, científico, família ou ordem) ou o local dela.
+
+def _norm(s) -> str:
+    from taxonomia import sem_acento
+
+    return sem_acento(str(s or ""))
+
+
+def interpretar_busca(texto: str) -> tuple[list[str], str | None]:
+    t = (texto or "").strip()
+    local = None
+    partes = re.split(r"\s+em\s+", t, maxsplit=1, flags=re.I)
+    if len(partes) == 2:
+        t, local = partes
+    termos = [_norm(x) for x in re.split(r"\s+e\s+|\s*[,+;]\s*", t, flags=re.I) if x.strip()]
+    return [x for x in termos if x], (_norm(local) or None) if local else None
+
+
+def _decisao_da_ave(f: dict, k: int, ave: dict):
+    return f.get("decisao") if k == 0 else (f.get("decisoes_extras") or {}).get(ave.get("id"))
+
+
+def especies_da_foto(f: dict, so_confirmadas: bool) -> list[dict]:
+    """Espécies de cada ave da foto: a confirmada; se ainda não decidida, a do XMP ou a 1ª sugestão."""
+    out = []
+    for k, a in enumerate(f.get("aves") or [{}]):
+        d = _decisao_da_ave(f, k, a)
+        if d and d.get("status") == "confirmada":
+            out.append(d)
+        elif not d and not so_confirmadas:
+            s = (f.get("xmp_especie") if k == 0 else None) or (a.get("sugestoes") or [None])[0]
+            if s:
+                out.append(s)
+    return out
+
+
+def casa_busca(f: dict, c: dict) -> bool:
+    """A foto (como sai de Pasta.estado) passa pelos critérios da busca?"""
+    decidida = bool(f.get("decisao"))
+    if (c["situacao"] == "confirmadas" and not decidida) or (c["situacao"] == "pendentes" and decidida):
+        return False
+    n = c.get("estrelas")
+    if n is not None:
+        est = f["estrelas"] if f.get("estrelas") is not None else (f.get("estrelas_xmp") or 0)
+        op = c.get("op") or ">="
+        if (op == ">=" and est < n) or (op == "=" and est != n) or (op == "<=" and est > n):
+            return False
+    if c.get("varias"):
+        vivas = [a for k, a in enumerate(f.get("aves") or [])
+                 if (_decisao_da_ave(f, k, a) or {}).get("status") != "sem_ave"]
+        if len(vivas) < 2:
+            return False
+    lf = f.get("local_usado") or {}
+    onde = _norm(" ".join(str(lf.get(k) or "") for k in ("rotulo", "municipio", "uf_nome", "uf")))
+    if c["local"] and c["local"] not in onde:
+        return False
+    nomes = [_norm(" ".join(str(e.get(k) or "") for k in ("nome", "cientifico", "familia", "ordem")))
+             for e in especies_da_foto(f, c["situacao"] == "confirmadas")]
+    return all(any(t in nm for nm in nomes) or t in onde for t in c["termos"])
+
+
+def criterios(d: dict) -> dict:
+    termos, local = interpretar_busca(d.get("texto"))
+    # Etiquetas da busca (cada palavra confirmada com Enter): todas precisam bater
+    for etq in d.get("etiquetas") or []:
+        t, l = interpretar_busca(etq)
+        termos += t
+        local = local or l
+    est = d.get("estrelas")
+    return {"termos": termos, "local": local, "situacao": d.get("situacao") or "",
+            "estrelas": int(est) if est not in (None, "") else None, "op": d.get("op") or ">=",
+            "varias": bool(d.get("varias"))}
+# Cópia do .xmp (e do JPG) antes de alterar. Desligado por padrão.
+# Desligado, o 2º sidecar (foto.CR3.xmp), depois de juntado ao foto.xmp, vai para a Lixeira.
+FAZER_BACKUP = False
+VERSAO = "0.9 (teste)"
+
+
+def ler_json(arq: Path, padrao):
+    try:
+        return json.loads(arq.read_text(encoding="utf-8"))
+    except (FileNotFoundError, json.JSONDecodeError):
+        return padrao
+
+
+def salvar_json(arq: Path, dados):
+    arq.parent.mkdir(parents=True, exist_ok=True)  # pasta ainda sem identificar (ex.: local escolhido antes)
+    tmp = arq.with_suffix(".tmp")
+    tmp.write_text(json.dumps(dados, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp.replace(arq)
+
+
+def processo_rodando(nome: str) -> bool:
+    try:
+        r = subprocess.run(["tasklist", "/FI", f"IMAGENAME eq {nome}", "/NH"],
+                           capture_output=True, text=True, errors="replace")
+        return nome.lower() in r.stdout.lower()
+    except Exception:
+        return False
+
+
+class Pasta:
+    """Uma pasta de fotos aberta na tela (resultados, decisões e gravação)."""
+
+    def __init__(self, pasta: str, tax: Taxonomia):
+        self.pasta = catalogo.normalizar(pasta)
+        self.saida = catalogo.pasta_dados(self.pasta).resolve()
+        self.tax = tax
+        self.resultados = ler_json(self.saida / "resultados.json", None)
+        self.arq_dec = self.saida / "confirmacoes.json"
+        self.arq_grav = self.saida / "gravadas.json"
+        self.decisoes = ler_json(self.arq_dec, {})
+        self.gravadas = ler_json(self.arq_grav, {})
+        # Decisões das outras aves da mesma foto (2ª, 3ª...): {caminho: {"2": decisão, ...}}
+        # A ave principal (a maior) continua em confirmacoes.json.
+        self.arq_extras = self.saida / "aves_extras.json"
+        self.extras = ler_json(self.arq_extras, {})
+        # Aves marcadas à mão (quadrado desenhado na tela): {caminho: [{"id": "m1", "caixa": [...]}]}
+        self.arq_manuais = self.saida / "aves_manuais.json"
+        self.manuais = ler_json(self.arq_manuais, {})
+        # Marcador "🚩 Conferir depois": independente da resposta (dá para confirmar e marcar)
+        self.arq_conferir = self.saida / "conferir.json"
+        self.conferir = ler_json(self.arq_conferir, {})
+        # Estrelas dadas na tela (0 a 5), por caminho; vão para o XMP no "Gravar tags"
+        self.arq_est = self.saida / "estrelas.json"
+        self.estrelas = ler_json(self.arq_est, {})
+        # Local digitado na tela (vale para as fotos sem GPS)
+        self.arq_local = self.saida / "local_manual.json"
+        self.local_manual = ler_json(self.arq_local, None)
+        self.por_caminho = {f["caminho"]: f for f in (self.resultados or {}).get("fotos", [])}
+        self.prioridade = set()
+        local = (self.resultados or {}).get("local")
+        try:
+            from localidade import carregar_lista
+
+            uf = local["uf"] if local else None
+            if uf not in _LISTAS:  # a mesma lista serve para todas as pastas do estado
+                _LISTAS[uf] = carregar_lista(uf, 5)
+            self.prioridade = _LISTAS[uf]
+        except Exception:
+            pass
+
+    @property
+    def identificada(self) -> bool:
+        return bool(self.resultados)
+
+    # Decisões e gravações ficam guardadas pelo caminho completo da foto
+    # (assim pastas diferentes com arquivos de mesmo nome não se misturam).
+
+    def local_pasta(self) -> dict | None:
+        """Local da pasta: o escolhido na identificação ou o do GPS. O que tinha vindo do nome dos
+        arquivos/pastas é ignorado (ex.: "Serra Sagrada" virava o município de Serra-ES)."""
+        loc = (self.resultados or {}).get("local")
+        return None if loc and loc.get("fonte") == "nome do arquivo" else loc
+
+    def local_da_foto(self, caminho: str) -> dict | None:
+        """GPS da foto > local escolhido na tela ("alterar") > local da pasta."""
+        f = self.por_caminho.get(caminho, {})
+        return f.get("local_foto") or self.local_manual or self.local_pasta()
+
+    def estado(self):
+        if not self.identificada:
+            arqs = catalogo.fotos_da_pasta(self.pasta)
+            return {"pasta": self.pasta, "identificada": False, "fotos_no_disco": len(arqs),
+                    "arquivos": arqs, "fotos": [], "midias": catalogo.midias_da_pasta(self.pasta),
+                    "local_manual": self.local_manual,
+                    "tem_sub": tem_subpastas(self.pasta)}
+        from localidade import tags_local
+
+        info_xmp = self.info_xmp()
+        fotos = []
+        for f in self.resultados["fotos"]:
+            f = dict(f)
+            ix = info_xmp.get(f["caminho"], {})
+            f["xmp_especie"] = ix.get("especie")
+            f["estrelas_xmp"] = ix.get("estrelas")
+            f["estrelas"] = self.estrelas.get(f["caminho"])
+            f["conferir"] = bool(self.conferir.get(f["caminho"]))
+            f["decisao"] = self.decisoes.get(f["caminho"])
+            f["decisoes_extras"] = self.extras.get(f["caminho"], {})
+            f["aves"] = self.aves_da_foto(f["caminho"])
+            f["gravada"] = self.gravadas.get(f["caminho"])
+            lf = self.local_da_foto(f["caminho"])
+            f["local_usado"] = dict(lf, tags=tags_local(lf)) if lf else None
+            fotos.append(f)
+        sem_local = sum(1 for f in fotos if not f["local_usado"])
+        return {"pasta": self.pasta, "identificada": True, "local": self.local_pasta(), "fotos_sem_local": sem_local,
+                "tem_sub": tem_subpastas(self.pasta),
+                "gerado_em": self.resultados.get("gerado_em"),
+                "local_manual": self.local_manual, "sequencias": self.resultados.get("sequencias", {}),
+                "midias": catalogo.midias_da_pasta(self.pasta),
+                "fotos_no_disco": len(no_disco := catalogo.fotos_da_pasta(self.pasta)),
+                # fotos que entraram na pasta depois da identificação ("Atualizar pasta")
+                "novas": len(set(no_disco) - {f["arquivo"] for f in self.resultados["fotos"]}),
+                "fotos": fotos, "pendentes_gravar": len(self._a_gravar())}
+
+    def info_xmp(self, ler_fotos: bool = False) -> dict:
+        """O que já existe em cada foto (feito antes no Digikam, no Lightroom ou na câmera):
+        espécie e estrelas. Só leitura.
+
+        Espécie: das tags do foto.xmp e depois do foto.CR3.xmp.
+        Estrelas: do foto.xmp, do foto.CR3.xmp e de dentro da própria foto (o Lightroom grava
+        dentro do JPG; a câmera, dentro do CR3). Se mais de um tiver, vale o modificado por último.
+        `ler_fotos`: relê de dentro das fotos as que mudaram (lento); senão usa só o que já foi lido.
+        """
+        from metadados import ler_dentro_das_fotos
+        from taxonomia import especie_das_tags, ler_xmp_varios, sidecar
+
+        chave = lambda p: os.path.normcase(os.path.abspath(str(p)))
+        candidatos = self.candidatos_xmp()
+        try:
+            lidos = ler_xmp_varios([x for xs in candidatos.values() for x in xs])
+        except Exception:
+            lidos = {}
+        dentro = ler_dentro_das_fotos([Path(c) for c in self.por_caminho], self.saida / "dentro_das_fotos.json",
+                                      so_cache=not ler_fotos)
+        out = {}
+        for c, xs in candidatos.items():
+            especie, fontes = None, []  # fontes: (data de modificação, ordem, estrelas)
+            for i, x in enumerate(xs):
+                d = lidos.get(chave(x), {})
+                if especie is None:
+                    especie = especie_das_tags(d.get("tags", []), self.tax)
+                if d.get("estrelas") is not None:
+                    try:
+                        fontes.append((os.stat(x).st_mtime, -i, d["estrelas"]))
+                    except OSError:
+                        pass
+            a = dentro.get(chave(c))
+            if a and especie is None:  # ex.: JPG exportado do Lightroom com as tags dentro
+                especie = especie_das_tags(a.get("tags", []), self.tax)
+            if a and a["estrelas"] is not None:
+                fontes.append((a["mtime"], -2, a["estrelas"]))
+            out[c] = {"especie": especie, "estrelas": max(fontes)[2] if fontes else None}
+        return out
+
+    def candidatos_xmp(self) -> dict:
+        """Sidecars possíveis de cada foto: foto.xmp e foto.CR3.xmp."""
+        from taxonomia import sidecar
+
+        return {c: [sidecar(Path(c)), Path(c).with_name(Path(c).name + ".xmp")] for c in self.por_caminho}
+
+    def estrelas_existentes(self):
+        """Relê as estrelas de dentro das fotos que mudaram (a tela chama depois de abrir a pasta).
+        Ler de dentro das fotos é pesado: uma leitura dessas por vez."""
+        if not self.identificada:
+            return {"ok": True, "estrelas_xmp": {}}
+        with LEITURA_PESADA:
+            info = self.info_xmp(ler_fotos=True)
+        return {"ok": True,
+                "estrelas_xmp": {self.por_caminho[c]["arquivo"]: v["estrelas"] for c, v in info.items()},
+                "xmp_especie": {self.por_caminho[c]["arquivo"]: v["especie"] for c, v in info.items()}}
+
+    def aves_da_foto(self, caminho: str) -> list[dict]:
+        """Aves da foto: as achadas pela identificação (id "1" = principal, "2", "3"...) e depois
+        as marcadas à mão (id "m1", "m2"...)."""
+        f = self.por_caminho.get(caminho, {})
+        auto = f.get("aves") or [{"caixa": f.get("caixa"), "recorte": f.get("recorte"), "conf": f.get("conf_deteccao"),
+                                  "sugestoes": f.get("sugestoes") or [], "alerta_fora": f.get("alerta_fora")}]
+        return ([dict(a, id=str(i + 1)) for i, a in enumerate(auto)]
+                + [dict(m, manual=True, recorte=None, sugestoes=[]) for m in self.manuais.get(caminho, [])])
+
+    def ave_manual(self, d: dict):
+        """Acrescenta uma ave marcada à mão ({"arquivo", "caixa": [x1, y1, x2, y2] de 0 a 1})
+        ou apaga uma ({"arquivo", "apagar": "m1"})."""
+        caminhos = {f["arquivo"]: f["caminho"] for f in self.resultados["fotos"]}
+        c = caminhos.get(d.get("arquivo"))
+        if not c:
+            raise ValueError("foto desconhecida")
+        lista = self.manuais.setdefault(c, [])
+        if d.get("apagar"):
+            lista[:] = [m for m in lista if m["id"] != d["apagar"]]
+            self.extras.get(c, {}).pop(d["apagar"], None)
+            novo = None
+        else:
+            x1, y1, x2, y2 = (min(1.0, max(0.0, float(v))) for v in d.get("caixa") or [])
+            if x2 - x1 < 0.005 or y2 - y1 < 0.005:
+                raise ValueError("quadrado pequeno demais")
+            n = max([int(m["id"][1:]) for m in lista] + [0]) + 1
+            novo = f"m{n}"
+            lista.append({"id": novo, "caixa": [round(v, 4) for v in (x1, y1, x2, y2)]})
+        with TRAVA:
+            salvar_json(self.arq_manuais, self.manuais)
+            salvar_json(self.arq_extras, self.extras)
+        return {"ok": True, "novo": novo, "aves": self.aves_da_foto(c), "decisoes_extras": self.extras.get(c, {}),
+                "pendentes_gravar": len(self._a_gravar())}
+
+    def marcar_conferir(self, d: dict):
+        """Liga/desliga o marcador "Conferir depois" de uma ou várias fotos (não vai para o XMP)."""
+        caminhos = {f["arquivo"]: f["caminho"] for f in self.resultados["fotos"]}
+        arquivos = d.get("arquivos") or []
+        if not arquivos or any(a not in caminhos for a in arquivos):
+            raise ValueError("foto desconhecida")
+        liga = bool(d.get("valor"))
+        for a in arquivos:
+            if liga:
+                self.conferir[caminhos[a]] = True
+            else:
+                self.conferir.pop(caminhos[a], None)
+        with TRAVA:
+            salvar_json(self.arq_conferir, self.conferir)
+        return {"ok": True, "conferir": {a: liga for a in arquivos}}
+
+    def definir_estrelas(self, d: dict):
+        """Estrelas (0 a 5) de uma ou várias fotos. Só vão para o XMP no "Gravar tags"."""
+        caminhos = {f["arquivo"]: f["caminho"] for f in self.resultados["fotos"]}
+        arquivos = d.get("arquivos") or []
+        if not arquivos or any(a not in caminhos for a in arquivos):
+            raise ValueError("foto desconhecida")
+        n = int(d.get("estrelas"))
+        if not 0 <= n <= 5:
+            raise ValueError("estrelas: de 0 a 5")
+        for a in arquivos:
+            self.estrelas[caminhos[a]] = n
+        with TRAVA:
+            salvar_json(self.arq_est, self.estrelas)
+        return {"ok": True, "estrelas": {a: n for a in arquivos}, "pendentes_gravar": len(self._a_gravar())}
+
+    def separar_midias(self, d: dict):
+        """Move vídeos e áudios para as subpastas "Vídeos" e "Áudios" (só quando o usuário clica)."""
+        lr = processo_rodando("Lightroom.exe")
+        if lr or processo_rodando("digikam.exe"):
+            return {"ok": False, "erro": "Feche o Digikam e o Lightroom antes de mover arquivos."}
+        if "onedrive" in self.pasta.lower() and processo_rodando("OneDrive.exe") and not d.get("onedrive_pausado"):
+            return {"ok": False, "erro": "A pasta está no OneDrive: pause a sincronização e confirme."}
+        r = catalogo.separar_midias(self.pasta)
+        return {"ok": True, **r}
+
+    def definir_local(self, d: dict):
+        from localidade import resolver_local
+
+        texto = (d.get("texto") or "").strip()
+        if not texto:
+            self.local_manual = None
+            self.arq_local.unlink(missing_ok=True)
+        else:
+            local = resolver_local(texto)
+            if not local:
+                return {"ok": False, "erro": "Não reconheci o local. Ex.: Leandro Ferreira, Leandro Ferreira MG, MG."}
+            self.local_manual = local
+            with TRAVA:
+                salvar_json(self.arq_local, local)
+        return {"ok": True, **self.estado()}
+
+    def decidir(self, d: dict):
+        """Decide uma foto ("arquivo") ou várias de uma vez ("arquivos").
+        "ave": 2, 3... decide outra ave da mesma foto (uma foto por vez)."""
+        caminhos = {f["arquivo"]: f["caminho"] for f in self.resultados["fotos"]}
+        arquivos = d.get("arquivos") or [d.get("arquivo")]
+        if not arquivos or any(a not in caminhos for a in arquivos):
+            raise ValueError("foto desconhecida")
+        status = d.get("status")
+        reg = None
+        if status in ("confirmada", "sem_ave", "nao_identificado", "precisa_confirmar"):
+            reg = {"status": status, "em": datetime.now().isoformat(timespec="seconds")}
+            if status == "confirmada":
+                if not d.get("cientifico"):
+                    raise ValueError("falta a espécie")
+                t = self.tax.resolver(d["cientifico"], d.get("nome_en", ""))
+                reg.update(
+                    cientifico=t["cientifico"] if t else d["cientifico"],
+                    nome=(self.tax.nome_pt(t["cientifico"]) if t else "") or d.get("nome", ""),
+                    ordem=(t or {}).get("ordem") or d.get("ordem", ""),
+                    familia=(t or {}).get("familia") or d.get("familia", ""),
+                )
+        elif status != "limpar":
+            raise ValueError("status inválido")
+        ave = str(d.get("ave") or "1")  # "1" = principal; "2", "3"... e "m1"... = as outras aves da foto
+        if ave != "1":
+            if len(arquivos) != 1:
+                raise ValueError("a 2ª, 3ª... ave é decidida uma foto por vez")
+            c = caminhos[arquivos[0]]
+            if ave not in {a["id"] for a in self.aves_da_foto(c)}:
+                raise ValueError("esta foto não tem essa ave")
+            ex = self.extras.setdefault(c, {})
+            if status == "limpar":
+                ex.pop(ave, None)
+            else:
+                ex[ave] = reg
+            with TRAVA:
+                salvar_json(self.arq_extras, self.extras)
+            return {"ok": True, "decisao": reg, "decisoes_extras": ex, "pendentes_gravar": len(self._a_gravar())}
+        for a in arquivos:
+            if status == "limpar":
+                self.decisoes.pop(caminhos[a], None)
+            else:
+                self.decisoes[caminhos[a]] = dict(reg)
+        with TRAVA:
+            salvar_json(self.arq_dec, self.decisoes)
+        return {"ok": True, "decisao": reg, "decisoes": {a: self.decisoes.get(caminhos[a]) for a in arquivos},
+                "pendentes_gravar": len(self._a_gravar())}
+
+    def _tags(self, dec: dict, caminho: str) -> list[str]:
+        """Tags de cada espécie confirmada na foto (a principal e as outras aves; nenhuma se
+        "sem ave") + tags de local (Brasil > Estado > Cidade)."""
+        from localidade import tags_local
+
+        ex = self.extras.get(caminho, {})
+        confirmadas = [dec] + [ex[a["id"]] for a in self.aves_da_foto(caminho)[1:] if a["id"] in ex]
+        tags = []
+        for x in confirmadas:
+            if x and x.get("status") == "confirmada":
+                for t in self.tax.caminho_tags(x["cientifico"], x.get("nome", ""), x.get("ordem", ""), x.get("familia", "")):
+                    if t not in tags:  # duas aves da mesma ordem/família: os níveis de cima não repetem
+                        tags.append(t)
+        return tags + tags_local(self.local_da_foto(caminho))
+
+    def _a_gravar(self, so: set | None = None):
+        """Fotos com algo ainda não gravado no XMP: tags (confirmada ou "sem ave") que mudaram
+        e/ou estrelas novas. Itens: (caminho, foto, tags ou None, estrelas ou None);
+        None = esta parte não muda. `so`: só estes caminhos ("Gravar ao confirmar")."""
+        if not self.identificada:
+            return []
+        from taxonomia import pode_gravar_dentro
+
+        lista = []
+        for caminho in self.por_caminho:
+            if so is not None and caminho not in so:
+                continue
+            dec, grav = self.decisoes.get(caminho) or {}, self.gravadas.get(caminho, {})
+            # JPG gravado antes só no sidecar (antes de 29/11): grava de novo, agora também por dentro
+            refazer = bool(grav) and not grav.get("dentro") and pode_gravar_dentro(Path(caminho))
+            if dec.get("status") in ("confirmada", "sem_ave"):
+                tags = self._tags(dec, caminho)
+            elif grav.get("tags"):
+                tags = []  # decisão desfeita (Del, "não identificada"...) depois de gravada: as tags que gravamos saem
+            else:
+                tags = None
+            if tags is not None and grav.get("tags") == tags and not refazer:
+                tags = None
+            est = self.estrelas.get(caminho)
+            if est is not None and grav.get("estrelas") == est and not refazer:
+                est = None
+            if tags is not None or est is not None:
+                lista.append((caminho, Path(caminho), tags, est))
+        return lista
+
+    def verificar(self):
+        return {
+            "digikam_aberto": processo_rodando("digikam.exe"),
+            "lightroom_aberto": processo_rodando("Lightroom.exe"),
+            "pasta_no_onedrive": "onedrive" in self.pasta.lower(),
+            "onedrive_rodando": processo_rodando("OneDrive.exe"),
+            "a_gravar": len(self._a_gravar()),
+            "fazer_backup": FAZER_BACKUP,
+        }
+
+    def gravar(self, d: dict):
+        """"Gravar tags" (todas as pendentes) ou, com "arquivos", só essas fotos ("Gravar ao confirmar",
+        "auto": true — aí não pergunta da nuvem: quem ligou o interruptor já foi avisado)."""
+        so = None
+        if d.get("arquivos") is not None:
+            caminhos = {f["arquivo"]: f["caminho"] for f in self.resultados["fotos"]}
+            so = {caminhos[a] for a in d["arquivos"] if a in caminhos}
+        with GRAVANDO:
+            v = self.verificar()
+            if v["digikam_aberto"] or v["lightroom_aberto"]:
+                return {"ok": False, "erro": "Feche o Digikam e o Lightroom antes de gravar.", **v}
+            if (v["pasta_no_onedrive"] and v["onedrive_rodando"] and not d.get("onedrive_pausado")
+                    and not d.get("auto")):
+                return {"ok": False, "erro": "A pasta está no OneDrive: pause a sincronização e confirme.", **v}
+            return self._gravar(so)
+
+    def _gravar(self, so: set | None):
+        feitas, erros = [], []
+        carimbo = datetime.now().strftime("%Y%m%d_%H%M%S")
+        backups = set()
+        for arq, foto, tags, est in self._a_gravar(so):
+            antes = self.gravadas.get(arq, {})
+            # Backup ao lado das fotos: <pasta da foto>\backup_xmp\<data_hora>\
+            pasta_bkp = foto.parent / "backup_xmp" / carimbo
+            backup = pasta_bkp if FAZER_BACKUP else None
+            if FAZER_BACKUP:
+                backups.add(pasta_bkp)
+            try:
+                # O 2º sidecar (foto.CR3.xmp): com backup ligado vai para backup_xmp; senão, para a Lixeira
+                xmp = gravar_xmp(foto, tags or [], antes.get("tags", []), backup, pasta_extra=backup,
+                                 estrelas=est, mexer_tags=tags is not None)
+                self.gravadas[arq] = {"tags": tags if tags is not None else antes.get("tags"),
+                                      "estrelas": est if est is not None else antes.get("estrelas"),
+                                      "dentro": pode_gravar_dentro(foto),  # JPG: também dentro do arquivo
+                                      "xmp": xmp, "em": datetime.now().isoformat(timespec="seconds")}
+                feitas.append(arq)
+            except Exception as e:
+                erros.append(f"{arq}: {e}")
+        with TRAVA:
+            salvar_json(self.arq_grav, self.gravadas)
+        return {"ok": not erros, "gravadas": len(feitas), "erros": erros,
+                "backup": "; ".join(str(b) for b in sorted(backups) if b.exists()),
+                "feitas": {self.por_caminho[c]["arquivo"]: self.gravadas[c] for c in feitas},
+                "pendentes_gravar": len(self._a_gravar())}
+
+
+def tem_subpastas(caminho: str) -> bool:
+    try:
+        with os.scandir(caminho) as it:
+            return any(e.is_dir(follow_symlinks=False) and not e.name.startswith(".")
+                       and e.name.lower() not in catalogo.IGNORAR for e in it)
+    except OSError:
+        return False
+
+
+class Visao:
+    """"Incluir subpastas": a pasta e todas as subpastas identificadas numa tela só.
+
+    Para a tela, cada foto se chama pelo caminho relativo à pasta aberta (ex.: "Dia 1\\foto.CR3");
+    cada ação é repassada à Pasta (subpasta) dona da foto, com o nome simples. Imagens são servidas
+    a partir de catalogo/pastas/ (o endereço leva o nome da área de cada subpasta).
+    """
+
+    def __init__(self, pasta: str, tax: Taxonomia, itens: list | None = None, so: set | None = None):
+        """`itens`/`so`: resultado da busca no catálogo — as pastas (caminho, Pasta) e só as fotos
+        achadas (caminhos). Aí `pasta` é só um rótulo e as fotos se chamam pelo caminho completo."""
+        self.busca = itens is not None
+        self.so = so
+        self.tax = tax
+        self.saida = (catalogo.PASTA_CATALOGO / "pastas").resolve()
+        self.itens, self.nao_identificadas = [], []  # itens: (relativo, Pasta)
+        if self.busca:
+            self.pasta = pasta
+            self.itens = itens
+            self.raiz = itens[0][1]
+            self.por_rel = {rel.lower(): p for rel, p in self.itens}
+            self.prioridade = set().union(*[p.prioridade for _, p in self.itens])
+            return
+        self.pasta = catalogo.normalizar(pasta)
+        self.raiz = Pasta(self.pasta, tax)
+        for d, subs, arqs in os.walk(self.pasta):
+            subs[:] = sorted(s for s in subs if not s.startswith(".") and s.lower() not in catalogo.IGNORAR)
+            rel = os.path.relpath(d, self.pasta)
+            rel = "" if rel == "." else rel
+            if (catalogo.pasta_dados(d) / "resultados.json").exists():
+                self.itens.append((rel, self.raiz if not rel else Pasta(d, tax)))
+            elif any(catalogo.eh_foto(a) for a in arqs):
+                self.nao_identificadas.append(rel or "(esta pasta)")
+        self.por_rel = {rel.lower(): p for rel, p in self.itens}
+        self.prioridade = set().union(*[p.prioridade for _, p in self.itens]) if self.itens else self.raiz.prioridade
+
+    @property
+    def identificada(self) -> bool:
+        return bool(self.itens)
+
+    # ---- nomes: "Dia 1\foto.CR3" <-> (Pasta da subpasta, "foto.CR3") ----
+    def _dividir(self, arquivos: list[str]) -> dict:
+        grupos = {}
+        for a in arquivos:
+            rel, nome = os.path.split(a)
+            p = self.por_rel.get(rel.lower())
+            if p is None:
+                raise ValueError("foto desconhecida")
+            grupos.setdefault(id(p), (p, rel, []))[2].append(nome)
+        return grupos
+
+    @staticmethod
+    def _nome(rel: str, nome: str) -> str:
+        return os.path.join(rel, nome) if rel else nome
+
+    def _pref_aves(self, p, aves):
+        base = p.saida.name
+        return [dict(a, recorte=f"{base}/{a['recorte']}" if a.get("recorte") else None) for a in aves or []]
+
+    def _pref(self, i: int, rel: str, p, f: dict) -> dict:
+        f = dict(f, arquivo=self._nome(rel, f["arquivo"]), subpasta=rel)
+        for k in ("previa", "recorte"):
+            if f.get(k):
+                f[k] = f"{p.saida.name}/{f[k]}"
+        f["aves"] = self._pref_aves(p, f.get("aves"))
+        if f.get("grupo") is not None:
+            f["grupo"] = f"{i}:{f['grupo']}"  # sequências de subpastas diferentes não se misturam
+        return f
+
+    def _pendentes(self) -> int:
+        return sum(len(p._a_gravar()) for _, p in self.itens)
+
+    def estado(self):
+        if not self.itens:  # nenhuma subpasta identificada ainda: mostra a pasta como ela é
+            return dict(self.raiz.estado(), subpastas=True, tem_sub=True, nao_identificadas=self.nao_identificadas)
+        from taxonomia import ler_xmp_varios
+
+        # Lê os .xmp de todas as subpastas numa chamada só (depois cada uma acha o seu já lido)
+        ler_xmp_varios([x for _, p in self.itens for xs in p.candidatos_xmp().values() for x in xs])
+        fotos, seqs, locais, datas = [], {}, set(), []
+        for i, (rel, p) in enumerate(self.itens):
+            est = p.estado()
+            fotos += [self._pref(i, rel, p, f) for f in est["fotos"] if self.so is None or f["caminho"] in self.so]
+            for g, s in est.get("sequencias", {}).items():
+                seqs[f"{i}:{g}"] = dict(s, fotos=[self._nome(rel, x) for x in s["fotos"]])
+            locais.add((est.get("local") or {}).get("rotulo"))
+            datas.append(est.get("gerado_em") or "")
+        fotos.sort(key=lambda f: (f.get("data") is None, f.get("data") or "", f["arquivo"]))
+        r_est = self.raiz.estado() if self.raiz.identificada else {}
+        local = next((p.resultados.get("local") for _, p in self.itens), None) if len(locais) == 1 else None
+        if self.busca:
+            r_est = {}
+        return {"pasta": self.pasta, "identificada": True, "subpastas": not self.busca, "busca": self.busca,
+                "tem_sub": not self.busca,
+                "n_pastas": len(self.itens), "nao_identificadas": self.nao_identificadas,
+                "local": local, "gerado_em": max(datas), "local_manual": None, "sequencias": seqs,
+                "midias": catalogo.midias_da_pasta(self.pasta),
+                "fotos_no_disco": sum(len(catalogo.fotos_da_pasta(p.pasta)) for _, p in self.itens),
+                "novas": r_est.get("novas", 0), "fotos": fotos, "pendentes_gravar": self._pendentes()}
+
+    # ---- ações: repassadas à subpasta dona de cada foto ----
+    def decidir(self, d: dict):
+        arquivos = d.get("arquivos") or [d.get("arquivo")]
+        out = {"ok": True, "decisoes": {}}
+        for p, rel, nomes in self._dividir(arquivos).values():
+            r = p.decidir(dict(d, arquivos=nomes, arquivo=None))
+            out["decisao"] = r.get("decisao")
+            out["decisoes"].update({self._nome(rel, a): v for a, v in (r.get("decisoes") or {}).items()})
+            if "decisoes_extras" in r:
+                out["decisoes_extras"] = r["decisoes_extras"]
+        out["pendentes_gravar"] = self._pendentes()
+        return out
+
+    def definir_estrelas(self, d: dict):
+        out = {"ok": True, "estrelas": {}}
+        for p, rel, nomes in self._dividir(d.get("arquivos") or []).values():
+            r = p.definir_estrelas(dict(d, arquivos=nomes))
+            out["estrelas"].update({self._nome(rel, a): v for a, v in r["estrelas"].items()})
+        out["pendentes_gravar"] = self._pendentes()
+        return out
+
+    def marcar_conferir(self, d: dict):
+        out = {"ok": True, "conferir": {}}
+        for p, rel, nomes in self._dividir(d.get("arquivos") or []).values():
+            r = p.marcar_conferir(dict(d, arquivos=nomes))
+            out["conferir"].update({self._nome(rel, a): v for a, v in r["conferir"].items()})
+        return out
+
+    def ave_manual(self, d: dict):
+        (p, rel, nomes), = self._dividir([d.get("arquivo")]).values()
+        r = p.ave_manual(dict(d, arquivo=nomes[0]))
+        return dict(r, aves=self._pref_aves(p, r["aves"]), pendentes_gravar=self._pendentes())
+
+    def estrelas_existentes(self):
+        out = {"ok": True, "estrelas_xmp": {}, "xmp_especie": {}}
+        for rel, p in self.itens:
+            r = p.estrelas_existentes()
+            for k in ("estrelas_xmp", "xmp_especie"):
+                out[k].update({self._nome(rel, a): v for a, v in r.get(k, {}).items()})
+        return out
+
+    def definir_local(self, d: dict):
+        for _, p in self.itens:
+            r = p.definir_local(d)
+            if not r.get("ok"):
+                return r
+        return {"ok": True, **self.estado()}
+
+    def verificar(self):
+        v = self.raiz.verificar()
+        v["a_gravar"] = self._pendentes()
+        return v
+
+    def gravar(self, d: dict):
+        total, erros, backups, feitas = 0, [], [], {}
+        if d.get("arquivos") is not None:  # "Gravar ao confirmar": só estas fotos, cada uma na sua subpasta
+            alvos = [(p, rel, dict(d, arquivos=nomes)) for p, rel, nomes in self._dividir(d["arquivos"]).values()]
+        else:
+            alvos = [(p, rel, d) for rel, p in self.itens if p._a_gravar()]
+        for p, rel, dp in alvos:
+            r = p.gravar(dp)
+            if not r.get("ok") and r.get("erro"):  # Digikam/Lightroom aberto, OneDrive...
+                return r
+            feitas.update({self._nome(rel, a): v for a, v in r.get("feitas", {}).items()})
+            total += r.get("gravadas", 0)
+            erros += r.get("erros", [])
+            if r.get("backup"):
+                backups.append(r["backup"])
+        return {"ok": not erros, "gravadas": total, "erros": erros, "backup": "; ".join(backups),
+                "feitas": feitas, "pendentes_gravar": self._pendentes()}
+
+    def separar_midias(self, d: dict):
+        return self.raiz.separar_midias(d)
+
+    def recarregar(self):
+        """A mesma visão, com os dados lidos de novo (depois de uma identificação)."""
+        if self.busca:
+            return Visao(self.pasta, self.tax, [(rel, Pasta(p.pasta, self.tax)) for rel, p in self.itens], self.so)
+        return Visao(self.pasta, self.tax)
+
+
+class Catalogo:
+    """Estado do programa: pastas-raiz salvas, pasta aberta e identificação em andamento."""
+
+    def __init__(self):
+        import taxonomia
+        taxonomia.ARQ_CACHE_XMP = catalogo.PASTA_CATALOGO / "cache_xmp.json"  # leitura dos .xmp guardada entre aberturas
+        self.config = catalogo.ler_config()
+        self.tax = Taxonomia()
+        self.atual: Pasta | None = None
+        self.job = None  # identificação rodando (uma por vez)
+        self.fila = []  # pedidos esperando a vez: {"pasta", "so", "novas", "cmd"}
+        self.fins = []  # últimas que terminaram: {"n", "pasta", "ok", "so"} (a tela recarrega a pasta aberta)
+        self.n_fim = 0
+        self.srv = None
+        if self.config.get("ultima") and os.path.isdir(self.config["ultima"]):
+            self.atual = Pasta(self.config["ultima"], self.tax)
+
+    def _salvar(self):
+        with TRAVA:
+            catalogo.salvar_config(self.config)
+
+    def info(self):
+        return {"raizes": catalogo.raizes(self.config), "atual": self.atual.pasta if self.atual else None,
+                "job": self.estado_job(), "versao": VERSAO, "ultimo_local": self.config.get("ultimo_local"),
+                "ultimo_texto_renomear": self.config.get("ultimo_texto_renomear", ""),
+                "desmembradas": self._desmembradas()}
+
+    def _desmembradas(self):
+        if not hasattr(self, "_desm"):
+            from taxonomia import alertas_desmembradas
+            self._desm = alertas_desmembradas(self.tax)
+        return self._desm
+
+    def lembrar_local(self, texto: str):
+        """O último local escolhido vem preenchido na próxima pasta."""
+        if texto and texto != self.config.get("ultimo_local"):
+            self.config["ultimo_local"] = texto
+            self._salvar()
+
+    def raiz(self, d: dict):
+        acao = d.get("acao")
+        if acao == "adicionar":
+            caminho = d.get("caminho") or catalogo.escolher_pasta_windows()
+            if not caminho:
+                return {"ok": False, "cancelado": True}
+            caminho = catalogo.normalizar(caminho)
+            if not os.path.isdir(caminho):
+                return {"ok": False, "erro": f"Pasta não encontrada: {caminho}"}
+            if caminho.lower() not in (r.lower() for r in self.config["raizes"]):
+                self.config["raizes"].append(caminho)
+                self._salvar()
+            return {"ok": True, "caminho": caminho, **self.info()}
+        if acao == "remover":
+            alvo = (d.get("caminho") or "").lower()
+            self.config["raizes"] = [r for r in self.config["raizes"] if r.lower() != alvo]
+            self._salvar()
+            return {"ok": True, **self.info()}
+        raise ValueError("ação inválida")
+
+    def abrir(self, d: dict):
+        if not (d.get("caminho") or "").strip():  # sem caminho, normalizar("") daria a pasta do programa
+            return {"ok": False, "erro": "Nenhuma pasta indicada."}
+        caminho = catalogo.normalizar(d.get("caminho"))
+        if not os.path.isdir(caminho):
+            return {"ok": False, "erro": f"Pasta não encontrada: {caminho}"}
+        self.atual = self._carregar(caminho, bool(d.get("subpastas")))
+        self.config["ultima"] = caminho
+        self._salvar()
+        return {"ok": True, "subpastas": isinstance(self.atual, Visao)}
+
+    def _carregar(self, caminho: str, subpastas: bool):
+        """Pasta sozinha, ou com as subpastas juntas ("Incluir subpastas", se ela tiver subpastas)."""
+        return Visao(caminho, self.tax) if subpastas and tem_subpastas(caminho) else Pasta(caminho, self.tax)
+
+    def separar_midias(self, d: dict):
+        """Separar áudio e vídeo de qualquer pasta (botão direito no menu) ou da aberta."""
+        caminho = catalogo.normalizar(d.get("caminho") or (self.atual.pasta if self.atual else ""))
+        if not os.path.isdir(caminho):
+            return {"ok": False, "erro": "Pasta não encontrada."}
+        aberta = self.atual and self.atual.pasta.lower() == caminho.lower()
+        r = (self.atual if aberta else Pasta(caminho, self.tax)).separar_midias(d)
+        return r
+
+    def buscar(self, d: dict):
+        """Busca/filtro. escopo "pasta": devolve os caminhos das fotos da pasta aberta que batem
+        (a tela filtra). escopo "catalogo": procura em todas as pastas identificadas e abre o
+        resultado como uma pasta virtual."""
+        c = criterios(d)
+        if d.get("escopo") == "catalogo":
+            vistos, pastas = set(), []
+            for arq in sorted((catalogo.PASTA_CATALOGO / "pastas").glob("*/resultados.json")):
+                p = catalogo._ler_json(arq, {}).get("pasta")
+                if p and os.path.isdir(p) and p.lower() not in vistos:
+                    vistos.add(p.lower())
+                    pastas.append((p, Pasta(p, self.tax)))
+        else:
+            a = self.atual
+            if not a or not a.identificada:
+                return {"ok": False, "erro": "Abra uma pasta já identificada (ou busque no catálogo todo)."}
+            pastas = [(rel, p) for rel, p in a.itens] if isinstance(a, Visao) else [("", a)]
+        achadas = []
+        for rel, p in pastas:
+            if p.identificada:
+                achadas += [(rel, p, f["caminho"]) for f in p.estado()["fotos"] if casa_busca(f, c)]
+        if d.get("escopo") != "catalogo":
+            return {"ok": True, "total": len(achadas), "caminhos": [x for _, _, x in achadas]}
+        if not achadas:
+            return {"ok": True, "total": 0}
+        usadas = {id(p) for _, p, _ in achadas}
+        self.atual = Visao("🔎 Busca no catálogo", self.tax, [(p.pasta, p) for _, p in pastas if id(p) in usadas],
+                           {x for _, _, x in achadas})
+        return {"ok": True, "total": len(achadas), "pastas": len(usadas)}
+
+    def renomear(self, d: dict):
+        """Renomear as fotos de uma pasta: data_hora + texto + marca. Sem "executar": só a prévia."""
+        import renomear
+
+        caminho = catalogo.normalizar(d.get("caminho") or "")
+        if not os.path.isdir(caminho):
+            return {"ok": False, "erro": "Pasta não encontrada."}
+        if self.job and self.job["rodando"] and self.job["pasta"].lower() == caminho.lower():
+            return {"ok": False, "erro": "Esta pasta está sendo identificada. Espere terminar."}
+        texto = (d.get("texto") or "").strip()
+        if not d.get("executar"):
+            return {"ok": True, **renomear.planejar(caminho, texto)}
+        if processo_rodando("Lightroom.exe") or processo_rodando("digikam.exe"):
+            return {"ok": False, "erro": "Feche o Lightroom e o Digikam antes de renomear."}
+        r = renomear.executar(caminho, texto)
+        self.config["ultimo_texto_renomear"] = texto
+        self._salvar()
+        a = self.atual  # a pasta aberta (ou uma das subpastas na visão junta) recarrega com os nomes novos
+        if a and (a.pasta.lower() == caminho.lower() or isinstance(a, Visao)):
+            self.atual = a.recarregar() if isinstance(a, Visao) else Pasta(a.pasta, self.tax)
+        return r
+
+    def abrir_explorer(self, d: dict):
+        caminho = catalogo.normalizar(d.get("caminho") or "")
+        if not os.path.isdir(caminho):
+            return {"ok": False, "erro": "Pasta não encontrada."}
+        os.startfile(caminho)  # abre a pasta no Explorer do Windows
+        return {"ok": True}
+
+    # ---- Identificação (roda o identificar.py em segundo plano) ----
+
+    def identificar(self, d: dict):
+        """Identifica uma pasta; se já houver uma rodando, entra na FILA (uma de cada vez, na ordem)."""
+        pasta = catalogo.normalizar(d.get("caminho") or "")
+        if not os.path.isdir(pasta):
+            return {"ok": False, "erro": f"Pasta não encontrada: {pasta}"}
+        local = (d.get("local") or "").strip()
+        if not local and not d.get("so") and not d.get("novas"):  # local escolhido no botão direito (pasta ainda sem identificar)
+            lm = ler_json(catalogo.pasta_dados(pasta) / "local_manual.json", None)
+            local = (lm or {}).get("rotulo") or ""
+        if local:
+            from localidade import resolver_local
+
+            if not resolver_local(local):
+                return {"ok": False, "erro": "Não reconheci o local. Ex.: Leandro Ferreira, Leandro Ferreira MG, MG."}
+            self.lembrar_local(local)
+        cmd = [sys.executable, "-u", "-W", "ignore", str(AQUI / "identificar.py"), pasta,
+               "--sem-perguntas", "--controle"]
+        if local:
+            cmd += ["--local", local]
+        so = d.get("so")  # só uma foto (botão direito > procurar aves de novo), mais sensível
+        if so and os.path.dirname(so):  # foto de subpasta (com "Incluir subpastas"): roda na subpasta
+            pasta, so = os.path.join(pasta, os.path.dirname(so)), os.path.basename(so)
+            cmd[5] = pasta  # [python, -u, -W, ignore, identificar.py, PASTA, ...]
+        ja_identificada = (catalogo.pasta_dados(pasta) / "resultados.json").exists()
+        if so:
+            if not os.path.isfile(os.path.join(pasta, so)) or not ja_identificada:
+                return {"ok": False, "erro": "Foto não encontrada ou pasta ainda não identificada."}
+            cmd += ["--so", so, "--sensivel"]
+        elif d.get("novas"):  # "Atualizar pasta": só as fotos que entraram depois
+            if not ja_identificada:
+                return {"ok": False, "erro": "Esta pasta ainda não foi identificada."}
+            cmd += ["--novas"]
+        pedido = {"pasta": pasta, "so": so, "novas": bool(d.get("novas")), "cmd": cmd}
+        with TRAVA:
+            iguais = lambda p: p["pasta"].lower() == pasta.lower() and p["so"] == so
+            if (self.job and self.job["rodando"] and iguais(self.job)) or any(iguais(p) for p in self.fila):
+                return {"ok": False, "erro": "Esta pasta já está sendo identificada ou já está na fila."}
+            if self.job and self.job["rodando"]:
+                self.fila.append(pedido)
+                return {"ok": True, "na_fila": len(self.fila), "job": self.estado_job()}
+            self._iniciar(pedido)
+        return {"ok": True, "job": self.estado_job()}
+
+    def tirar_da_fila(self, d: dict):
+        alvo = (d.get("pasta") or "").lower()
+        with TRAVA:
+            self.fila = [p for p in self.fila if not (p["pasta"].lower() == alvo and p["so"] == d.get("so"))]
+        return {"ok": True, "job": self.estado_job()}
+
+    def _iniciar(self, pedido: dict):
+        pasta, so, cmd = pedido["pasta"], pedido["so"], pedido["cmd"]
+        env = dict(os.environ, PYTHONIOENCODING="utf-8", HF_HUB_DISABLE_SYMLINKS_WARNING="1")
+        # stdin é o canal de pausar/continuar; se esta tela fechar, ele acaba e a identificação para
+        proc = subprocess.Popen(cmd, cwd=AQUI, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
+                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        self.job = {"pasta": pasta, "rodando": True, "feitas": 0, "total": 0, "fase": "Começando...",
+                    "ultimas": [], "ok": None, "inicio": time.time(), "proc": proc, "so": so,
+                    "pausado": False, "pausa_desde": None, "pausa_total": 0.0}
+        threading.Thread(target=self._acompanhar, args=(proc, self.job), daemon=True).start()
+
+    def pausar(self, d: dict):
+        """Pausa (d["pausar"]=True) ou continua a identificação em andamento.
+        A pausa vale ao terminar a foto que está sendo analisada."""
+        j = self.job
+        if not j or not j["rodando"]:
+            return {"ok": False, "erro": "Nenhuma identificação em andamento."}
+        quer = bool(d.get("pausar"))
+        if quer != j["pausado"]:
+            try:
+                j["proc"].stdin.write("pausar\n" if quer else "continuar\n")
+                j["proc"].stdin.flush()
+            except OSError:
+                return {"ok": False, "erro": "A identificação já terminou."}
+            agora = time.time()
+            if quer:
+                j["pausa_desde"] = agora
+            else:
+                j["pausa_total"] += agora - j["pausa_desde"]
+                j["pausa_desde"] = None
+            j["pausado"] = quer
+        return {"ok": True, "job": self.estado_job()}
+
+    def _acompanhar(self, proc, job):
+        for linha in proc.stdout:
+            linha = linha.rstrip()
+            if not linha:
+                continue
+            job["ultimas"] = (job["ultimas"] + [linha])[-30:]
+            m = re.match(r"^\[(\d+)/(\d+)\]", linha)
+            if m:
+                job["feitas"], job["total"] = int(m.group(1)), int(m.group(2))
+                job["fase"] = "Identificando as fotos"
+            elif not job["total"]:
+                job["fase"] = linha[:200]
+        job["ok"] = proc.wait() == 0
+        job["rodando"] = False
+        if job["pausado"]:
+            job["pausa_total"] += time.time() - job["pausa_desde"]
+            job["pausado"], job["pausa_desde"] = False, None
+        job["fase"] = "Pronto." if job["ok"] else "Deu erro. Veja as últimas mensagens."
+        # Se a pasta identificada é a que está aberta (ou uma subpasta dela, com "Incluir subpastas"), recarrega
+        a = self.atual
+        if isinstance(a, Visao) and a.busca:
+            if any(p.pasta.lower() == job["pasta"].lower() for _, p in a.itens):
+                self.atual = a.recarregar()
+        elif a and (a.pasta.lower() == job["pasta"].lower()
+                    or (isinstance(a, Visao) and job["pasta"].lower().startswith(a.pasta.lower() + os.sep))):
+            self.atual = a.recarregar() if isinstance(a, Visao) else Pasta(a.pasta, self.tax)
+        with TRAVA:
+            self.n_fim += 1
+            self.fins = (self.fins + [{"n": self.n_fim, "pasta": job["pasta"], "ok": job["ok"], "so": job["so"]}])[-10:]
+            # Próxima da fila
+            while self.fila:
+                pedido = self.fila.pop(0)
+                if os.path.isdir(pedido["pasta"]):
+                    self._iniciar(pedido)
+                    break
+
+    def estado_job(self):
+        j = self.job
+        if not j:
+            return None
+        pausa = j["pausa_total"] + (time.time() - j["pausa_desde"] if j["pausado"] else 0)
+        return {k: j.get(k) for k in ("pasta", "rodando", "feitas", "total", "fase", "ok", "pausado", "so")} | {
+            "ultimas": j["ultimas"][-8:], "segundos": round(time.time() - j["inicio"] - pausa),
+            "fila": [{"pasta": p["pasta"], "so": p["so"], "novas": p["novas"]} for p in self.fila],
+            "fim": self.fins}
+
+
+def criar_handler(app: Catalogo):
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def _resp(self, cod, corpo: bytes, tipo="application/json; charset=utf-8", cache="no-store"):
+            self.send_response(cod)
+            self.send_header("Content-Type", tipo)
+            self.send_header("Content-Length", str(len(corpo)))
+            self.send_header("Cache-Control", cache)
+            self.end_headers()
+            self.wfile.write(corpo)
+
+        def _midia(self, arq: Path):
+            """Envia o arquivo aos pedaços, atendendo o "Range" do navegador (avançar/voltar no tocador)."""
+            total = arq.stat().st_size
+            ini, fim = 0, total - 1
+            m = re.match(r"bytes=(\d*)-(\d*)", self.headers.get("Range") or "")
+            if m and (m.group(1) or m.group(2)):
+                if m.group(1):
+                    ini = int(m.group(1))
+                    fim = min(int(m.group(2)), total - 1) if m.group(2) else total - 1
+                else:  # "bytes=-N": os últimos N bytes
+                    ini = max(0, total - int(m.group(2)))
+                if ini > fim:
+                    self.send_response(416)
+                    self.send_header("Content-Range", f"bytes */{total}")
+                    self.end_headers()
+                    return
+                self.send_response(206)
+                self.send_header("Content-Range", f"bytes {ini}-{fim}/{total}")
+            else:
+                self.send_response(200)
+            self.send_header("Content-Type", TIPO_MIDIA.get(arq.suffix.lower()) or mimetypes.guess_type(arq.name)[0]
+                             or "application/octet-stream")
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Content-Length", str(fim - ini + 1))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            falta = fim - ini + 1
+            try:
+                with open(arq, "rb") as f:
+                    f.seek(ini)
+                    while falta > 0:
+                        bloco = f.read(min(1 << 20, falta))
+                        if not bloco:
+                            break
+                        self.wfile.write(bloco)
+                        falta -= len(bloco)
+            except (ConnectionError, OSError):
+                pass  # o navegador cancelou (pulou para outro trecho ou fechou o tocador)
+
+        def _json(self, dados, cod=200):
+            self._resp(cod, json.dumps(dados, ensure_ascii=False).encode("utf-8"))
+
+        def _pasta(self) -> Pasta:
+            if not app.atual:
+                raise ValueError("Nenhuma pasta aberta.")
+            return app.atual
+
+        def do_GET(self):
+            try:
+                u = urlparse(self.path)
+                q = parse_qs(u.query)
+                if u.path in ("/", "/index.html"):
+                    return self._resp(200, (AQUI / "confirmar.html").read_bytes(), "text/html; charset=utf-8")
+                if u.path == "/api/catalogo":
+                    return self._json(app.info())
+                if u.path == "/api/arvore":
+                    return self._json(catalogo.subpastas(q.get("caminho", [""])[0]))
+                if u.path == "/api/job":
+                    return self._json(app.estado_job())
+                if u.path == "/api/buscar_pastas":
+                    return self._json(catalogo.buscar_pastas(app.config["raizes"], q.get("q", [""])[0]))
+                if u.path == "/api/estados":
+                    from localidade import estados
+                    return self._json(estados())
+                if u.path == "/api/cidades":
+                    from localidade import cidades
+                    return self._json(cidades(q.get("uf", [""])[0]))
+                if u.path == "/api/info_pasta":
+                    return self._json(catalogo.info_pasta(q.get("caminho", [""])[0]))
+                if u.path == "/api/miniatura":  # fotos da pasta aberta, antes de identificar
+                    pasta = q.get("pasta", [""])[0]
+                    if not app.atual or catalogo.normalizar(pasta).lower() != app.atual.pasta.lower():
+                        return self._resp(404, b"{}")
+                    dados = catalogo.miniatura(app.atual.pasta, q.get("arquivo", [""])[0], q.get("g", ["0"])[0] == "1")
+                    return self._resp(200, dados, "image/jpeg", "max-age=86400")
+                if u.path == "/api/estado":
+                    return self._json(app.atual.estado() if app.atual else {"pasta": None, "fotos": []})
+                if u.path == "/api/estrelas_existentes":
+                    return self._json(self._pasta().estrelas_existentes())
+                if u.path == "/api/midias":  # vídeos e áudios da pasta aberta (lista; nada é lido dos arquivos)
+                    return self._json(lista_midias(self._pasta().pasta))
+                if u.path == "/api/mini_midia":  # miniatura de um vídeo (gerada na 1ª vez e guardada)
+                    try:
+                        dados = miniatura_video(self._pasta().pasta, q.get("nome", [""])[0])
+                    except Exception:
+                        return self._resp(404, b"{}")
+                    return self._resp(200, dados, "image/jpeg", "max-age=86400")
+                if u.path == "/api/midia":  # tocar um vídeo/áudio: enviado em pedaços (dá para avançar sem ler tudo)
+                    return self._midia(arquivo_midia(self._pasta().pasta, q.get("nome", [""])[0]))
+                if u.path == "/api/camera":  # ISO, lente... da foto (linha de baixo da foto)
+                    caminho = q.get("caminho", [""])[0]
+                    p = self._pasta()
+                    donos = [p] if not isinstance(p, Visao) else [x for _, x in p.itens]
+                    if not any(caminho in getattr(x, "por_caminho", {}) for x in donos):
+                        raise ValueError("foto desconhecida")
+                    return self._json(dados_camera(caminho))
+                if u.path == "/api/verificar":
+                    return self._json(self._pasta().verificar())
+                if u.path == "/api/buscar":
+                    p = app.atual
+                    return self._json([dict(t, nome=app.tax.nome_pt(t["cientifico"]) or t["nome"])
+                                       for t in app.tax.buscar(q.get("q", [""])[0], p.prioridade if p else set())])
+                if u.path.startswith("/saida/") and app.atual:
+                    base = app.atual.saida
+                    arq = (base / unquote(u.path[len("/saida/"):])).resolve()
+                    if base in arq.parents and arq.is_file():
+                        tipo = mimetypes.guess_type(arq.name)[0] or "application/octet-stream"
+                        # Imagens podem ficar no cache do navegador; o endereço leva a pasta e a
+                        # data da identificação, então muda quando outra pasta abre ou é refeita.
+                        return self._resp(200, arq.read_bytes(), tipo, "max-age=3600")
+                self._resp(404, b"{}")
+            except Exception as e:
+                self._json({"ok": False, "erro": str(e)}, 400)
+
+        def do_POST(self):
+            try:
+                n = int(self.headers.get("Content-Length", 0))
+                d = json.loads(self.rfile.read(n) or b"{}")
+                rotas = {
+                    "/api/raiz": lambda: app.raiz(d),
+                    "/api/abrir": lambda: app.abrir(d),
+                    "/api/identificar": lambda: app.identificar(d),
+                    "/api/pausar": lambda: app.pausar(d),
+                    "/api/fila": lambda: app.tirar_da_fila(d),
+                    "/api/abrir_midia": lambda: (os.startfile(arquivo_midia(self._pasta().pasta, d.get("nome") or "")),
+                                                 {"ok": True})[1],
+                    "/api/decidir": lambda: self._pasta().decidir(d),
+                    "/api/gravar": lambda: self._pasta().gravar(d),
+                    "/api/local": lambda: (app.lembrar_local((d.get("texto") or "").strip()), self._pasta().definir_local(d))[1],
+                    "/api/estrelas": lambda: self._pasta().definir_estrelas(d),
+                    "/api/ave_manual": lambda: self._pasta().ave_manual(d),
+                    "/api/conferir": lambda: self._pasta().marcar_conferir(d),
+                    "/api/separar_midias": lambda: app.separar_midias(d),
+                    "/api/explorer": lambda: app.abrir_explorer(d),
+                    "/api/buscar_fotos": lambda: app.buscar(d),
+                    "/api/renomear": lambda: app.renomear(d),
+                }
+                if self.path in rotas:
+                    return self._json(rotas[self.path]())
+                if self.path == "/api/sair":  # um Bem-te-vi aberto depois assume o lugar deste
+                    self._json({"ok": True})
+                    print("\nFechado: o Bem-te-vi foi aberto de novo em outra janela. Pode fechar esta.")
+                    threading.Thread(target=app.srv.shutdown, daemon=True).start()
+                    return
+            except Exception as e:
+                return self._json({"ok": False, "erro": str(e)}, 400)
+            self._resp(404, b"{}")
+
+    return H
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Bem-te-vi: catálogo de fotos (tela local).")
+    ap.add_argument("--porta", type=int, default=8765)
+    ap.add_argument("--sem-navegador", action="store_true", help="não abrir o navegador sozinho")
+    args = ap.parse_args()
+
+    app = Catalogo()
+    # No Windows, "reuse address" deixa duas janelas ocuparem a mesma porta e a tela
+    # passa a falar com a antiga. Se já houver um aberto (ex.: janela esquecida),
+    # pede para ele fechar e assume.
+    ThreadingHTTPServer.allow_reuse_address = False
+    srv = None
+    for tentativa in range(10):
+        try:
+            srv = ThreadingHTTPServer(("127.0.0.1", args.porta), criar_handler(app))
+            break
+        except OSError:
+            if tentativa == 0:
+                print("Havia um Bem-te-vi aberto em outra janela; fechando o antigo...")
+                try:
+                    import urllib.request
+
+                    urllib.request.urlopen(urllib.request.Request(
+                        f"http://127.0.0.1:{args.porta}/api/sair", data=b"{}", method="POST"), timeout=5).read()
+                except Exception:
+                    pass
+            time.sleep(0.5)
+    if srv is None:
+        print("A porta está ocupada por outro programa. Feche as janelas do Bem-te-vi e tente de novo.")
+        input("Enter para sair...")
+        sys.exit(1)
+    app.srv = srv
+    url = f"http://127.0.0.1:{args.porta}/"
+    print(f"Bem-te-vi aberto em {url}")
+    print("Deixe esta janela aberta enquanto usa. Para sair, feche a janela (ou Ctrl+C).")
+    if not args.sem_navegador:
+        threading.Timer(0.5, lambda: webbrowser.open(url)).start()
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()
