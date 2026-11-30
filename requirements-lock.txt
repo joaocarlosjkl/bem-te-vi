@@ -1,9 +1,12 @@
 # Versões exatas usadas pelo instalador (geradas com pip freeze a partir do .venv que funciona).
 # torch/torchvision: versão só de processador, do índice do PyTorch (o instalador passa --extra-index-url).
 anyio==4.16.0
+bottle==0.13.5
 certifi==2026.11.20
+cffi==2.1.1
 charset-normalizer==3.5.3
 click==8.5.1
+clr_loader==0.3.1
 colorama==0.4.6
 contourpy==1.4.0
 cycler==0.12.1
@@ -37,10 +40,14 @@ pillow==13.0.0
 polars==2.2.0
 polars-runtime-32==2.2.0
 prettytable==3.19.0
+proxy_tools==0.1.0
 psutil==7.2.2
 pybioclip==2.1.6
+pycparser==3.12
 pyparsing==3.3.3
 python-dateutil==4.0.0
+pythonnet==3.2.1
+pywebview==6.2.1
 PyYAML==6.0.4
 rawpy==0.28.0
 regex==2026.11.25

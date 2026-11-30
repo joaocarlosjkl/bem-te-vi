@@ -24,6 +24,8 @@ OutputBaseFilename=Bem-te-vi-{#Versao}-instalador
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
+SetupIconFile=..\bem-te-vi.ico
+UninstallDisplayIcon={app}\bem-te-vi.ico
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 
@@ -40,14 +42,15 @@ Name: "atalho"; Description: "Criar atalho na área de trabalho"
 Source: "..\build\app\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\Bem-te-vi"; Filename: "{app}\Bem-te-vi.bat"; WorkingDir: "{app}"
+; Janela própria: pythonw (sem janela preta) + janela.pyw; AppUserModelID igual ao do janela.pyw
+Name: "{group}\Bem-te-vi"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\janela.pyw"""; WorkingDir: "{app}"; IconFilename: "{app}\bem-te-vi.ico"; AppUserModelID: "BemTeVi.CatalogoDeFotos"
 Name: "{group}\Reparar instalação"; Filename: "{app}\python\python.exe"; Parameters: """{app}\preparar.py"""; WorkingDir: "{app}"
 Name: "{group}\Desinstalar o Bem-te-vi"; Filename: "{uninstallexe}"
-Name: "{userdesktop}\Bem-te-vi"; Filename: "{app}\Bem-te-vi.bat"; WorkingDir: "{app}"; Tasks: atalho
+Name: "{userdesktop}\Bem-te-vi"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\janela.pyw"""; WorkingDir: "{app}"; IconFilename: "{app}\bem-te-vi.ico"; AppUserModelID: "BemTeVi.CatalogoDeFotos"; Tasks: atalho
 
 [Run]
 Filename: "{app}\python\python.exe"; Parameters: """{app}\preparar.py"""; WorkingDir: "{app}"; StatusMsg: "Baixando bibliotecas e modelos (veja a janela preta)..."; Flags: waituntilterminated
-Filename: "{app}\Bem-te-vi.bat"; WorkingDir: "{app}"; Description: "Abrir o Bem-te-vi"; Flags: postinstall nowait skipifsilent shellexec
+Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\janela.pyw"""; WorkingDir: "{app}"; Description: "Abrir o Bem-te-vi"; Flags: postinstall nowait skipifsilent
 
 [Code]
 // O PyTorch tem arquivos com caminho comprido; o Windows (sem "caminhos longos") para em 260 letras.

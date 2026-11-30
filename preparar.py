@@ -105,7 +105,7 @@ def main():
         pausa()
         sys.exit(1)
     (AQUI / "instalado.ok").write_text("ok", encoding="utf-8")
-    print("\nPronto! O Bem-te-vi já funciona sem internet. Abra pelo atalho \"Bem-te-vi\".")
+    print("\nPronto! O Bem-te-vi já funciona sem internet. Abra pelo atalho \"Bem-te-vi\" (menu Iniciar).")
     pausa()
 
 

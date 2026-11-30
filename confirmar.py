@@ -1257,12 +1257,9 @@ def criar_handler(app: Catalogo):
     return H
 
 
-def main():
-    ap = argparse.ArgumentParser(description="Bem-te-vi: catálogo de fotos (tela local).")
-    ap.add_argument("--porta", type=int, default=8765)
-    ap.add_argument("--sem-navegador", action="store_true", help="não abrir o navegador sozinho")
-    args = ap.parse_args()
-
+def iniciar_servidor(porta: int):
+    """Cria o servidor da tela em 127.0.0.1:porta (sem começar a atender). None se a porta estiver
+    ocupada por outro programa. O Catalogo fica em srv.app."""
     app = Catalogo()
     # No Windows, "reuse address" deixa duas janelas ocuparem a mesma porta e a tela
     # passa a falar com a antiga. Se já houver um aberto (ex.: janela esquecida),
@@ -1271,7 +1268,7 @@ def main():
     srv = None
     for tentativa in range(10):
         try:
-            srv = ThreadingHTTPServer(("127.0.0.1", args.porta), criar_handler(app))
+            srv = ThreadingHTTPServer(("127.0.0.1", porta), criar_handler(app))
             break
         except OSError:
             if tentativa == 0:
@@ -1280,15 +1277,27 @@ def main():
                     import urllib.request
 
                     urllib.request.urlopen(urllib.request.Request(
-                        f"http://127.0.0.1:{args.porta}/api/sair", data=b"{}", method="POST"), timeout=5).read()
+                        f"http://127.0.0.1:{porta}/api/sair", data=b"{}", method="POST"), timeout=5).read()
                 except Exception:
                     pass
             time.sleep(0.5)
+    if srv is not None:
+        app.srv = srv
+        srv.app = app
+    return srv
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Bem-te-vi: catálogo de fotos (tela local).")
+    ap.add_argument("--porta", type=int, default=8765)
+    ap.add_argument("--sem-navegador", action="store_true", help="não abrir o navegador sozinho")
+    args = ap.parse_args()
+
+    srv = iniciar_servidor(args.porta)
     if srv is None:
         print("A porta está ocupada por outro programa. Feche as janelas do Bem-te-vi e tente de novo.")
         input("Enter para sair...")
         sys.exit(1)
-    app.srv = srv
     url = f"http://127.0.0.1:{args.porta}/"
     print(f"Bem-te-vi aberto em {url}")
     print("Deixe esta janela aberta enquanto usa. Para sair, feche a janela (ou Ctrl+C).")

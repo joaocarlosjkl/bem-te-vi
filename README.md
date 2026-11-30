@@ -56,7 +56,8 @@ Na primeira execução o programa baixa os modelos e as listas. Para montar o in
 
 ## Usar
 
-Dê dois cliques em `Bem-te-vi.bat`. A tela abre no navegador (só neste computador).
+Abra pelo atalho **Bem-te-vi** do menu Iniciar: o programa abre na sua própria janela. (A partir
+do código, `Bem-te-vi.bat` abre a mesma tela no navegador, ou `pythonw janela.pyw` na janela.)
 
 1. **"+ Adicionar pasta"** no menu da esquerda e clique numa pasta. As fotos aparecem logo.
 2. **Identificar**: botão na tela, ou botão direito na pasta. Dá para pausar; pedir outra pasta
