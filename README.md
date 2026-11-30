@@ -139,6 +139,10 @@ RAW intocado, JPG com a imagem idêntica, tags e estrelas, caminhos com acento, 
 - `memoria.py`: o que o programa aprende com as suas confirmações.
 - `renomear.py`: renomear as fotos de uma pasta.
 
+## Contato
+
+Sugestões e dúvidas: **bemtevireconhece@gmail.com**
+
 ## Licença e créditos
 
 Bem-te-vi é software livre, sob a licença **GNU AGPL-3.0** (veja `LICENSE`), a mesma do
