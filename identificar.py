@@ -217,8 +217,8 @@ def escolher_local(args, fotos: list[Path], locais_gps: list[dict]) -> dict | No
         if not local:
             sys.exit(f"Localidade não reconhecida: {texto}")
         return local
-    # O nome dos arquivos e das pastas NÃO é mais usado (ex.: "Serra Sagrada"
-    # virava o município de Serra-ES). Sem GPS e sem local escolhido: lista do Brasil.
+    # O local não é deduzido do nome dos arquivos ou das pastas: dá muito engano
+    # (ex.: "Serra Sagrada" viraria o município de Serra-ES). Sem GPS e sem local escolhido: lista do Brasil.
     print("Sem GPS e sem local escolhido: usando a lista do Brasil. Escolha o local na tela para melhorar.")
     return None
 
