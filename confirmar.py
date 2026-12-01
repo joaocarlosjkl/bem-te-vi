@@ -404,6 +404,45 @@ class Pasta:
 
         return {c: [sidecar(Path(c)), Path(c).with_name(Path(c).name + ".xmp")] for c in self.por_caminho}
 
+    def tags_foto(self, caminho: str) -> dict:
+        """Painel "Tags desta foto": as tags que já estão na foto (foto.xmp, foto.CR3.xmp e dentro
+        do JPG) e o que muda no próximo "Gravar tags". Só os caminhos completos (folhas), com "|".
+        Só leitura."""
+        from metadados import ler_dentro_das_fotos
+        from taxonomia import eh_tag_ave, ler_xmp_varios
+
+        def folhas(tags):
+            ts = {t.replace("/", "|").strip("|") for t in tags if t}
+            return {t for t in ts if t and not any(o.startswith(t + "|") for o in ts)}
+
+        chave = lambda p: os.path.normcase(os.path.abspath(str(p)))
+        xs = self.candidatos_xmp().get(caminho, [])
+        lidos = ler_xmp_varios(xs) if xs else {}
+        atuais = [t for x in xs for t in lidos.get(chave(x), {}).get("tags", [])]
+        est_atual = next((lidos[chave(x)]["estrelas"] for x in xs
+                          if lidos.get(chave(x), {}).get("estrelas") is not None), None)
+        dentro = ler_dentro_das_fotos([Path(caminho)], self.saida / "dentro_das_fotos.json", so_cache=True)
+        a = dentro.get(chave(caminho))
+        if a:
+            atuais += a.get("tags", [])
+            if est_atual is None:
+                est_atual = a.get("estrelas")
+        atuais = folhas(atuais)
+        pend = self._a_gravar({caminho})
+        entram, saem = set(), set()
+        est_nova = None
+        if pend:
+            _, _, tags, est_nova = pend[0]
+            if tags is not None:
+                novas = folhas(tags)
+                antigas = folhas(self.gravadas.get(caminho, {}).get("tags") or [])
+                saem = {t for t in atuais if eh_tag_ave(t.split("|")) or t in antigas} - novas
+                entram = novas - atuais
+        ordem = lambda s: sorted(s, key=lambda t: (not eh_tag_ave(t.split("|")), t.lower()))
+        return {"ok": True, "ficam": ordem(atuais - saem), "entram": ordem(entram), "saem": ordem(saem),
+                "pendente": bool(pend), "estrelas_atual": est_atual, "estrelas_nova": est_nova,
+                "gravada": bool(self.gravadas.get(caminho))}
+
     def estrelas_existentes(self):
         """Relê as estrelas de dentro das fotos que mudaram (a tela chama depois de abrir a pasta).
         Ler de dentro das fotos é pesado: uma leitura dessas por vez."""
@@ -1263,6 +1302,14 @@ def criar_handler(app: Catalogo):
                     if not any(caminho in getattr(x, "por_caminho", {}) for x in donos):
                         raise ValueError("foto desconhecida")
                     return self._json(dados_camera(caminho))
+                if u.path == "/api/tags_foto":  # painel "Tags desta foto"
+                    caminho = q.get("caminho", [""])[0]
+                    p = self._pasta()
+                    donos = [p] if not isinstance(p, Visao) else [x for _, x in p.itens]
+                    dono = next((x for x in donos if caminho in getattr(x, "por_caminho", {})), None)
+                    if dono is None:
+                        raise ValueError("foto desconhecida")
+                    return self._json(dono.tags_foto(caminho))
                 if u.path == "/api/verificar":
                     return self._json(self._pasta().verificar())
                 if u.path == "/api/buscar":

@@ -74,7 +74,8 @@ do código, `Bem-te-vi.bat` abre a mesma tela no navegador, ou `pythonw janela.p
 - **Sequências**: fotos seguidas da mesma ave (até 20 s entre uma e outra e recortes
   parecidos) formam uma sequência; a sugestão usa todas juntas e `Shift+Enter` confirma todas.
 - **Várias aves na mesma foto**: até 5 aves por foto, cada uma com a sua espécie. Botão direito
-  na foto: "Procurar aves de novo nesta foto" (mais sensível) ou "Marcar uma ave à mão".
+  na foto: "Procurar aves de novo nesta foto" (mais sensível) ou "Incluir marcação" (arraste um quadrado sobre a ave);
+  sobre um quadrado: "Excluir marcação".
 - **Grade** (`G`): todos os recortes, seleção como no Explorer (`Ctrl`/`Shift`+clique),
   confirmar várias de uma vez, "Só pendentes".
 - **Estrelas**: `Shift`+`1`–`5` (`Shift`+`0` tira). Lê as estrelas que já existem (do XMP ou de

@@ -9,9 +9,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bem-te-vi</title>
 <style>
-:root{--bg:#16181a;--fundo:#0e1011;--card:#1c1f22;--btn:#22262a;--borda:#2a2e32;--borda2:#3a3f44;--txt:#e8eaec;--sub:#9aa1a8;--fraco:#6c737a;--verde:#7fd4a8;--verde-esc:#0e2a1c;--verde-bg:#1d2b24;--ambar:#f0c27a;--ambar-borda:#5a4a2a;--pend:#4a4f55;--ambar-bg:#2a2418;--ambar-txt:#d9c9a8;--txt2:#c9cdd1;--borda3:#5a6066;--verde-bg2:#18221c;--azul:#7aa7e0;--azul-bg:#1d2630;--verde-hover:#a9e6c6;--estrela:#f5c84c;color-scheme:dark}
+:root{--bg:#16181a;--fundo:#0e1011;--card:#1c1f22;--btn:#22262a;--borda:#2a2e32;--borda2:#3a3f44;--txt:#e8eaec;--sub:#9aa1a8;--fraco:#6c737a;--verde:#7fd4a8;--verde-esc:#0e2a1c;--verde-bg:#1d2b24;--ambar:#f0c27a;--ambar-borda:#5a4a2a;--pend:#4a4f55;--ambar-bg:#2a2418;--ambar-txt:#d9c9a8;--txt2:#c9cdd1;--borda3:#5a6066;--verde-bg2:#18221c;--azul:#7aa7e0;--azul-bg:#1d2630;--verde-hover:#a9e6c6;--estrela:#f5c84c;--vermelho:#ec8b8b;color-scheme:dark}
 /* Modo claro (Configurações): as fotos e os quadrados sobre elas continuam iguais */
-:root[data-tema="claro"]{--bg:#f3f4f6;--fundo:#ffffff;--card:#ffffff;--btn:#eceef1;--borda:#dcdfe3;--borda2:#c3c8ce;--borda3:#8f969d;--txt:#1c1f22;--txt2:#3d434a;--sub:#555d65;--fraco:#80878f;--verde:#1d8655;--verde-esc:#ffffff;--verde-bg:#e1f2e8;--verde-bg2:#ebf6ef;--verde-hover:#249e66;--ambar:#9a5d06;--ambar-borda:#e3c58c;--ambar-bg:#fff5e2;--ambar-txt:#6b5632;--azul:#2c68b8;--azul-bg:#e7eef8;--pend:#a3a9b0;--estrela:#e0a000;color-scheme:light}
+:root[data-tema="claro"]{--bg:#f3f4f6;--fundo:#ffffff;--card:#ffffff;--btn:#eceef1;--borda:#dcdfe3;--borda2:#c3c8ce;--borda3:#8f969d;--txt:#1c1f22;--txt2:#3d434a;--sub:#555d65;--fraco:#80878f;--verde:#1d8655;--verde-esc:#ffffff;--verde-bg:#e1f2e8;--verde-bg2:#ebf6ef;--verde-hover:#249e66;--ambar:#9a5d06;--ambar-borda:#e3c58c;--ambar-bg:#fff5e2;--ambar-txt:#6b5632;--azul:#2c68b8;--azul-bg:#e7eef8;--pend:#a3a9b0;--estrela:#e0a000;--vermelho:#bf3a30;color-scheme:light}
 :root[data-tema="claro"] .ok-cx:hover{color:#0e2a1c}
 :root[data-tema="claro"] dialog::backdrop{background:rgba(0,0,0,.35)}
 *{box-sizing:border-box}
@@ -222,6 +222,21 @@ aside{flex:1 1 300px;min-width:0;max-width:400px;display:flex;flex-direction:col
 #toast.erro{border-color:var(--ambar);color:var(--ambar)}
 .recorte{width:72px;height:72px;flex-shrink:0;background:var(--fundo);border:1px solid var(--borda);border-radius:10px;object-fit:contain}
 .rot{color:var(--sub);font-size:12px}
+/* Tags desta foto (painel da direita) */
+.tags-foto{border-top:1px solid var(--borda);padding-top:8px;font-size:12px}
+.tags-foto summary{cursor:pointer;color:var(--sub);list-style:none;display:flex;gap:6px;align-items:baseline}
+.tags-foto summary::-webkit-details-marker{display:none}
+.tags-foto summary::before{content:'▸';font-size:10px}
+.tags-foto[open] summary::before{content:'▾'}
+.tags-foto summary b{color:var(--txt);font-weight:500}
+#tagsLista{display:flex;flex-direction:column;gap:3px;margin-top:6px}
+.tag-l{color:var(--txt2);overflow-wrap:anywhere;line-height:1.35;position:relative;padding-left:13px}
+.tag-l .niv{color:var(--fraco)}
+.tag-l.entra{color:var(--verde)}
+.tag-l.entra .niv{color:var(--verde);opacity:.75}
+.tag-l.sai{color:var(--vermelho);text-decoration:line-through}
+.tag-l.sai .niv{color:var(--vermelho);opacity:.75}
+.tag-l .marca{position:absolute;left:0;font-weight:700}
 .col{display:flex;flex-direction:column;gap:8px}
 .sug{display:flex;align-items:center;gap:9px;width:100%;padding:7px 10px;border-radius:8px;font-size:13px;background:var(--card);border:1px solid var(--borda);text-align:left}
 .sug.sel{background:var(--verde-bg);border-color:var(--verde)}
@@ -452,7 +467,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <div class="col">
         <div class="aviso-sem-ave" id="avisoSemAve" hidden>
           <b>🚫 Nenhuma ave detectada</b>
-          <span><kbd>Enter</kbd> = Sem ave. Se houver ave, escolha uma sugestão abaixo ou marque à mão (botão direito na foto).</span>
+          <span><kbd>Enter</kbd> = Sem ave. Se houver ave, escolha uma sugestão abaixo ou inclua uma marcação (botão direito na foto).</span>
         </div>
         <div class="rot" id="rotSug">Sugestões</div>
         <div class="col" id="sugestoes"></div>
@@ -471,6 +486,10 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <button id="btConfirmar" type="button" hidden></button>
       <div class="msg" id="msg" hidden></div>
       <div class="ajuda" id="ajuda" hidden></div>
+      <details class="tags-foto" id="blocoTags">
+        <summary><b>🏷 Tags desta foto</b> <span id="tagsResumo"></span></summary>
+        <div id="tagsLista"></div>
+      </details>
     </aside>
   </main>
 
@@ -494,7 +513,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
   <button type="button" data-acao="apagar" id="menuApagar" hidden></button>
   <button type="button" data-acao="restaurar" id="menuRestaurar" hidden></button>
   <button type="button" data-acao="procurar">🔍 Procurar aves de novo nesta foto (mais sensível)</button>
-  <button type="button" data-acao="marcar">✏️ Marcar uma ave à mão (arraste um quadrado)</button>
+  <button type="button" data-acao="marcar">✏️ Incluir marcação (arraste um quadrado sobre a ave)</button>
 </div>
 
 <dialog id="dlgFoto" class="fg">
@@ -566,11 +585,12 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <li>Na grade: clique = uma · <kbd>Ctrl</kbd>+clique acrescenta · <kbd>Shift</kbd>+clique intervalo · duplo clique abre</li></ul></section>
     <section><h3>Várias aves na foto</h3><ul>
       <li>Cada ave tem um quadrado; troque com <kbd>A</kbd>, clicando na etiqueta ou nos botões “Aves nesta foto”.</li>
-      <li>Botão direito na foto: <b>procurar aves de novo</b> (mais sensível) ou <b>marcar uma ave à mão</b> (arraste um quadrado).</li>
-      <li>Botão direito sobre um quadrado: <b>apagar o quadrado</b> (a foto não vira “sem ave”; o botão direito traz de volta).</li></ul></section>
+      <li>Botão direito na foto: <b>procurar aves de novo</b> (mais sensível) ou <b>incluir marcação</b> (arraste um quadrado sobre a ave).</li>
+      <li>Botão direito sobre um quadrado: <b>excluir marcação</b> (a foto não vira “sem ave”; o botão direito traz de volta).</li></ul></section>
     <section><h3>Estrelas</h3><ul>
       <li><kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>5</kbd> dá estrelas · <kbd>Shift</kbd>+<kbd>0</kbd> tira · ou clique nas ★ (no painel ou na grade).</li>
-      <li>As estrelas que já existem (de outros programas ou da câmera) aparecem sozinhas.</li></ul></section>
+      <li>As estrelas que já existem (de outros programas ou da câmera) aparecem sozinhas.</li>
+      <li><b>🏷 Tags desta foto</b> (fim do painel da direita): o que já está na foto; em verde (+) o que entra e em vermelho (−) o que sai no próximo “Gravar tags”.</li></ul></section>
     <section><h3>Busca e filtros</h3><ul>
       <li>Digite e tecle <kbd>Enter</kbd> para virar etiqueta; junte várias (a foto precisa ter todas). Ex.: <i>pardal</i> + <i>rolinha</i> + <i>Leandro Ferreira</i>.</li>
       <li>Também: <i>Psittacidae</i> (família) · <i>beija-flor em Leandro Ferreira</i>.</li>
@@ -1689,6 +1709,7 @@ function montarFila() {
 }
 
 function pintarFila() {
+  agendarTags();  // decisão, estrelas ou gravação mudaram: o painel de tags acompanha
   document.querySelectorAll('.mini').forEach((b, i) => {
     const d = E.fotos[i].decisao;
     b.querySelector('.ponto').style.background = d ? COR[d.status] : '#4a4f55';
@@ -1728,6 +1749,7 @@ function mostrar() {
     + (f.erro ? '' : `<span class="sep">·</span>lista: ${esc(f.lista)}`);
   $('info').title = $('info').textContent;
   mostrarCamera(f);
+  agendarTags();
   painel();
   posicionarCaixa();
   pintarFila();
@@ -1786,9 +1808,9 @@ $('quadro').addEventListener('contextmenu', e => {
   aveMenu = aveNoPonto(e);
   const f = E.fotos[atual], bA = $('menuApagar');
   bA.hidden = !aveMenu;
-  if (aveMenu) bA.textContent = `🗑 Apagar o quadrado da ave ${aveMenu}`;
+  if (aveMenu) bA.textContent = `🗑 Excluir marcação (ave ${aveMenu})`;
   $('menuRestaurar').hidden = !f.apagadas;
-  $('menuRestaurar').textContent = `↩ Trazer de volta ${f.apagadas > 1 ? `os ${f.apagadas} quadrados apagados` : 'o quadrado apagado'}`;
+  $('menuRestaurar').textContent = `↩ Trazer de volta ${f.apagadas > 1 ? `as ${f.apagadas} marcações excluídas` : 'a marcação excluída'}`;
   const m = $('menuCtx');
   m.hidden = false;
   m.style.left = Math.min(e.clientX, innerWidth - m.offsetWidth - 8) + 'px';
@@ -1859,7 +1881,7 @@ async function apagarQuadrado(restaurar = false) {
   for (const k of ['aves', 'decisoes_extras', 'decisao', 'apagadas', 'caixa', 'recorte', 'conf_deteccao']) f[k] = r[k];
   E.pendentes_gravar = r.pendentes_gravar;
   aveAtual = 1; mostrar(); pintarFila();
-  msg(restaurar ? 'Quadrados de volta.' : 'Quadrado apagado.', 'ok');
+  msg(restaurar ? 'Marcações de volta.' : 'Marcação excluída.', 'ok');
   autoGravar([f.arquivo]);
 }
 $('caixas').addEventListener('click', e => {
@@ -1928,7 +1950,7 @@ function painel() {
   desenharSugestoes();
   const aveMao = modo === 'uma' && f0 && avesDe(f0)[aveAtual - 1].manual;
   if (aveMao) $('sugestoes').innerHTML = `<div class="sub">Ave marcada à mão: digite o nome em “Outra espécie” (tecla 4).
-    <button type="button" class="link" id="btApagarAve">apagar este quadrado</button></div>`;
+    <button type="button" class="link" id="btApagarAve">excluir marcação</button></div>`;
   if (aveMao) $('btApagarAve').onclick = () => apagarQuadrado();
 
   REC = recentes();
@@ -2540,6 +2562,38 @@ $('dlgLocalSalvar').onclick = () => salvarLocal();
 
 /* ---------- Linha de baixo da foto: câmera, lente e exposição (lidas da foto, sob demanda) ---------- */
 const CAM = new Map();
+/* ---------- Tags desta foto: o que já está na foto e o que muda no próximo "Gravar tags" ---------- */
+var timerTags = null;  // var: pintarFila pode chamar antes desta linha rodar
+function agendarTags() { clearTimeout(timerTags); timerTags = setTimeout(mostrarTags, 120); }
+$('blocoTags').open = lerLS('bemtevi.tagsAberto', true);
+$('blocoTags').addEventListener('toggle', () => salvarLS('bemtevi.tagsAberto', $('blocoTags').open));
+async function mostrarTags() {
+  const f = modo === 'uma' && vidAtual == null && E && E.fotos[atual];
+  $('blocoTags').hidden = !f || !E.identificada;
+  if ($('blocoTags').hidden || !f.caminho || f.erro) return;
+  let r;
+  try { r = await api('/api/tags_foto?caminho=' + encodeURIComponent(f.caminho)); } catch { return; }
+  if (!r || r.ok === false || E.fotos[atual] !== f) return;  // já trocou de foto
+  const linha = (t, cls) => {
+    const n = t.split('|');
+    const marca = cls === 'entra' ? '+' : cls === 'sai' ? '−' : '';
+    return `<div class="tag-l ${cls}" title="${esc(n.join(' › '))}"><span class="marca">${marca}</span>`
+      + n.slice(0, -1).map(x => `<span class="niv">${esc(x)} › </span>`).join('') + esc(n[n.length - 1]) + '</div>';
+  };
+  const est = n => n ? '★'.repeat(n) : 'sem estrelas';
+  let h = r.entram.map(t => linha(t, 'entra')).join('') + r.saem.map(t => linha(t, 'sai')).join('')
+    + r.ficam.map(t => linha(t, '')).join('');
+  if (r.estrelas_nova != null && r.estrelas_nova !== r.estrelas_atual)
+    h += `<div class="tag-l entra"><span class="marca">+</span>Estrelas: ${est(r.estrelas_atual)} → ${est(r.estrelas_nova)}</div>`;
+  if (!h) h = '<div class="tag-l"><span class="niv">Nenhuma tag nesta foto.</span></div>';
+  const muda = r.entram.length + r.saem.length + (r.estrelas_nova != null ? 1 : 0);
+  $('tagsResumo').innerHTML = muda && r.pendente
+    ? `<span style="color:var(--ambar)">mudam ao gravar${r.entram.length ? ' · +' + r.entram.length : ''}${r.saem.length ? ' · −' + r.saem.length : ''}</span>`
+    : `<span>${r.ficam.length} na foto</span>`;
+  if (muda && r.pendente) h += '<div class="rot" style="margin-top:4px">+ entra e − sai no próximo “Gravar tags”.</div>';
+  $('tagsLista').innerHTML = h;
+}
+
 async function mostrarCamera(f) {
   if (!f || !f.caminho || f.erro) return;
   let c = CAM.get(f.caminho);
