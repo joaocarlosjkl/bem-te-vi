@@ -1,7 +1,7 @@
 # Bem-te-vi: catálogo de fotos
 
 Sugere a espécie de ave nas suas fotos e grava a espécie confirmada como tag no XMP,
-compatível com **Digikam** e **Lightroom**. Tudo roda no seu computador, com modelos abertos:
+o formato padrão que os programas de fotos leem. Tudo roda no seu computador, com modelos abertos:
 o YOLO11 acha a ave e o BioCLIP 2 sugere a espécie, usando a lista de espécies esperadas
 para o estado onde a foto foi tirada (Brasil).
 
@@ -11,14 +11,14 @@ Você só confirma: um clique (ou `Enter`) por foto, ou uma sequência inteira d
 > desenvolvimento. Teste primeiro numa cópia de uma pasta de fotos.
 
 *Bird species suggestions for your photo folders (Brazil), confirmed by you and written as
-XMP tags for Digikam and Lightroom. Runs locally on Windows. Interface in Portuguese.*
+standard XMP tags. Runs locally on Windows. Interface in Portuguese.*
 
 ## Segurança das suas fotos
 
 - **O arquivo RAW (CR3, NEF, ARW…) nunca é alterado.** As tags vão para o arquivo `foto.xmp`
   ao lado de cada foto.
 - Nos **JPG**, as tags e estrelas vão também para dentro do arquivo, só nos metadados (a
-  imagem não muda), porque o Lightroom só lê os metadados de dentro do JPG.
+  imagem não muda), porque alguns programas só leem os metadados de dentro do JPG.
 - Nada é gravado nas pastas de fotos sem você mandar ("Gravar tags", ou o interruptor
   "Gravar ao confirmar", que vem desligado).
 - As fotos não saem do computador. A internet só é usada para baixar, uma vez, os modelos e
@@ -63,8 +63,9 @@ do código, `Bem-te-vi.bat` abre a mesma tela no navegador, ou `pythonw janela.p
 2. **Identificar**: botão na tela, ou botão direito na pasta. Dá para pausar; pedir outra pasta
    enquanto uma roda põe a nova numa fila.
 3. **Confirmar**: escolha a espécie (teclas `1`–`3`, ou ✓ na sugestão) e `Enter`.
-4. **Gravar tags**: feche o Digikam/Lightroom, pause a sincronização da nuvem (OneDrive,
-   Google Drive…) e clique em "Gravar tags". No Digikam, releia os metadados da pasta.
+4. **Gravar tags**: feche os programas de fotos que usam a pasta, pause a sincronização da
+   nuvem (OneDrive, Google Drive…) e clique em "Gravar tags". Depois, no seu programa de
+   fotos, peça para ler de novo os metadados da pasta.
 
 `F1` (ou o botão "?") mostra a ajuda com todas as teclas.
 
@@ -77,7 +78,7 @@ do código, `Bem-te-vi.bat` abre a mesma tela no navegador, ou `pythonw janela.p
 - **Grade** (`G`): todos os recortes, seleção como no Explorer (`Ctrl`/`Shift`+clique),
   confirmar várias de uma vez, "Só pendentes".
 - **Estrelas**: `Shift`+`1`–`5` (`Shift`+`0` tira). Lê as estrelas que já existem (do XMP ou de
-  dentro da foto) e grava como o Digikam e o Lightroom.
+  dentro da foto) e grava nos campos de estrelas mais usados.
 - **Sem ave** (`0`), **ave, espécie desconhecida** (`N`), **🚩 conferir depois** (`?`).
 - **Busca e filtros**: `tuim`, `Psittacidae`, `pardal e rolinha` (as duas na mesma foto),
   `beija-flor em Leandro Ferreira` (espécie + local), estrelas ≥ = ≤, "2+ aves"; nesta pasta
@@ -116,7 +117,7 @@ Campos: `digiKam:TagsList`, `MicrosoftPhoto:LastKeywordXMP`, `lr:hierarchicalSub
 
 - Ao gravar uma foto, as tags de **ave** que já estavam nela saem (ex.: uma árvore antiga
   `Biota|Animais|Aves|…`), para não duplicar. As outras tags (locais, pessoas, eventos…) ficam.
-- Se a foto tiver também o sidecar `foto.CR3.xmp` (padrão do Digikam), fica um só: as tags
+- Se a foto tiver também o sidecar `foto.CR3.xmp` (criado por alguns programas), fica um só: as tags
   dele (menos as de ave) passam para o `foto.xmp` e ele vai para a Lixeira.
 - Foto marcada "Sem ave" recebe só o local. Gravar só estrelas não mexe nas tags.
 - Se a foto já tinha uma espécie nas tags, ela aparece como 1ª opção.

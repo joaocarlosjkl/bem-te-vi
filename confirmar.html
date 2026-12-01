@@ -544,7 +544,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <li>Botão direito sobre um quadrado: <b>apagar a marcação</b>.</li></ul></section>
     <section><h3>Estrelas</h3><ul>
       <li><kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>5</kbd> dá estrelas · <kbd>Shift</kbd>+<kbd>0</kbd> tira · ou clique nas ★ (no painel ou na grade).</li>
-      <li>As estrelas que já existem (Digikam, Lightroom, câmera) aparecem sozinhas.</li></ul></section>
+      <li>As estrelas que já existem (de outros programas ou da câmera) aparecem sozinhas.</li></ul></section>
     <section><h3>Busca e filtros</h3><ul>
       <li>Digite e tecle <kbd>Enter</kbd> para virar etiqueta; junte várias (a foto precisa ter todas). Ex.: <i>pardal</i> + <i>rolinha</i> + <i>Leandro Ferreira</i>.</li>
       <li>Também: <i>Psittacidae</i> (família) · <i>beija-flor em Leandro Ferreira</i>.</li>
@@ -566,7 +566,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
   </div>
   <div class="sobre">
     <b style="color:var(--txt)">Bem-te-vi: catálogo de fotos</b> · versão <span id="versao"></span><br>
-    Sugere a espécie das aves nas suas fotos, você confirma, e as tags vão para o XMP (compatível com Digikam e Lightroom).
+    Sugere a espécie das aves nas suas fotos, você confirma, e as tags vão para o XMP, o padrão que os programas de fotos leem.
     Tudo roda no seu computador; as fotos não saem dele. RAW nunca é alterado.<br>
     Feito com: BioCLIP 2 (identificação, licença MIT) · YOLO11 da Ultralytics (detecção, AGPL-3.0) · ExifTool (metadados).
     Dados: ocorrências de aves do GBIF.org · nomes em português e classificação do eBird.org (Cornell Lab of Ornithology) ·
@@ -818,7 +818,7 @@ $('bEscopo').addEventListener('click', e => {
   buscar();
 });
 
-/* Estrelas gravadas dentro das fotos (Lightroom/Digikam/câmera): ler é lento, então vem depois */
+/* Estrelas gravadas dentro das fotos (outros programas/câmera): ler é lento, então vem depois */
 async function buscarEstrelasExistentes() {
   const pasta = E.pasta;
   const r = await api('/api/estrelas_existentes');
@@ -1147,7 +1147,7 @@ async function previaRenomear() {
   const n = r.itens.length;
   $('rnPrevia').innerHTML = `<p style="margin:0 0 6px"><b>${n}</b> de ${r.total} foto(s) mudam de nome${r.pulados.length ? ` · ${r.pulados.length} ficam como estão (sem data de captura)` : ''}.</p>
     ${n ? `<div class="log" style="max-height:220px;color:#c9cdd1">${r.itens.slice(0, 40).map(i => `${esc(i.antigo)}  →  <b>${esc(i.novo)}</b>`).join('\n')}${n > 40 ? `\n… e mais ${n - 40}` : ''}</div>` : ''}
-    <p class="ajuda" style="margin:8px 0 0">Antes: pause a sincronização da nuvem e feche o Lightroom/Digikam. Se o Lightroom já conhecia estas fotos, ele vai mostrá-las como ausentes (no Digikam é só reler a pasta).</p>`;
+    <p class="ajuda" style="margin:8px 0 0">Antes: pause a sincronização da nuvem e feche os programas de fotos. Se algum programa de fotos já conhecia estas fotos, talvez ele as mostre como ausentes até você reler a pasta nele.</p>`;
   $('rnOk').disabled = !n;
   $('rnOk').textContent = n ? `Renomear ${n} foto(s)` : 'Nada a renomear';
 }
@@ -1282,7 +1282,7 @@ async function separarMidias() {
   const no1 = /onedrive/i.test(E.pasta);
   const texto = (m.video ? `• ${m.video} vídeo(s) → pasta "Vídeos"\n` : '') + (m.audio ? `• ${m.audio} áudio(s) → pasta "Áudios"\n` : '') +
     `\nOs arquivos que acompanham cada um (.xmp, .THM) vão junto. Nada é apagado.\n` +
-    `Se o Lightroom já conhecia esses arquivos, ele vai mostrá-los como ausentes; no Digikam é só reler a pasta.` +
+    `Se algum programa de fotos já conhecia esses arquivos, talvez ele os mostre como ausentes até você reler a pasta nele.` +
     (no1 ? `\n\nA pasta está no OneDrive: pause a sincronização antes de continuar.` : '');
   if (!await perguntar('Separar áudio e vídeo?', emHtml(texto), 'Mover')) return;
   const r = await api('/api/separar_midias', { caminho: E.pasta, onedrive_pausado: no1 });
@@ -1479,7 +1479,7 @@ function listaOps(sugs, alerta) {
   return ops;
 }
 
-/* Espécie que já estava no XMP da foto (ex.: classificada no Digikam) entra como 1ª opção */
+/* Espécie que já estava no XMP da foto (ex.: classificada em outro programa) entra como 1ª opção */
 function comXmp(ops, al) {
   const xs = al.map(i => E.fotos[i].xmp_especie);
   if (!xs.length || !xs[0] || !xs.every(x => x && x.cientifico === xs[0].cientifico)) return ops;
@@ -2030,7 +2030,7 @@ function desenharEstrelas() {
   let info = '';
   if (v == null) info = 'várias';
   else if (al.some(i => estPendente(E.fotos[i]))) info = 'ainda não gravada no XMP';
-  else if (al.length === 1 && E.fotos[al[0]].estrelas == null && E.fotos[al[0]].estrelas_xmp > 0) info = 'já estava na foto (Digikam/Lightroom/câmera)';
+  else if (al.length === 1 && E.fotos[al[0]].estrelas == null && E.fotos[al[0]].estrelas_xmp > 0) info = 'já estava na foto';
   $('estInfo').textContent = info;
 }
 $('estrelas').addEventListener('click', e => {
@@ -2291,7 +2291,7 @@ $('mosaico').addEventListener('click', e => {
 
 $('mosaico').addEventListener('click', e => {
   const b = e.target.closest('[data-seq]');
-  // Como no Explorer/Lightroom: clique = só esta; Ctrl+clique = acrescenta/tira; Shift+clique = intervalo
+  // Como no Explorer: clique = só esta; Ctrl+clique = acrescenta/tira; Shift+clique = intervalo
   const juntar = e.ctrlKey || e.metaKey;
   if (b) {
     const [a, z] = b.dataset.seq.split('-').map(Number);
@@ -2519,7 +2519,7 @@ $('gravarAuto').onchange = async e => {
     `<p>Daqui para frente, cada confirmação, estrela ou desfazer (<kbd>Del</kbd>) já vai para o XMP da foto, na hora.</p>
      <div class="antes-gravar"><b>Enquanto estiver ligado:</b><ol>
        <li><b>Deixe a sincronização da nuvem pausada</b> (OneDrive, Google Drive, Dropbox…).</li>
-       <li><b>Deixe fechados o Lightroom e o Digikam.</b> <span>Se estiverem abertos, a foto fica para gravar depois (botão “Gravar tags”).</span></li>
+       <li><b>Deixe fechados os programas de fotos que usam a pasta.</b> <span>Se algum estiver aberto, a foto fica para gravar depois (botão “Gravar tags”).</span></li>
      </ol></div>
      ${E.pendentes_gravar ? `<p class="ajuda">As ${E.pendentes_gravar} foto(s) que já estavam esperando continuam no botão “Gravar tags”.</p>` : ''}`);
   else msg('Gravar ao confirmar: desligado. As tags vão para o XMP só no botão “Gravar tags”.', 'ok');
@@ -2545,28 +2545,27 @@ function autoGravar(arquivos) {
 /* ---------- Gravar ---------- */
 $('btGravar').onclick = async () => {
   const v = await api('/api/verificar');
-  const abertos = [v.lightroom_aberto ? 'Lightroom' : '', v.digikam_aberto ? 'Digikam' : ''].filter(Boolean);
   const nuvem = v.pasta_no_onedrive ? ' <b>Esta pasta está no OneDrive.</b>' : '';
   let corpo = `<p style="font-size:15px;margin:0 0 14px">Vou gravar as tags em <b>${v.a_gravar} foto(s)</b>.</p>
     <div class="antes-gravar"><b>Antes de gravar, por favor:</b>
       <ol>
         <li><b>Pause a sincronização da nuvem</b> (OneDrive, Google Drive, Dropbox…), se a pasta estiver numa delas.${nuvem}
           <span>Assim ela não tenta enviar os arquivos enquanto eles estão sendo alterados.</span></li>
-        <li><b>Feche os programas que usam esta pasta</b> (Lightroom, Digikam, Bridge, visualizador de fotos…).
+        <li><b>Feche os programas que usam esta pasta</b> (catálogo, editor ou visualizador de fotos).
           <span>Se ficarem abertos, podem não ver as tags novas ou até gravar por cima.</span></li>
       </ol></div>`;
-  if (abertos.length) corpo += `<p class="aviso" style="font-size:14px;margin:12px 0 0">⚠ O <b>${abertos.join(' e o ')}</b> ${abertos.length > 1 ? 'estão abertos' : 'está aberto'} agora. Feche para poder gravar.</p>`;
+  if (v.programa_aberto) corpo += `<p class="aviso" style="font-size:14px;margin:12px 0 0">⚠ Há um <b>programa de fotos aberto</b> agora. Feche para poder gravar.</p>`;
   corpo += `<details class="detalhes-gravar"><summary>O que vai acontecer</summary><ul>
       <li>Espécie, local e estrelas vão para as tags. Numa foto “sem ave”, só o local.</li>
       <li>Tags de ave antigas dessas fotos (ex.: <b>Biota › Animais › Aves › …</b>) saem; as outras tags (locais, pessoas…) ficam.</li>
       <li><b>RAW</b> (CR3, NEF…): nunca é alterado; as tags vão para o arquivo <b>foto.xmp</b> ao lado.</li>
-      <li><b>JPG</b>: as tags vão também para dentro do arquivo (só os dados; a imagem não muda), porque o Lightroom só lê de lá.</li>
+      <li><b>JPG</b>: as tags vão também para dentro do arquivo (só os dados; a imagem não muda), porque alguns programas só leem de lá.</li>
       ${v.fazer_backup ? '<li>Antes, uma cópia do .xmp e do JPG vai para a pasta <b>backup_xmp</b>.</li>'
         : '<li>Se a foto tiver dois XMP, fica só o foto.xmp (com as tags dos dois); o outro vai para a <b>Lixeira</b>.</li>'}
     </ul></details>
-    <p class="ajuda" style="margin-top:12px">Depois de gravar: volte a sincronizar a nuvem. No Digikam, use “Reler metadados dos arquivos” nesta pasta; no Lightroom, “Ler metadados do arquivo”.</p>`;
+    <p class="ajuda" style="margin-top:12px">Depois de gravar: volte a sincronizar a nuvem. No seu programa de fotos, peça para ler de novo os metadados dos arquivos desta pasta.</p>`;
   $('dlgCorpo').innerHTML = corpo;
-  $('dlgGravar').disabled = !!abertos.length || !v.a_gravar;
+  $('dlgGravar').disabled = !!v.programa_aberto || !v.a_gravar;
   $('dlgGravar').textContent = 'Pronto, pode gravar';
   $('dlg').showModal();
 };

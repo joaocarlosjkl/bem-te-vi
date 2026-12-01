@@ -217,7 +217,7 @@ def estrelas_dos_varios_campos(d):
     assert estrelas_de({"IFD0:RatingPercent": 99}) == 5
     assert estrelas_de({"XMP-xmp:Rating": -1}) == 0
     assert estrelas_de({}) is None
-    assert estrelas_de({"XMP-acdsee:Rating": 2, "IFD0:Rating": 5}) == 2  # ordem do Digikam
+    assert estrelas_de({"XMP-acdsee:Rating": 2, "IFD0:Rating": 5}) == 2  # ordem de prioridade dos campos
 
 
 @teste

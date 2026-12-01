@@ -4,11 +4,11 @@ Taxonomia (nomes em português, ordem, família, gênero) e gravação das tags 
 - Nomes e classificação: taxonomia pública do eBird em pt_BR (dados/ebird_taxonomia_pt_BR.csv).
 - Tags: árvore Aves|<Ordem>|<Família>|<Gênero>|<Nome comum (Nome científico)>
   (Classe > Ordem > Família > Gênero > Espécie), gravada no sidecar `foto.xmp` (nome
-  compatível com Lightroom e Digikam) nos campos digiKam:TagsList,
+  lidos pelos programas de fotos) nos campos digiKam:TagsList,
   MicrosoftPhoto:LastKeywordXMP, lr:hierarchicalSubject e dc:subject.
   Cada nível é uma tag distinta.
 - RAW (CR3, NEF...) NUNCA é alterado: recebe só o sidecar .xmp. JPG (exportação, não original)
-  recebe o mesmo também dentro do arquivo, só nos metadados, porque o Lightroom só lê de lá
+  recebe o mesmo também dentro do arquivo, só nos metadados, porque alguns programas só leem de lá
   Ver pode_gravar_dentro.
 """
 
@@ -73,7 +73,7 @@ class Taxonomia:
                 if l["CATEGORY"] != "species":
                     continue
                 # Alguns nomes vêm com alternativas ("inhapim/rouxinol-do-rio-negro"). A barra
-                # separa níveis na árvore de tags do Digikam: fica só o primeiro nome.
+                # separa níveis na árvore de tags: fica só o primeiro nome.
                 self.por_cientifico[l["SCIENTIFIC_NAME"]] = {
                     "cientifico": l["SCIENTIFIC_NAME"],
                     "nome": l["COMMON_NAME"].split("/")[0].strip(),
@@ -179,7 +179,7 @@ def alertas_desmembradas(tax: "Taxonomia") -> dict:
 
 
 def sidecar(foto: Path) -> Path:
-    """foto.CR3 -> foto.xmp (nome compatível com Lightroom; o Digikam dele usa este modo)."""
+    """foto.CR3 -> foto.xmp (o nome de sidecar mais aceito pelos programas de fotos)."""
     return foto.with_suffix(".xmp")
 
 
@@ -204,7 +204,7 @@ def para_lixeira(arquivo: Path) -> None:
 
 
 def sidecar_extra(foto: Path) -> Path | None:
-    """O outro sidecar que o Digikam cria no modo padrão (foto.CR3 -> foto.CR3.xmp), se existir.
+    """O outro sidecar que alguns programas criam (foto.CR3 -> foto.CR3.xmp), se existir.
     O Bem-te-vi mantém um só: este vai para o backup quando a foto é gravada."""
     extra = foto.with_name(foto.name + ".xmp")
     return extra if extra.exists() and extra.resolve() != sidecar(foto).resolve() else None
@@ -327,7 +327,7 @@ def _args_tags(tags: list[str], op: str, jpg: bool = False) -> list[str]:
                   ("XMP-microsoft:LastKeywordXMP", "/".join(partes)),
                   ("XMP-lr:HierarchicalSubject", "|".join(partes)),
                   ("XMP-dc:Subject", partes[-1])]
-        if jpg:  # dentro do JPG o Lightroom e o Digikam também usam as palavras-chave IPTC
+        if jpg:  # dentro do JPG muitos programas também usam as palavras-chave IPTC
             campos.append(("IPTC:Keywords", partes[-1]))
         for campo, valor in campos:
             a.append(f"-{campo}{op}={valor}")
@@ -341,7 +341,7 @@ CAMPOS_TAGS = {
     "XMP-lr:HierarchicalSubject": "|",
     "XMP-dc:Subject": None,
 }
-# Dentro do JPG há mais dois: palavras-chave IPTC e uma lista antiga do Lightroom
+# Dentro do JPG há mais dois: palavras-chave IPTC e uma lista antiga (lr:WeightedFlatSubject)
 CAMPOS_TAGS_JPG = {**CAMPOS_TAGS, "IPTC:Keywords": None, "XMP-lr:WeightedFlatSubject": "*"}
 
 # Só estes podem ser alterados por dentro. RAW (CR3, NEF...) NUNCA: só o sidecar .xmp.
@@ -357,7 +357,7 @@ def rodar_exiftool(args: list[str], exiftool: str | None = None) -> subprocess.C
     """Roda o exiftool com os argumentos num arquivo UTF-8. Caminhos e tags com acento
     (ex.: "Viagem São João") chegam certos; na linha de comando, o Windows os estraga."""
     with tempfile.NamedTemporaryFile("w", suffix=".args", delete=False, encoding="utf-8") as f:
-        # IPTC em UTF-8 mesmo quando o arquivo não diz (Lightroom/Digikam gravam assim); sem isso,
+        # IPTC em UTF-8 mesmo quando o arquivo não diz (muitos programas gravam assim); sem isso,
         # "Saíra" lido de um JPG sem a marca de charset vira "SaÃ­ra" e a tag antiga não sai
         f.write("\n".join(["-charset", "filename=utf8", "-charset", "iptc=utf8", *args]))
         arq = f.name
@@ -368,7 +368,7 @@ def rodar_exiftool(args: list[str], exiftool: str | None = None) -> subprocess.C
         Path(arq).unlink(missing_ok=True)
 
 
-# Estrelas: os campos que o Digikam lê, na mesma ordem (o Lightroom usa o xmp:Rating).
+# Estrelas: os campos mais usados, em ordem de prioridade (xmp:Rating primeiro).
 # Os de % (MicrosoftPhoto e EXIF RatingPercent) usam 1/25/50/75/99.
 CAMPOS_ESTRELAS = ["XMP-xmp:Rating", "XMP-acdsee:Rating", "XMP-microsoft:RatingPercent",
                    "IFD0:Rating", "IFD0:RatingPercent"]
@@ -494,13 +494,13 @@ def _operacoes(atuais: dict, novas: list[str], antigas: list[str], estrelas: int
     if mexer_tags:
         remover = [t for t in antigas if t not in novas]
         ops += _args_tags(remover, "-", jpg)
-        # Tags de ave que já estavam (árvore antiga do Digikam ou outra espécie): saem
+        # Tags de ave que já estavam (árvore antiga ou outra espécie): saem
         ops += tags_ave_a_remover(atuais, CAMPOS_TAGS_JPG if jpg else CAMPOS_TAGS)
         ops += _args_tags(novas, "-", jpg)  # tira antes de pôr: evita duplicar
         ops += _args_tags(novas, "+", jpg)
         if jpg and novas:
             ops.append("-IPTC:CodedCharacterSet=UTF8")  # acentos certos nas palavras-chave IPTC
-    if estrelas is not None:  # os mesmos campos que o Digikam grava (no JPG, também no EXIF)
+    if estrelas is not None:  # os campos de estrelas mais usados (no JPG, também no EXIF)
         ops += [f"-XMP-xmp:Rating={estrelas}", f"-XMP-acdsee:Rating={estrelas}",
                 f"-XMP-microsoft:RatingPercent={PCT_ESTRELAS.get(estrelas, 0)}"]
         if jpg:
@@ -524,7 +524,7 @@ def _sem_repetir(ops: list[str]) -> list[str]:
 def gravar_dentro_do_jpg(foto: Path, novas: list[str], antigas: list[str], pasta_backup: Path | None,
                          estrelas: int | None, mexer_tags: bool, exiftool: str | None = None) -> bool:
     """Grava as mesmas tags/estrelas DENTRO do JPG (só metadados; a imagem não muda).
-    O Lightroom só lê os metadados de dentro do JPG. RAW é recusado sempre."""
+    Alguns programas só leem os metadados de dentro do JPG. RAW é recusado sempre."""
     if not pode_gravar_dentro(foto):
         raise RuntimeError(f"Recusado: só JPG pode ser alterado por dentro ({foto.name})")
     atuais, _ = ler_xmp(foto, exiftool)
@@ -544,7 +544,7 @@ def gravar_xmp(foto: Path, novas: list[str], antigas: list[str], pasta_backup: P
                exiftool: str | None = None, pasta_extra: Path | None = None,
                estrelas: int | None = None, mexer_tags: bool = True) -> str:
     """Grava as tags (e as estrelas) no sidecar foto.xmp. RAW nunca é alterado; JPG recebe
-    o mesmo também dentro do arquivo (ver gravar_dentro_do_jpg), como o Digikam dele faz.
+    o mesmo também dentro do arquivo (ver gravar_dentro_do_jpg).
 
     `estrelas`: 0 a 5 (None = não mexe). `mexer_tags=False`: só estrelas; as tags ficam como estão.
 
@@ -553,7 +553,7 @@ def gravar_xmp(foto: Path, novas: list[str], antigas: list[str], pasta_backup: P
     com a espécie confirmada agora (ou sem ave). As outras tags ficam.
     Antes de alterar um .xmp que já existe, guarda uma cópia em `pasta_backup`
     (None = sem backup).
-    Um sidecar só: se existir também foto.CR3.xmp (modo padrão do Digikam), as tags dele que não
+    Um sidecar só: se existir também foto.CR3.xmp (criado por alguns programas), as tags dele que não
     são de ave vêm para o foto.xmp (ou ele vira o foto.xmp, se este não existir) e ele vai para
     `pasta_extra` (padrão: <pasta da foto>\\backup_xmp\\<data_hora>\\).
     Devolve o caminho do .xmp gravado.
@@ -601,7 +601,7 @@ def gravar_xmp(foto: Path, novas: list[str], antigas: list[str], pasta_backup: P
         else:
             pasta_extra.mkdir(parents=True, exist_ok=True)
             shutil.move(str(extra), str(pasta_extra / extra.name))
-    # JPG: o mesmo também dentro do arquivo (o Lightroom só lê de dentro do JPG)
+    # JPG: o mesmo também dentro do arquivo (alguns programas só leem de dentro do JPG)
     if pode_gravar_dentro(foto):
         gravar_dentro_do_jpg(foto, novas, antigas, pasta_backup, estrelas_escolhidas, mexer_tags, exiftool)
     return str(xmp)

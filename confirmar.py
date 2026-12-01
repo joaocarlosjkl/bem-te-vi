@@ -241,6 +241,21 @@ def processo_rodando(nome: str) -> bool:
         return False
 
 
+# Programas que catalogam/editam fotos e podem gravar nos mesmos arquivos (nomes do processo no Windows)
+PROGRAMAS_DE_FOTOS = {"lightroom.exe", "digikam.exe", "darktable.exe", "bridge.exe", "acdsee.exe",
+                      "acdseepro.exe", "photomechanic.exe", "photo mechanic.exe", "xnviewmp.exe"}
+
+
+def programa_de_fotos_aberto() -> bool:
+    """Algum programa de catálogo/edição de fotos aberto agora (uma consulta só ao Windows)."""
+    try:
+        r = subprocess.run(["tasklist", "/NH", "/FO", "CSV"], capture_output=True, text=True, errors="replace")
+        nomes = {l.split('","')[0].strip('"').lower() for l in r.stdout.splitlines() if l}
+        return bool(nomes & PROGRAMAS_DE_FOTOS)
+    except Exception:
+        return False
+
+
 class Pasta:
     """Uma pasta de fotos aberta na tela (resultados, decisões e gravação)."""
 
@@ -337,11 +352,11 @@ class Pasta:
                 "fotos": fotos, "pendentes_gravar": len(self._a_gravar())}
 
     def info_xmp(self, ler_fotos: bool = False) -> dict:
-        """O que já existe em cada foto (feito antes no Digikam, no Lightroom ou na câmera):
+        """O que já existe em cada foto (feito antes em outro programa ou na câmera):
         espécie e estrelas. Só leitura.
 
         Espécie: das tags do foto.xmp e depois do foto.CR3.xmp.
-        Estrelas: do foto.xmp, do foto.CR3.xmp e de dentro da própria foto (o Lightroom grava
+        Estrelas: do foto.xmp, do foto.CR3.xmp e de dentro da própria foto (alguns programas gravam
         dentro do JPG; a câmera, dentro do CR3). Se mais de um tiver, vale o modificado por último.
         `ler_fotos`: relê de dentro das fotos as que mudaram (lento); senão usa só o que já foi lido.
         """
@@ -369,7 +384,7 @@ class Pasta:
                     except OSError:
                         pass
             a = dentro.get(chave(c))
-            if a and especie is None:  # ex.: JPG exportado do Lightroom com as tags dentro
+            if a and especie is None:  # ex.: JPG exportado com as tags dentro
                 especie = especie_das_tags(a.get("tags", []), self.tax)
             if a and a["estrelas"] is not None:
                 fontes.append((a["mtime"], -2, a["estrelas"]))
@@ -460,9 +475,8 @@ class Pasta:
 
     def separar_midias(self, d: dict):
         """Move vídeos e áudios para as subpastas "Vídeos" e "Áudios" (só quando o usuário clica)."""
-        lr = processo_rodando("Lightroom.exe")
-        if lr or processo_rodando("digikam.exe"):
-            return {"ok": False, "erro": "Feche o Digikam e o Lightroom antes de mover arquivos."}
+        if programa_de_fotos_aberto():
+            return {"ok": False, "erro": "Feche os programas de fotos que usam esta pasta (catalogadores, editores) antes de mover arquivos."}
         if "onedrive" in self.pasta.lower() and processo_rodando("OneDrive.exe") and not d.get("onedrive_pausado"):
             return {"ok": False, "erro": "A pasta está no OneDrive: pause a sincronização e confirme."}
         r = catalogo.separar_midias(self.pasta)
@@ -579,8 +593,7 @@ class Pasta:
 
     def verificar(self):
         return {
-            "digikam_aberto": processo_rodando("digikam.exe"),
-            "lightroom_aberto": processo_rodando("Lightroom.exe"),
+            "programa_aberto": programa_de_fotos_aberto(),
             "pasta_no_onedrive": "onedrive" in self.pasta.lower(),
             "onedrive_rodando": processo_rodando("OneDrive.exe"),
             "a_gravar": len(self._a_gravar()),
@@ -596,8 +609,8 @@ class Pasta:
             so = {caminhos[a] for a in d["arquivos"] if a in caminhos}
         with GRAVANDO:
             v = self.verificar()
-            if v["digikam_aberto"] or v["lightroom_aberto"]:
-                return {"ok": False, "erro": "Feche o Digikam e o Lightroom antes de gravar.", **v}
+            if v["programa_aberto"]:
+                return {"ok": False, "erro": "Feche os programas de fotos que usam esta pasta (catalogadores, editores) antes de gravar.", **v}
             if (v["pasta_no_onedrive"] and v["onedrive_rodando"] and not d.get("onedrive_pausado")
                     and not d.get("auto")):
                 return {"ok": False, "erro": "A pasta está no OneDrive: pause a sincronização e confirme.", **v}
@@ -803,7 +816,7 @@ class Visao:
             alvos = [(p, rel, d) for rel, p in self.itens if p._a_gravar()]
         for p, rel, dp in alvos:
             r = p.gravar(dp)
-            if not r.get("ok") and r.get("erro"):  # Digikam/Lightroom aberto, OneDrive...
+            if not r.get("ok") and r.get("erro"):  # programa de fotos aberto, OneDrive...
                 return r
             feitas.update({self._nome(rel, a): v for a, v in r.get("feitas", {}).items()})
             total += r.get("gravadas", 0)
@@ -948,8 +961,8 @@ class Catalogo:
         texto = (d.get("texto") or "").strip()
         if not d.get("executar"):
             return {"ok": True, **renomear.planejar(caminho, texto)}
-        if processo_rodando("Lightroom.exe") or processo_rodando("digikam.exe"):
-            return {"ok": False, "erro": "Feche o Lightroom e o Digikam antes de renomear."}
+        if programa_de_fotos_aberto():
+            return {"ok": False, "erro": "Feche os programas de fotos que usam esta pasta (catalogadores, editores) antes de renomear."}
         r = renomear.executar(caminho, texto)
         self.config["ultimo_texto_renomear"] = texto
         self._salvar()

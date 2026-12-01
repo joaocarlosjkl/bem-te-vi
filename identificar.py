@@ -611,7 +611,7 @@ def main():
         "sequencias": seqs,
     }, ensure_ascii=False, indent=1), encoding="utf-8")
 
-    # Estrelas e tags que já estão dentro das fotos (Lightroom/Digikam/câmera): lidas agora para a tela abrir rápido
+    # Estrelas e tags que já estão dentro das fotos (outros programas/câmera): lidas agora para a tela abrir rápido
     from metadados import ler_dentro_das_fotos
 
     print("Lendo as estrelas e tags que já existem dentro das fotos...")

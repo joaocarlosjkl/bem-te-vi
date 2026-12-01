@@ -1,5 +1,5 @@
 """
-Bem-te-vi: renomear as fotos de uma pasta (no estilo do "Renomear" do Digikam).
+Bem-te-vi: renomear as fotos de uma pasta (data e hora da captura + texto).
 
 Padrão: <AAAAMMDD>_<HHMMSS>[_NN]_<texto>_<marca da câmera>.<ext>
   ex.: 20260328_131640_leandro_ferreira_Canon.CR3

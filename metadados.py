@@ -2,7 +2,7 @@
 Metadados das fotos (só leitura) e agrupamento de sequências.
 
 - ler_metadados: data/hora da captura (com fração de segundo) e GPS, pelo exiftool.
-  Se a foto não tiver GPS mas o foto.xmp tiver (ex.: geotag feito no Digikam), usa o do XMP.
+  Se a foto não tiver GPS mas o foto.xmp tiver (ex.: geotag feito em outro programa), usa o do XMP.
 - agrupar: junta fotos seguidas da mesma ave (rajada): pouco tempo entre uma e outra
   E recortes parecidos (comparando as "impressões" do BioCLIP de cada recorte).
 """
@@ -88,7 +88,7 @@ TAGS_HIERARQUICAS = ["XMP-lr:HierarchicalSubject", "XMP-digiKam:TagsList", "XMP-
 
 
 def ler_dentro_das_fotos(fotos: list[Path], arq_cache: Path, so_cache: bool = False) -> dict[str, dict]:
-    """Estrelas e tags gravadas DENTRO de cada foto (Lightroom e Digikam gravam dentro do JPG;
+    """Estrelas e tags gravadas DENTRO de cada foto (muitos programas gravam dentro do JPG;
     a câmera põe as estrelas dentro do CR3). Só leitura.
 
     Ler isso é lento (~60 ms por foto), então fica guardado em `arq_cache` e só é relido
