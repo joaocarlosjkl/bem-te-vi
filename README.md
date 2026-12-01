@@ -83,7 +83,8 @@ do código, `Bem-te-vi.bat` abre a mesma tela no navegador, ou `pythonw janela.p
   `beija-flor em Leandro Ferreira` (espécie + local), estrelas ≥ = ≤, "2+ aves"; nesta pasta
   ou no catálogo todo.
 - **Incluir subpastas** (⧉ no menu): mostra juntas as fotos da pasta e das subpastas.
-- **Vídeos e áudios**: vista própria (um por vez ou grade), tocados dentro do programa.
+- **Vídeos e áudios**: os vídeos da pasta aparecem entre as fotos, pela hora, e tocam no lugar da
+  foto; o selo 🎞 abre todos os vídeos e áudios juntos (um por vez ou grade), tocados dentro do programa.
   "Separar áudio e vídeo" move esses arquivos para as subpastas `Vídeos` e `Áudios`.
 - **Renomear fotos** (botão direito na pasta): `data_hora` + seu texto + marca da câmera, ex.:
   `20260328_131640_leandro_ferreira_Canon.CR3`, com prévia. Os XMP vão junto.

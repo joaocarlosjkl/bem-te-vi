@@ -102,12 +102,16 @@ def miniatura_video(pasta: str, nome: str) -> bytes:
 
 
 def lista_midias(pasta: str) -> list[dict]:
-    """Vídeos e áudios da pasta, com a duração quando já conhecida (da miniatura)."""
+    """Vídeos e áudios da pasta, com a duração quando já conhecida (da miniatura).
+    "data" (para pôr os vídeos entre as fotos): hora do arquivo, que a câmera grava no FIM da gravação;
+    com a duração conhecida, vira a hora do início."""
     info = ler_json(_cache_midias(pasta), {})
     out = []
     for m in catalogo.lista_midias(pasta):
         i = info.get(m["nome"]) or {}
-        out.append(dict(m, duracao=i.get("duracao"), largura=i.get("largura"), altura=i.get("altura")))
+        dur = i.get("duracao")
+        data = time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(m.pop("mtime") - (dur or 0)))
+        out.append(dict(m, duracao=dur, largura=i.get("largura"), altura=i.get("altura"), data=data))
     return out
 
 

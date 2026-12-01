@@ -279,6 +279,19 @@ footer{border-top:1px solid var(--borda);padding:12px 24px;display:flex;gap:3px;
 .tile .ponto{position:absolute;top:8px;right:8px}
 .tile .marca{position:absolute;top:6px;left:6px;width:20px;height:20px;border-radius:5px;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.5);display:flex;align-items:center;justify-content:center;font-size:13px;color:var(--verde-esc)}
 .tile.sel .marca{background:var(--verde);border-color:var(--verde)}
+/* Vídeos misturados com as fotos (na fita e na grade, pela data) */
+.vmini{width:64px;height:44px;flex-shrink:0;margin:0 5px;border-radius:6px;background:#000 center/cover no-repeat;border:1px solid var(--borda);padding:0;color:#fff;font-size:12px;display:flex;align-items:center;justify-content:center}
+.vmini span{background:rgba(0,0,0,.55);border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;padding-left:2px}
+.vmini.atual{border:2px solid var(--txt)}
+.vtile{width:var(--tile);background:var(--card);border:2px solid var(--borda);border-radius:8px;padding:0;overflow:hidden;display:flex;flex-direction:column;text-align:left;position:relative;cursor:pointer}
+.vtile:hover{border-color:#5a6066}
+.vtile .vimg{width:100%;height:calc(var(--tile) * .8);background:#000 center/cover no-repeat;position:relative;display:flex;align-items:center;justify-content:center}
+.vtile .vimg::after{content:"▶";font-size:20px;color:#fff;background:rgba(0,0,0,.45);border-radius:50%;width:38px;height:38px;display:flex;align-items:center;justify-content:center;padding-left:3px}
+.vtile .md-dur{position:absolute;right:6px;bottom:6px;background:rgba(0,0,0,.7);color:#fff;font-size:11px;padding:1px 5px;border-radius:4px}
+.vtile .leg{padding:5px 7px 6px;font-size:11px;color:var(--sub);display:flex;flex-direction:column;gap:1px;min-width:0}
+.vtile .leg b{color:var(--txt);font-weight:500;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.quadro video.vmisto{display:block;width:100%;max-height:calc(100vh - 260px);min-height:300px;background:#000}
+main.com-video #previa,main.com-video #caixas,main.com-video aside,main.com-video .abrir-painel{display:none !important}
 dialog{background:var(--card);color:var(--txt);border:1px solid var(--borda2);border-radius:12px;max-width:520px;width:calc(100% - 32px);padding:22px}
 dialog::backdrop{background:rgba(0,0,0,.6)}
 dialog h2{margin:0 0 12px;font-size:17px}
@@ -523,6 +536,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     <section><h3>Navegar</h3><ul>
       <li><kbd>←</kbd> <kbd>→</kbd> ou as setas sobre a foto · clique nas miniaturas do rodapé</li>
       <li><kbd>G</kbd> alterna entre uma foto e a <b>grade</b></li>
+      <li><b>Vídeos</b> soltos na pasta aparecem entre as fotos, pela hora (▶): clique para tocar no lugar da foto. Com a busca ou um filtro ligado, eles somem. Todos os vídeos e áudios juntos: selo 🎞 no topo.</li>
       <li>Na grade: clique = uma · <kbd>Ctrl</kbd>+clique acrescenta · <kbd>Shift</kbd>+clique intervalo · duplo clique abre</li></ul></section>
     <section><h3>Várias aves na foto</h3><ul>
       <li>Cada ave tem um quadrado; troque com <kbd>A</kbd>, clicando na etiqueta ou nos botões “Aves nesta foto”.</li>
@@ -646,6 +660,7 @@ async function carregar(semFiltro) {
   if (!pronta) { desenharVazio(); return; }
   desenharCabecalho();
   $('vazio').hidden = true;
+  await carregarVids();
   const L = E.local;
   $('candidatas').textContent = L ? `Candidatas: espécies com registros em ${L.uf} (GBIF); se não achar, Brasil` : 'Candidatas: espécies com registros no Brasil (GBIF)';
   const p = E.fotos.findIndex(f => !f.decisao && !f.erro);
@@ -1551,13 +1566,98 @@ function padrao() {
   return OPS.find(o => !o.fora) || OPS[0] || null;
 }
 
+/* ---------- Vídeos misturados com as fotos, pela data (os áudios ficam só no 🎞) ----------
+   Vídeo não tem sugestão nem decisão: só aparece e toca. Com filtro ou busca ligados, os vídeos somem. */
+let VIDS = [], vidAtual = null, obsVid = null;
+const vidsNaTela = () => (E && !E.busca && !E.todas) ? VIDS : [];
+async function carregarVids() {
+  VIDS = [];
+  if (!E || E.busca || !(E.midias || {}).video) return;
+  const r = await api('/api/midias');
+  if (Array.isArray(r)) VIDS = r.filter(m => m.tipo === 'video').sort((a, b) => (a.data || '').localeCompare(b.data || ''));
+}
+/* Fotos e vídeos na ordem: {i} = E.fotos[i], {v} = vídeo. Vídeo não entra no meio de uma sequência */
+function ordem() {
+  const V = vidsNaTela(), L = [];
+  let v = 0;
+  E.fotos.forEach((f, i) => {
+    const dentroSeq = i > 0 && f.grupo != null && f.grupo === E.fotos[i - 1].grupo;
+    if (!dentroSeq && f.data) while (v < V.length && V[v].data < f.data) L.push({ v: v++ });
+    L.push({ i });
+  });
+  while (v < V.length) L.push({ v: v++ });
+  return L;
+}
+/* Miniatura do vídeo só quando aparece na tela (o servidor gera na 1ª vez) */
+function vigiarVids() {
+  if (obsVid) obsVid.disconnect();
+  obsVid = new IntersectionObserver(es => es.forEach(e => {
+    if (!e.isIntersecting) return;
+    obsVid.unobserve(e.target);
+    e.target.style.backgroundImage = `url("${e.target.dataset.vsrc}")`;
+  }), { rootMargin: '300px' });
+  document.querySelectorAll('[data-vsrc]').forEach(el => { if (!el.style.backgroundImage) obsVid.observe(el); });
+}
+function pararVideo() {
+  const el = $('quadro').querySelector('video.vmisto');
+  if (el) { el.pause(); el.removeAttribute('src'); el.load(); el.remove(); }  // para de ler o arquivo
+}
+function sairVideo() {
+  if (vidAtual == null) return;
+  pararVideo(); vidAtual = null;
+  $('principal').classList.remove('com-video');
+}
+function mostrarVideo(k, tocar) {
+  const m = vidsNaTela()[k];
+  if (!m) return;
+  pararVideo();
+  vidAtual = k;
+  $('principal').classList.add('com-video');
+  msg('');
+  $('quadro').insertAdjacentHTML('afterbegin', `<video class="vmisto" controls preload="metadata" ${tocar ? 'autoplay' : ''}
+    poster="${esc(miniMidia(m))}" src="/api/midia?nome=${encodeURIComponent(m.nome)}"></video>`);
+  const el = $('quadro').querySelector('video.vmisto');
+  const dur = () => duracaoTxt(isFinite(el.duration) && el.duration ? el.duration : m.duracao);
+  const info = () => [esc(m.nome), esc((m.data || '').replace('T', ' ')), `🎬 vídeo ${dur()}`, tamanhoTxt(m.tamanho)]
+    .filter(Boolean).join('<span class="sep">·</span>')
+    + `<span class="sep">·</span><button class="link" type="button" id="vExterno" title="Abre no programa padrão do Windows">abrir no player do Windows</button>`;
+  $('info').innerHTML = info(); $('info').title = m.nome;
+  el.onloadedmetadata = () => { if (vidAtual === k) $('info').innerHTML = info(); };
+  el.onerror = () => { if (vidAtual === k) $('info').innerHTML = '<span class="aviso">Este formato não toca aqui dentro.</span><span class="sep">·</span>' + info(); };
+  pintarFila();
+  const b = document.querySelector(`.vmini[data-v="${k}"]`), fila = $('fila');
+  if (b) fila.scrollLeft = b.offsetLeft - fila.clientWidth / 2 + b.offsetWidth / 2;
+}
+$('info').addEventListener('click', async e => {
+  if (!e.target.closest('#vExterno') || vidAtual == null) return;
+  const m = vidsNaTela()[vidAtual], el = $('quadro').querySelector('video.vmisto');
+  if (el) el.pause();
+  const r = await api('/api/abrir_midia', { nome: m.nome });
+  if (!r.ok) msg(r.erro || 'Erro', 'erro');
+});
+function irFoto(i) { sairVideo(); atual = i; mostrar(); }
+/* ← → (e as setas sobre a foto): anda por fotos e vídeos, na ordem */
+function passo(d) {
+  const L = ordem(), n = L.length;
+  if (!n) return;
+  const p = vidAtual != null ? L.findIndex(x => x.v === vidAtual) : L.findIndex(x => x.i === atual);
+  const x = L[(p + d + n) % n];
+  if (x.v != null) mostrarVideo(x.v); else irFoto(x.i);
+}
+
 /* ---------- Fila (rodapé) ---------- */
 function montarFila() {
-  const fila = $('fila');
-  fila.innerHTML = `<button type="button" class="bt-rec rec-fila" id="recFila" title="Recolher / mostrar as miniaturas">${$('fila').classList.contains('recolhida') ? '▴ Miniaturas' : '▾'}</button>` + E.fotos.map((f, i) =>
-    `<button type="button" class="mini${i > 0 && f.grupo !== E.fotos[i - 1].grupo ? ' nova' : ''}" data-i="${i}" aria-label="Foto ${i + 1}: ${esc(f.arquivo)}"
-      style="background-image:url('${esc(img(f.recorte))}')"><span class="ponto"></span></button>`).join('');
-  fila.querySelectorAll('.mini').forEach(b => b.onclick = () => { atual = +b.dataset.i; mostrar(); });
+  sairVideo();
+  const fila = $('fila'), V = vidsNaTela();
+  fila.innerHTML = `<button type="button" class="bt-rec rec-fila" id="recFila" title="Recolher / mostrar as miniaturas">${$('fila').classList.contains('recolhida') ? '▴ Miniaturas' : '▾'}</button>` + ordem().map(x => {
+    if (x.v != null) return `<button type="button" class="vmini" data-v="${x.v}" data-vsrc="${esc(miniMidia(V[x.v]))}" title="🎬 ${esc(V[x.v].nome)}"><span>▶</span></button>`;
+    const i = x.i, f = E.fotos[i];
+    return `<button type="button" class="mini${i > 0 && f.grupo !== E.fotos[i - 1].grupo ? ' nova' : ''}" data-i="${i}" aria-label="Foto ${i + 1}: ${esc(f.arquivo)}"
+      style="background-image:url('${esc(img(f.recorte))}')"><span class="ponto"></span></button>`;
+  }).join('');
+  fila.querySelectorAll('.mini').forEach(b => b.onclick = () => irFoto(+b.dataset.i));
+  fila.querySelectorAll('.vmini').forEach(b => b.onclick = () => mostrarVideo(+b.dataset.v));
+  vigiarVids();
   pintarFila();
 }
 
@@ -1565,11 +1665,14 @@ function pintarFila() {
   document.querySelectorAll('.mini').forEach((b, i) => {
     const d = E.fotos[i].decisao;
     b.querySelector('.ponto').style.background = d ? COR[d.status] : '#4a4f55';
-    b.classList.toggle('atual', i === atual);
+    b.classList.toggle('atual', i === atual && vidAtual == null);
     b.classList.toggle('conferir', !!E.fotos[i].conferir);
   });
+  document.querySelectorAll('.vmini').forEach(b => b.classList.toggle('atual', +b.dataset.v === vidAtual));
   const feitas = E.fotos.filter(f => f.decisao).length;
-  $('contador').textContent = modo === 'uma'
+  $('contador').textContent = modo === 'uma' && vidAtual != null
+    ? `Vídeo ${vidAtual + 1} de ${vidsNaTela().length} · ${feitas} de ${E.fotos.length} fotos decididas`
+    : modo === 'uma'
     ? `Foto ${atual + 1} de ${E.fotos.length} · ${feitas} decididas`
     : `${sel.size} selecionada(s) · ${feitas} de ${E.fotos.length} decididas`;
   $('btGravar').textContent = `Gravar tags (${E.pendentes_gravar})`;
@@ -1578,6 +1681,7 @@ function pintarFila() {
 
 /* ---------- Vista de uma foto ---------- */
 function mostrar() {
+  if (modo === 'uma' && vidAtual != null) { pintarFila(); return; }  // vendo um vídeo: fica nele
   msg('');
   if (modo === 'grade') { atualizarGrade(); painel(); pintarFila(); return; }
   const f = E.fotos[atual];
@@ -2064,6 +2168,7 @@ async function decidir(status, idx) {
 }
 
 function proxima(soPendente) {
+  sairVideo();
   const n = E.fotos.length;
   for (let k = 1; k <= n; k++) {
     const i = (atual + k) % n;
@@ -2090,21 +2195,40 @@ function tile(i) {
     <span class="ok-t" data-okt="${i}" title="Confirmar a espécie sugerida só nesta foto" ${f.decisao || !sugTile(f) ? 'hidden' : ''}>✓</span>
     <span class="leg"><span class="nm">${rotuloTile(f)}</span>${esc(f.data ? f.data.slice(11, 19) : f.arquivo)}${avesDe(f).length > 1 ? ` · <b style="color:var(--txt)">${avesDe(f).length} aves</b>` : ''}<span class="st">${estTile(f)}</span></span></button>`;
 }
+function vtile(k) {
+  const m = vidsNaTela()[k];
+  return `<button type="button" class="vtile" data-v="${k}" title="🎬 ${esc(m.nome)}">
+    <div class="vimg" data-vsrc="${esc(miniMidia(m))}">${m.duracao != null ? `<span class="md-dur">${duracaoTxt(m.duracao)}</span>` : ''}</div>
+    <span class="leg"><b>🎬 Vídeo</b>${esc((m.data || '').slice(11, 19) || m.nome)}</span></button>`;
+}
 function desenharGrade() {
-  let h = '', i = 0;
-  const n = E.fotos.length;
-  while (i < n) {
-    let j = i;
-    while (j + 1 < n && E.fotos[i].grupo != null && E.fotos[j + 1].grupo === E.fotos[i].grupo) j++;
+  // Fotos e vídeos na ordem; fotos seguidas da mesma sequência ficam num bloco (vídeo nunca cai dentro dele)
+  const L = ordem();
+  let h = '', p = 0;
+  while (p < L.length) {
+    if (L[p].v != null) { h += vtile(L[p].v); p++; continue; }
+    const i = L[p].i;
+    let q = p;
+    while (q + 1 < L.length && L[q + 1].i != null && E.fotos[i].grupo != null && E.fotos[L[q + 1].i].grupo === E.fotos[i].grupo) q++;
+    const j = L[q].i;
     let tiles = '';
     for (let k = i; k <= j; k++) tiles += tile(k);
     h += j > i ? `<div class="bloco-seq"><div class="cab">Sequência · ${j - i + 1} fotos
       <button type="button" class="link" data-seq="${i}-${j}">selecionar a sequência</button></div>${tiles}</div>` : tiles;
-    i = j + 1;
+    p = q + 1;
   }
   $('mosaico').innerHTML = h;
   gradeFeita = true;
+  vigiarVids();
 }
+// Vídeo na grade: abre e toca no lugar da foto (não entra na seleção)
+$('mosaico').addEventListener('click', e => {
+  const v = e.target.closest('.vtile');
+  if (!v) return;
+  e.stopImmediatePropagation();
+  trocarModo('uma');
+  mostrarVideo(+v.dataset.v, true);
+}, true);
 function atualizarGrade() {
   if (!gradeFeita) desenharGrade();
   document.querySelectorAll('.tile').forEach(t => {
@@ -2202,6 +2326,7 @@ $('btSoPend').onclick = () => { $('bSit').value = $('bSit').value === 'pendentes
 $('btSelLimpar').onclick = () => { sel.clear(); mostrar(); };
 
 function trocarModo(m) {
+  if (m === 'grade') sairVideo();
   modo = m;
   $('vistaUma').hidden = m !== 'uma';
   $('vistaGrade').hidden = m !== 'grade';
@@ -2255,8 +2380,8 @@ $('busca').addEventListener('blur', () => setTimeout(fecharBusca, 150));
 $('btConfirmar').onclick = () => decidir('confirmada');
 $('btSeq').onclick = () => decidir('confirmada', alvosSeq());
 $('btConferir').onclick = () => alternarConferir();
-$('navAnt').onclick = () => { atual = (atual - 1 + E.fotos.length) % E.fotos.length; mostrar(); };
-$('navProx').onclick = () => proxima(false);
+$('navAnt').onclick = () => passo(-1);
+$('navProx').onclick = () => passo(1);
 
 /* Ajuda: botão "?" ou F1 */
 $('btAjuda').onclick = () => { $('versao').textContent = (C && C.versao) || ''; $('dlgAjuda').showModal(); };
@@ -2267,6 +2392,13 @@ document.addEventListener('keydown', e => {
   if (document.querySelector('dialog[open]') || e.ctrlKey || e.altKey || e.metaKey) return;
   if ($('principal').hidden) return;
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  if (modo === 'uma' && vidAtual != null) {  // vendo um vídeo: só navegar (nada de decidir)
+    if (e.target.tagName === 'VIDEO') return;  // com o vídeo em foco, setas e espaço são do vídeo
+    if (e.key === 'ArrowRight') { passo(1); e.preventDefault(); }
+    else if (e.key === 'ArrowLeft') { passo(-1); e.preventDefault(); }
+    else if (e.key === 'g' || e.key === 'G') trocarModo('grade');
+    return;
+  }
   // Shift+1 a Shift+5 = estrelas, Shift+0 tira (pelo código da tecla: funciona em qualquer teclado)
   if (e.shiftKey && /^(Digit|Numpad)[0-5]$/.test(e.code)) { darEstrelas(+e.code.slice(-1)); e.preventDefault(); return; }
   const k = e.key;
@@ -2283,8 +2415,8 @@ document.addEventListener('keydown', e => {
   else if (k === '?') alternarConferir();
   else if (k === 'g' || k === 'G') trocarModo(modo === 'uma' ? 'grade' : 'uma');
   else if (k === 'Escape' && modo === 'grade') { sel.clear(); mostrar(); }
-  else if (k === 'ArrowRight' && modo === 'uma') { proxima(false); e.preventDefault(); }
-  else if (k === 'ArrowLeft' && modo === 'uma') { atual = (atual - 1 + E.fotos.length) % E.fotos.length; mostrar(); e.preventDefault(); }
+  else if (k === 'ArrowRight' && modo === 'uma') { passo(1); e.preventDefault(); }
+  else if (k === 'ArrowLeft' && modo === 'uma') { passo(-1); e.preventDefault(); }
   else if (k === 'Delete' && alvos().some(i => E.fotos[i].decisao)) decidir('limpar', alvos().filter(i => E.fotos[i].decisao));
 });
 

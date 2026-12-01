@@ -106,14 +106,15 @@ def _tipo_midia(nome: str) -> str | None:
 
 
 def lista_midias(caminho: str) -> list[dict]:
-    """Vídeos e áudios direto na pasta: [{"nome", "tipo", "tamanho"}] em ordem de nome (só olha o nome, rápido)."""
+    """Vídeos e áudios direto na pasta: [{"nome", "tipo", "tamanho", "mtime"}] em ordem de nome (só olha o nome, rápido)."""
     out = []
     try:
         with os.scandir(caminho) as it:
             for e in it:
                 t = e.is_file() and _tipo_midia(e.name)
                 if t:
-                    out.append({"nome": e.name, "tipo": t, "tamanho": e.stat().st_size})
+                    st = e.stat()
+                    out.append({"nome": e.name, "tipo": t, "tamanho": st.st_size, "mtime": st.st_mtime})
     except OSError:
         pass
     return sorted(out, key=lambda m: m["nome"].lower())
