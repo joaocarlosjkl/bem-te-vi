@@ -536,7 +536,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <li>Também: <i>Psittacidae</i> (família) · <i>beija-flor em Leandro Ferreira</i>.</li>
       <li>Situação, estrelas (≥ = ≤), 2+ aves · <b>Nesta pasta</b> ou <b>Catálogo todo</b> · <kbd>Esc</kbd> no campo limpa.</li></ul></section>
     <section><h3>Pastas (menu da esquerda)</h3><ul>
-      <li>Botão direito na pasta: identificar, atualizar (só as fotos novas), identificar tudo de novo, <b>renomear fotos</b> (data_hora + seu texto + marca da câmera, com prévia), separar áudio e vídeo, abrir no Explorer, tirar do menu.</li>
+      <li>Botão direito na pasta: <b>atualizar</b> (lê a pasta de novo, como o F5), identificar, identificar só as fotos novas, identificar tudo de novo, <b>renomear fotos</b> (data_hora + seu texto + marca da câmera, com prévia), separar áudio e vídeo, abrir no Explorer, tirar do menu.</li>
       <li>Local: com GPS, vale o GPS; sem GPS, escolha estado e cidade (antes de identificar, ou com o botão direito na pasta → 📍 Local). O nome dos arquivos não é usado.</li>
       <li><b>⧉</b> ao lado da pasta: ver juntas as fotos das subpastas.</li>
       <li>Campo no topo: buscar pasta pelo nome.</li></ul></section>
@@ -858,6 +858,24 @@ async function recarregarArvore() {
   for (const c of [...filhos.keys()]) filhos.set(c, await api('/api/arvore?caminho=' + encodeURIComponent(c)));
   desenharArvore();
 }
+/* "Atualizar" (botão direito na pasta ou F5): lê de novo o menu de pastas e a pasta aberta do disco
+   (fotos, subpastas, vídeos e XMP mudados por fora), como o atualizar do navegador */
+let atualizando = false;
+async function atualizarTela() {
+  if (atualizando || !C) return;
+  atualizando = true;
+  try {
+    const c = E && E.pasta && !E.busca ? E.pasta : C.atual;
+    await recarregarArvore();
+    if (c) await abrirPasta(c);
+    msg('Atualizado.');
+  } finally { atualizando = false; }
+}
+document.addEventListener('keydown', e => {
+  if (e.key !== 'F5' || e.ctrlKey) return;  // Ctrl+F5 continua recarregando a página inteira
+  e.preventDefault();
+  atualizarTela();
+}, true);
 $('arvore').addEventListener('click', async e => {
   const no = e.target.closest('.no');
   if (!no) return;
@@ -885,10 +903,10 @@ $('arvore').addEventListener('contextmenu', async e => {
   // Outra pasta rodando: esta entra na fila. Esta mesma rodando ou já na fila: não repete.
   const ocupada = (rodando && mesma(JOB.pasta, E.pasta) && !JOB.so) || naFila(E.pasta);
   const fila = rodando && !ocupada ? ' (entra na fila)' : '';
-  const itens = [];
+  const itens = [['recarregar', '🔄 Atualizar (F5)', false]];
   if (!E.identificada && nf) itens.push(['identificar', `🔍 Identificar as ${nf} fotos${fila}`, ocupada]);
   if (E.identificada) {
-    itens.push(['atualizar', E.novas ? `📥 Atualizar pasta: identificar ${E.novas} foto(s) nova(s)${fila}` : '📥 Atualizar pasta (nenhuma foto nova)', ocupada || !E.novas]);
+    itens.push(['atualizar', E.novas ? `📥 Identificar só as ${E.novas} foto(s) nova(s)${fila}` : '📥 Identificar fotos novas (nenhuma)', ocupada || !E.novas]);
     itens.push(['tudo', `♻️ Identificar tudo de novo${fila}`, ocupada]);
   }
   if (!E.busca && (nf || E.identificada)) itens.push(['local', `📍 Local: ${rotuloLocalPasta()}…`, false]);
@@ -911,6 +929,7 @@ $('menuPasta').addEventListener('click', async e => {
   $('menuPasta').hidden = true;
   const a = b.dataset.acao, c = E.pasta;
   if (a === 'identificar') { const bt = $('btIdentificar'); if (bt) bt.click(); }
+  else if (a === 'recarregar') atualizarTela();
   else if (a === 'atualizar') atualizarPasta();
   else if (a === 'tudo') identificarTudoDeNovo();
   else if (a === 'midias') separarMidias();
