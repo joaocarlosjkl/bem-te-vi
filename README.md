@@ -78,7 +78,7 @@ do código, `Bem-te-vi.bat` abre a mesma tela no navegador, ou `pythonw janela.p
   confirmar várias de uma vez, "Só pendentes".
 - **Estrelas**: `Shift`+`1`–`5` (`Shift`+`0` tira). Lê as estrelas que já existem (do XMP ou de
   dentro da foto) e grava como o Digikam e o Lightroom.
-- **Sem ave** (`0`), **ave não identificada** (`N`), **🚩 conferir depois** (`?`).
+- **Sem ave** (`0`), **ave, espécie desconhecida** (`N`), **🚩 conferir depois** (`?`).
 - **Busca e filtros**: `tuim`, `Psittacidae`, `pardal e rolinha` (as duas na mesma foto),
   `beija-flor em Leandro Ferreira` (espécie + local), estrelas ≥ = ≤, "2+ aves"; nesta pasta
   ou no catálogo todo.

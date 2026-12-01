@@ -338,7 +338,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <div class="lista-busca" id="bSug" hidden></div>
     </div>
     <select class="campo campo-peq" id="bSit" title="Situação">
-      <option value="">Todas</option><option value="confirmadas">Confirmadas</option><option value="pendentes">Não confirmadas</option>
+      <option value="">Todas</option><option value="confirmadas">Confirmadas</option><option value="pendentes">Pendentes</option>
     </select>
     <span class="grupo-est" title="Estrelas">
       <select class="campo campo-peq" id="bOp"><option value=">=">≥</option><option value="=">=</option><option value="<=">≤</option></select>
@@ -387,7 +387,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
 
     <section class="vgrade" id="vistaGrade" hidden>
       <div class="barra">
-        <button class="bt bt-peq" type="button" id="btSoPend" title="Mostrar só as fotos ainda não confirmadas (o mesmo que Situação: Não confirmadas, na busca)">Só pendentes</button>
+        <button class="bt bt-peq" type="button" id="btSoPend" title="Mostrar só as fotos ainda não confirmadas (o mesmo que Situação: Pendentes, na busca)">Só pendentes</button>
         <button class="bt bt-peq" type="button" id="btSelLimpar">Limpar seleção (Esc)</button>
         <span class="sub" id="nSel"></span>
         <span style="flex:1"></span>
@@ -518,7 +518,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <li>⚠ = espécie que o modelo não separa de outra (ex.: inhapim × encontro); a outra aparece logo abaixo. 📚 = parecida com fotos que você já confirmou (o programa aprende com as suas confirmações).</li>
       <li><kbd>1</kbd>–<kbd>3</kbd> sugestões · <kbd>5</kbd>–<kbd>7</kbd> espécies recentes · <kbd>4</kbd> digitar outra · <kbd>F</kbd> espécie de fora da lista</li>
       <li><kbd>Enter</kbd> confirmar · <kbd>Shift</kbd>+<kbd>Enter</kbd> confirmar a sequência toda</li>
-      <li><kbd>0</kbd> sem ave · <kbd>N</kbd> ave, espécie não identificada (as duas também estão na lista, abaixo das sugestões) · <kbd>Del</kbd> desfazer</li>
+      <li><kbd>0</kbd> sem ave · <kbd>N</kbd> ave, espécie desconhecida (as duas também estão na lista, abaixo das sugestões) · <kbd>Del</kbd> desfazer</li>
       <li><kbd>?</kbd> 🚩 marca/desmarca “conferir depois” (não muda a resposta: dá para confirmar e marcar).</li></ul></section>
     <section><h3>Navegar</h3><ul>
       <li><kbd>←</kbd> <kbd>→</kbd> ou as setas sobre a foto · clique nas miniaturas do rodapé</li>
@@ -547,7 +547,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <li><span class="ponto" style="display:inline-block;background:#7fd4a8"></span> confirmada ·
         <span class="ponto" style="display:inline-block;background:#7aa7e0"></span> sem ave ·
         <span class="ponto" style="display:inline-block;background:#f0c27a"></span> precisa confirmar ·
-        <span class="ponto" style="display:inline-block;background:#e8eaec"></span> não identificada ·
+        <span class="ponto" style="display:inline-block;background:#e8eaec"></span> espécie desconhecida ·
         <span class="ponto" style="display:inline-block;background:#4a4f55"></span> pendente</li></ul></section>
   </div>
   <div class="sobre">
@@ -579,7 +579,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
 <script>
 const $ = id => document.getElementById(id);
 const COR = { confirmada: '#7fd4a8', precisa_confirmar: '#f0c27a', nao_identificado: '#e8eaec', sem_ave: '#7aa7e0' };
-const ROTULO = { sem_ave: 'Sem ave', nao_identificado: 'Não identificado', precisa_confirmar: 'Precisa confirmar' };
+const ROTULO = { sem_ave: 'Sem ave', nao_identificado: 'Espécie desconhecida', precisa_confirmar: 'Precisa confirmar' };
 const FONTE = { gps: 'pelo GPS da foto', 'nome do arquivo': 'pelo nome dos arquivos', digitado: 'escolhido por você' };
 let E = null, atual = 0, escolha = null, resultadosBusca = [], ativoBusca = -1;
 let modo = 'uma', sel = new Set(), ultimoClique = null, usarSeq = true, gradeFeita = false;
@@ -1843,7 +1843,7 @@ function painel() {
 /* Sugestões: clicar no nome escolhe (a etiqueta na foto muda); o ✓ confirma.
    Espécie escolhida pela busca ou pelas Recentes aparece no topo, também com ✓. */
 /* Respostas que não são espécie: entram na mesma lista, menores. Na 2ª, 3ª ave "Sem ave" vira "Não é ave". */
-const especial = (st, k = aveAtual) => ({ especial: st, nome: st === 'sem_ave' ? (k > 1 && modo === 'uma' ? 'Não é ave' : 'Sem ave') : 'Ave, espécie não identificada' });
+const especial = (st, k = aveAtual) => ({ especial: st, nome: st === 'sem_ave' ? (k > 1 && modo === 'uma' ? 'Não é ave' : 'Sem ave') : 'Ave, espécie desconhecida' });
 function linhaEspecial(st) {
   const o = especial(st), tecla = st === 'sem_ave' ? '0' : 'N';
   return `<div class="sug esp" data-e="${st}" role="button" tabindex="-1">
@@ -1979,8 +1979,8 @@ function marcarEscolha() {
   $('btSeq').disabled = !escolha;
   $('btConferir').disabled = !n;
   $('ajuda').innerHTML = modo === 'uma'
-    ? '<kbd>1</kbd>–<kbd>3</kbd> escolher · <kbd>5</kbd>–<kbd>9</kbd> recentes · <kbd>4</kbd> digitar outra · <kbd>Enter</kbd> confirmar · <kbd>Shift</kbd>+<kbd>Enter</kbd> confirmar a sequência · <kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>5</kbd> estrelas · <kbd>0</kbd> sem ave · <kbd>N</kbd> não identificado · <kbd>?</kbd> precisa confirmar · <kbd>←</kbd> <kbd>→</kbd> anterior/próxima · <kbd>A</kbd> outra ave da foto · <kbd>Del</kbd> desfazer · <kbd>G</kbd> grade'
-    : '<kbd>1</kbd>–<kbd>3</kbd> escolher · <kbd>5</kbd>–<kbd>9</kbd> recentes · <kbd>4</kbd> digitar outra · <kbd>Enter</kbd> confirmar as selecionadas · <kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>5</kbd> estrelas · <kbd>0</kbd> sem ave · <kbd>N</kbd> não identificado · <kbd>?</kbd> precisa confirmar · <kbd>Del</kbd> desfazer · <kbd>Esc</kbd> limpar seleção · <kbd>G</kbd> uma foto';
+    ? '<kbd>1</kbd>–<kbd>3</kbd> escolher · <kbd>5</kbd>–<kbd>9</kbd> recentes · <kbd>4</kbd> digitar outra · <kbd>Enter</kbd> confirmar · <kbd>Shift</kbd>+<kbd>Enter</kbd> confirmar a sequência · <kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>5</kbd> estrelas · <kbd>0</kbd> sem ave · <kbd>N</kbd> espécie desconhecida · <kbd>?</kbd> conferir depois · <kbd>←</kbd> <kbd>→</kbd> anterior/próxima · <kbd>A</kbd> outra ave da foto · <kbd>Del</kbd> desfazer · <kbd>G</kbd> grade'
+    : '<kbd>1</kbd>–<kbd>3</kbd> escolher · <kbd>5</kbd>–<kbd>9</kbd> recentes · <kbd>4</kbd> digitar outra · <kbd>Enter</kbd> confirmar as selecionadas · <kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>5</kbd> estrelas · <kbd>0</kbd> sem ave · <kbd>N</kbd> espécie desconhecida · <kbd>?</kbd> conferir depois · <kbd>Del</kbd> desfazer · <kbd>Esc</kbd> limpar seleção · <kbd>G</kbd> uma foto';
 }
 
 /* "Só pendentes" ligado: foto decidida sai da tela na hora (fica a próxima pendente). true = tirou alguma */
