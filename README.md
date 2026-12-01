@@ -141,6 +141,17 @@ RAW intocado, JPG com a imagem idêntica, tags e estrelas, caminhos com acento, 
 - `memoria.py`: o que o programa aprende com as suas confirmações.
 - `renomear.py`: renomear as fotos de uma pasta.
 
+## Atualizações previstas
+
+O que está planejado para as próximas versões (sem data definida):
+
+- [ ] **Outros grupos além das aves**: identificar outros animais, plantas e também pessoas.
+- [ ] **Avaliação automática das imagens**: sugerir estrelas pela qualidade da foto (foco,
+  nitidez, exposição).
+- [ ] **Tags nos vídeos**: espécie, local e estrelas também nos vídeos.
+
+Sugestões são bem-vindas (veja Contato).
+
 ## Contato
 
 Sugestões e dúvidas: **bemtevireconhece@gmail.com**

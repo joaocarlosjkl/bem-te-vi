@@ -275,6 +275,9 @@ class Pasta:
         # Aves marcadas à mão (quadrado desenhado na tela): {caminho: [{"id": "m1", "caixa": [...]}]}
         self.arq_manuais = self.saida / "aves_manuais.json"
         self.manuais = ler_json(self.arq_manuais, {})
+        # Quadrados automáticos que o usuário apagou ("não é ave"): {caminho: ["1", "3"]}. Só somem da tela.
+        self.arq_apagadas = self.saida / "aves_apagadas.json"
+        self.apagadas = ler_json(self.arq_apagadas, {})
         # Marcador "🚩 Conferir depois": independente da resposta (dá para confirmar e marcar)
         self.arq_conferir = self.saida / "conferir.json"
         self.conferir = ler_json(self.arq_conferir, {})
@@ -336,6 +339,10 @@ class Pasta:
             f["decisao"] = self.decisoes.get(f["caminho"])
             f["decisoes_extras"] = self.extras.get(f["caminho"], {})
             f["aves"] = self.aves_da_foto(f["caminho"])
+            if self.apagadas.get(f["caminho"]):  # a foto passa a valer pelo que sobrou
+                p = f["aves"][0]
+                f.update(caixa=p["caixa"], recorte=p.get("recorte"), conf_deteccao=p.get("conf"))
+            f["apagadas"] = len(self.apagadas.get(f["caminho"], []))
             f["gravada"] = self.gravadas.get(f["caminho"])
             lf = self.local_da_foto(f["caminho"])
             f["local_usado"] = dict(lf, tags=tags_local(lf)) if lf else None
@@ -414,21 +421,40 @@ class Pasta:
         f = self.por_caminho.get(caminho, {})
         auto = f.get("aves") or [{"caixa": f.get("caixa"), "recorte": f.get("recorte"), "conf": f.get("conf_deteccao"),
                                   "sugestoes": f.get("sugestoes") or [], "alerta_fora": f.get("alerta_fora")}]
-        return ([dict(a, id=str(i + 1)) for i, a in enumerate(auto)]
+        fora = set(self.apagadas.get(caminho, []))
+        aves = ([dict(a, id=str(i + 1)) for i, a in enumerate(auto) if str(i + 1) not in fora]
                 + [dict(m, manual=True, recorte=None, sugestoes=[]) for m in self.manuais.get(caminho, [])])
+        if not aves:  # apagou todos os quadrados: a foto fica como "nenhuma ave detectada"
+            aves = [{"id": "0", "caixa": None, "recorte": None, "conf": None,
+                     "sugestoes": auto[0].get("sugestoes") or [], "alerta_fora": None}]
+        return aves
 
     def ave_manual(self, d: dict):
-        """Acrescenta uma ave marcada à mão ({"arquivo", "caixa": [x1, y1, x2, y2] de 0 a 1})
-        ou apaga uma ({"arquivo", "apagar": "m1"})."""
+        """Acrescenta uma ave marcada à mão ({"arquivo", "caixa": [x1, y1, x2, y2] de 0 a 1}),
+        apaga um quadrado ({"arquivo", "apagar": "m1"} à mão, ou "2" achado pela identificação:
+        só some, sem virar "sem ave") ou traz de volta os apagados ({"arquivo", "restaurar": true}).
+        A decisão da 1ª ave da foto fica em confirmacoes.json: se a 1ª mudar, a decisão acompanha."""
         caminhos = {f["arquivo"]: f["caminho"] for f in self.resultados["fotos"]}
         c = caminhos.get(d.get("arquivo"))
         if not c:
             raise ValueError("foto desconhecida")
         lista = self.manuais.setdefault(c, [])
-        if d.get("apagar"):
-            lista[:] = [m for m in lista if m["id"] != d["apagar"]]
-            self.extras.get(c, {}).pop(d["apagar"], None)
-            novo = None
+        antes = self.aves_da_foto(c)[0]["id"]
+        ex = self.extras.setdefault(c, {})
+        novo = None
+        if d.get("restaurar"):
+            self.apagadas.pop(c, None)
+        elif d.get("apagar"):
+            alvo = str(d["apagar"])
+            if alvo.startswith("m"):
+                lista[:] = [m for m in lista if m["id"] != alvo]
+            elif alvo != "0":
+                ap = self.apagadas.setdefault(c, [])
+                if alvo not in ap:
+                    ap.append(alvo)
+            ex.pop(alvo, None)
+            if alvo == antes:
+                self.decisoes.pop(c, None)
         else:
             x1, y1, x2, y2 = (min(1.0, max(0.0, float(v))) for v in d.get("caixa") or [])
             if x2 - x1 < 0.005 or y2 - y1 < 0.005:
@@ -436,10 +462,27 @@ class Pasta:
             n = max([int(m["id"][1:]) for m in lista] + [0]) + 1
             novo = f"m{n}"
             lista.append({"id": novo, "caixa": [round(v, 4) for v in (x1, y1, x2, y2)]})
+        aves = self.aves_da_foto(c)
+        depois = aves[0]["id"]
+        if depois != antes:  # outra ave virou a 1ª: a decisão da antiga 1ª vai para as extras, e vice-versa
+            dec = self.decisoes.pop(c, None)
+            if dec and antes in {a["id"] for a in aves}:
+                ex[antes] = dec
+            if depois in ex:
+                self.decisoes[c] = ex.pop(depois)
+        if not ex:
+            self.extras.pop(c, None)
+        if not lista:
+            self.manuais.pop(c, None)
         with TRAVA:
             salvar_json(self.arq_manuais, self.manuais)
             salvar_json(self.arq_extras, self.extras)
-        return {"ok": True, "novo": novo, "aves": self.aves_da_foto(c), "decisoes_extras": self.extras.get(c, {}),
+            salvar_json(self.arq_apagadas, self.apagadas)
+            salvar_json(self.arq_dec, self.decisoes)
+        p = aves[0]
+        return {"ok": True, "novo": novo, "aves": aves, "decisoes_extras": self.extras.get(c, {}),
+                "decisao": self.decisoes.get(c), "apagadas": len(self.apagadas.get(c, [])),
+                "caixa": p["caixa"], "recorte": p.get("recorte"), "conf_deteccao": p.get("conf"),
                 "pendentes_gravar": len(self._a_gravar())}
 
     def marcar_conferir(self, d: dict):
@@ -786,7 +829,8 @@ class Visao:
     def ave_manual(self, d: dict):
         (p, rel, nomes), = self._dividir([d.get("arquivo")]).values()
         r = p.ave_manual(dict(d, arquivo=nomes[0]))
-        return dict(r, aves=self._pref_aves(p, r["aves"]), pendentes_gravar=self._pendentes())
+        return dict(r, aves=self._pref_aves(p, r["aves"]), pendentes_gravar=self._pendentes(),
+                    recorte=f"{p.saida.name}/{r['recorte']}" if r.get("recorte") else None)
 
     def estrelas_existentes(self):
         out = {"ok": True, "estrelas_xmp": {}, "xmp_especie": {}}

@@ -20,6 +20,18 @@ import tempfile
 import unicodedata
 from pathlib import Path
 
+# Windows: nenhum programa chamado por nós (ExifTool, tasklist, identificação...) abre janela preta.
+# Vale para o processo todo; todo processo que chama o ExifTool importa este módulo.
+if os.name == "nt" and not getattr(subprocess.Popen, "_sem_janela", False):
+    class _PopenSemJanela(subprocess.Popen):
+        _sem_janela = True
+
+        def __init__(self, *a, **k):
+            k["creationflags"] = k.get("creationflags", 0) | subprocess.CREATE_NO_WINDOW
+            super().__init__(*a, **k)
+
+    subprocess.Popen = _PopenSemJanela
+
 PASTA_DADOS = Path(__file__).parent / "dados"
 URL_EBIRD = "https://api.ebird.org/v2/ref/taxonomy/ebird?fmt=csv&locale=pt_BR"
 ARQ_EBIRD = PASTA_DADOS / "ebird_taxonomia_pt_BR.csv"

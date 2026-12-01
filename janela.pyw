@@ -61,8 +61,15 @@ def main():
     except Exception:
         pass
 
+    barra = {"escura": True}  # muda pelo tema escolhido na tela
+
+    class Api:  # chamado pela tela (Configurações → Aparência)
+        def barra_titulo(self, escura=True):
+            barra["escura"] = bool(escura)
+            barra_escura()
+
     janela = webview.create_window(TITULO, url, width=1440, height=900, min_size=(1000, 640), maximized=True,
-                                   background_color="#16181b", text_select=True)
+                                   background_color="#16181b", text_select=True, js_api=Api())
 
     def atender():
         srv.serve_forever()  # termina se outro Bem-te-vi abrir (/api/sair): fecha esta janela
@@ -81,13 +88,13 @@ def main():
             return False
         return True
 
-    def barra_escura():
-        """Barra de título escura, como o resto da tela (Windows 10 20H1+ e 11)."""
+    def barra_escura(*_):
+        """Barra de título escura (ou clara, no modo claro), como o resto da tela (Windows 10 20H1+ e 11)."""
         try:
             import ctypes
 
             hwnd = int(str(janela.native.Handle))
-            valor = ctypes.c_int(1)
+            valor = ctypes.c_int(1 if barra["escura"] else 0)
             ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(valor), ctypes.sizeof(valor))
         except Exception as e:
             print(f"barra escura: {e}")
