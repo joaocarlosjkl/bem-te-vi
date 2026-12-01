@@ -574,7 +574,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <li><b>+ Adicionar pasta</b> no menu da esquerda; clique numa pasta para abrir.</li>
       <li>As fotos aparecem na hora. Clique em <b>Identificar</b> para receber as sugestões de espécie (dá para pausar).</li>
       <li>Confirme as espécies e, no fim, clique em <b>Gravar tags</b>. Ou ligue <b>Gravar ao confirmar</b> no topo: cada confirmação, estrela ou desfazer já vai para o XMP na hora.</li>
-      <li>RAW nunca é alterado (as tags vão para o <b>foto.xmp</b>); nos JPG, também dentro do arquivo.</li></ul></section>
+      <li>As fotos (RAW e JPG) nunca são alteradas: as tags vão para o arquivo <b>foto.xmp</b> ao lado.</li></ul></section>
     <section><h3>Escolher e confirmar</h3><ul>
       <li>Clique no nome para <b>escolher</b> (a etiqueta na foto muda); clique no <b>✓</b> para <b>confirmar</b>. O ✓ também está na etiqueta de cada ave na foto e nas miniaturas da grade.</li>
       <li>⚠ = espécie que o modelo não separa de outra (ex.: inhapim × encontro); a outra aparece logo abaixo. 📚 = parecida com fotos que você já confirmou (o programa aprende com as suas confirmações).</li>
@@ -590,7 +590,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     <section><h3>Várias aves na foto</h3><ul>
       <li>Cada ave tem um quadrado; troque com <kbd>A</kbd>, clicando na etiqueta ou nos botões “Aves nesta foto”.</li>
       <li>Botão direito na foto: <b>procurar aves de novo</b> (mais sensível) ou <b>incluir marcação</b> (arraste um quadrado sobre a ave).</li>
-      <li>Botão direito na foto também: <b>copiar a foto</b> (cole com <kbd>Ctrl</kbd>+<kbd>V</kbd> numa pasta; RAW vai junto com o .xmp) e <b>abrir no Explorer</b>.</li>
+      <li>Botão direito na foto também: <b>copiar a foto</b> (só a foto; cole com <kbd>Ctrl</kbd>+<kbd>V</kbd> numa pasta) e <b>abrir no Explorer</b>.</li>
       <li>Botão direito sobre um quadrado: <b>apagar marcação</b> (a foto não vira “sem ave”; o botão direito traz de volta).</li></ul></section>
     <section><h3>Estrelas</h3><ul>
       <li><kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>5</kbd> dá estrelas · <kbd>Shift</kbd>+<kbd>0</kbd> tira · ou clique nas ★ (no painel ou na grade).</li>
@@ -1839,8 +1839,7 @@ $('menuCtx').addEventListener('click', async e => {
     const copiar = b.dataset.acao === 'copiar';
     const r = await api(copiar ? '/api/copiar_foto' : '/api/foto_no_explorer', { caminho: f.caminho });
     if (!r.ok) { msg(r.erro || 'Erro', 'erro'); return; }
-    if (copiar) msg(r.copiados.length > 1 ? `Copiada (${r.copiados.join(' + ')}). Cole com Ctrl+V numa pasta.`
-      : 'Foto copiada. Cole com Ctrl+V numa pasta.', 'ok');
+    if (copiar) msg('Foto copiada. Cole com Ctrl+V numa pasta.', 'ok');
     return;
   }
   const f = E.fotos[atual];
@@ -2673,9 +2672,8 @@ $('btGravar').onclick = async () => {
   corpo += `<details class="detalhes-gravar"><summary>O que vai acontecer</summary><ul>
       <li>Espécie, local e estrelas vão para as tags. Numa foto “sem ave”, só o local.</li>
       <li>Tags de ave antigas dessas fotos (ex.: <b>Biota › Animais › Aves › …</b>) saem; as outras tags (locais, pessoas…) ficam.</li>
-      <li><b>RAW</b> (CR3, NEF…): nunca é alterado; as tags vão para o arquivo <b>foto.xmp</b> ao lado.</li>
-      <li><b>JPG</b>: as tags vão também para dentro do arquivo (só os dados; a imagem não muda), porque alguns programas só leem de lá.</li>
-      ${v.fazer_backup ? '<li>Antes, uma cópia do .xmp e do JPG vai para a pasta <b>backup_xmp</b>.</li>'
+      <li><b>As fotos</b> (RAW e JPG) nunca são alteradas: as tags vão para o arquivo <b>foto.xmp</b> ao lado.</li>
+      ${v.fazer_backup ? '<li>Antes, uma cópia do .xmp vai para a pasta <b>backup_xmp</b>.</li>'
         : '<li>Se a foto tiver dois XMP, fica só o foto.xmp (com as tags dos dois); o outro vai para a <b>Lixeira</b>.</li>'}
     </ul></details>
     <p class="ajuda" style="margin-top:12px">Depois de gravar: volte a sincronizar a nuvem. No seu programa de fotos, peça para ler de novo os metadados dos arquivos desta pasta.</p>`;

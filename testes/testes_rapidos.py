@@ -91,13 +91,26 @@ def gravar_dentro_de_raw_e_recusado(d):
 
 
 @teste
-def jpg_imagem_identica_e_tags_dentro(d):
+def jpg_nunca_e_alterado(d):
+    """O JPG segue o padrão do RAW: o arquivo fica idêntico e as tags vão para o foto.xmp."""
+    jpg = jpg_de_teste(d)
+    antes = sha(jpg)
+    gravar_xmp(jpg, TAX.caminho_tags("Thraupis sayaca") + LOCAL, [], None, estrelas=4)
+    assert sha(jpg) == antes, "o JPG mudou!"
+    t, e = ler_xmp(d / "foto.xmp")
+    assert any("Thraupis sayaca" in x for x in t["XMP-lr:HierarchicalSubject"]), "espécie não foi para o foto.xmp"
+    assert e == 4, f"estrelas no xmp = {e}"
+
+
+@teste
+def jpg_por_dentro_opcional_imagem_identica(d):
+    """Gravar dentro do JPG (desligado no programa): se um dia for ligado, a imagem não muda."""
     jpg = jpg_de_teste(d)
     exif([f"-XMP-lr:HierarchicalSubject+={VELHA}", "-XMP-lr:HierarchicalSubject+=Pessoas|Amigos|Jean",
           "-XMP-dc:Subject+=Saíra-amarela (Stilpnia cayana)", "-IPTC:Keywords+=Saíra-amarela (Stilpnia cayana)",
           "-charset", "iptc=utf8", str(jpg)])
     pix = Image.open(jpg).tobytes()
-    gravar_xmp(jpg, TAX.caminho_tags("Thraupis sayaca") + LOCAL, [], None, estrelas=4)
+    gravar_dentro_do_jpg(jpg, TAX.caminho_tags("Thraupis sayaca") + LOCAL, [], None, 4, True)
     assert Image.open(jpg).tobytes() == pix, "os pixels do JPG mudaram!"
     t, e = ler_xmp(jpg)
     h = t.get("XMP-lr:HierarchicalSubject", [])
@@ -110,7 +123,6 @@ def jpg_imagem_identica_e_tags_dentro(d):
     assert e == 4, f"estrelas dentro do JPG = {e}"
     r = rodar_exiftool(["-s3", "-IFD0:Rating", "-IFD0:RatingPercent", "-XMP-microsoft:RatingPercent", str(jpg)])
     assert r.stdout.split() == ["4", "75", "75"], f"campos de estrela: {r.stdout.split()}"
-    assert (d / "foto.xmp").exists(), "o JPG também deve ganhar o foto.xmp"
 
 
 @teste

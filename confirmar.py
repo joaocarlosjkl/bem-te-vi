@@ -30,7 +30,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
 import catalogo
-from taxonomia import Taxonomia, gravar_xmp, pode_gravar_dentro
+from taxonomia import Taxonomia, grava_dentro, gravar_xmp
 
 AQUI = Path(__file__).parent
 TRAVA = threading.Lock()
@@ -666,7 +666,7 @@ class Pasta:
         None = esta parte não muda. `so`: só estes caminhos ("Gravar ao confirmar")."""
         if not self.identificada:
             return []
-        from taxonomia import pode_gravar_dentro
+        from taxonomia import grava_dentro
 
         lista = []
         for caminho in self.por_caminho:
@@ -674,7 +674,7 @@ class Pasta:
                 continue
             dec, grav = self.decisoes.get(caminho) or {}, self.gravadas.get(caminho, {})
             # JPG gravado antes só no sidecar (antes de 29/11): grava de novo, agora também por dentro
-            refazer = bool(grav) and not grav.get("dentro") and pode_gravar_dentro(Path(caminho))
+            refazer = bool(grav) and not grav.get("dentro") and grava_dentro(Path(caminho))
             if dec.get("status") in ("confirmada", "sem_ave"):
                 tags = self._tags(dec, caminho)
             elif grav.get("tags"):
@@ -732,7 +732,7 @@ class Pasta:
                                  estrelas=est, mexer_tags=tags is not None)
                 self.gravadas[arq] = {"tags": tags if tags is not None else antes.get("tags"),
                                       "estrelas": est if est is not None else antes.get("estrelas"),
-                                      "dentro": pode_gravar_dentro(foto),  # JPG: também dentro do arquivo
+                                      "dentro": grava_dentro(foto),  # JPG com GRAVAR_DENTRO_DO_JPG: também dentro
                                       "xmp": xmp, "em": datetime.now().isoformat(timespec="seconds")}
                 feitas.append(arq)
             except Exception as e:
@@ -1357,15 +1357,9 @@ def criar_handler(app: Catalogo):
 
         @staticmethod
         def _copiar_foto(caminho: str) -> dict:
-            """Copia a foto; RAW vai junto com o foto.xmp (é lá que estão as tags). JPG vai sozinho."""
-            from taxonomia import pode_gravar_dentro, sidecar
-
-            arqs = [caminho]
-            xmp = sidecar(Path(caminho))
-            if not pode_gravar_dentro(Path(caminho)) and xmp.is_file():
-                arqs.append(str(xmp))
-            copiar_arquivos(arqs)
-            return {"ok": True, "copiados": [os.path.basename(a) for a in arqs]}
+            """Copia só a foto (sem o .xmp), para colar numa pasta, e-mail, mensagem..."""
+            copiar_arquivos([caminho])
+            return {"ok": True, "copiados": [os.path.basename(caminho)]}
 
         def do_POST(self):
             try:

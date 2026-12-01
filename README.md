@@ -15,10 +15,8 @@ standard XMP tags. Runs locally on Windows. Interface in Portuguese.*
 
 ## Segurança das suas fotos
 
-- **O arquivo RAW (CR3, NEF, ARW…) nunca é alterado.** As tags vão para o arquivo `foto.xmp`
-  ao lado de cada foto.
-- Nos **JPG**, as tags e estrelas vão também para dentro do arquivo, só nos metadados (a
-  imagem não muda), porque alguns programas só leem os metadados de dentro do JPG.
+- **As fotos nunca são alteradas** (RAW como CR3, NEF, ARW… e também JPG). As tags e as
+  estrelas vão para o arquivo `foto.xmp` ao lado de cada foto.
 - Nada é gravado nas pastas de fotos sem você mandar ("Gravar tags", ou o interruptor
   "Gravar ao confirmar", que vem desligado).
 - As fotos não saem do computador. A internet só é usada para baixar, uma vez, os modelos e
@@ -92,7 +90,7 @@ do código, `Bem-te-vi.bat` abre a mesma tela no navegador, ou `pythonw janela.p
   `20260328_131640_leandro_ferreira_Canon.CR3`, com prévia. Os XMP vão junto.
 
 Os arquivos de trabalho (prévias, recortes, sugestões, decisões) ficam em `catalogo/`, dentro
-da pasta do programa. Nas pastas de fotos só entra o `foto.xmp` (e os metadados dos JPG).
+da pasta do programa. Nas pastas de fotos só entra o `foto.xmp`.
 
 ## Como a espécie é escolhida
 
@@ -113,7 +111,7 @@ Classe > Ordem > Família > Gênero > Espécie, cada nível como uma tag:
 Local no mesmo formato: `Brasil|Minas Gerais|Leandro Ferreira`.
 
 Campos: `digiKam:TagsList`, `MicrosoftPhoto:LastKeywordXMP`, `lr:hierarchicalSubject` e
-`dc:subject` (no JPG, também `IPTC:Keywords`). Estrelas em `xmp:Rating`,
+`dc:subject`. Estrelas em `xmp:Rating`,
 `MicrosoftPhoto:Rating` e `acdsee:rating`.
 
 - Ao gravar uma foto, as tags de **ave** que já estavam nela saem (ex.: uma árvore antiga
@@ -128,7 +126,7 @@ Campos: `digiKam:TagsList`, `MicrosoftPhoto:LastKeywordXMP`, `lr:hierarchicalSub
 ## Testes
 
 `Testes.bat` → opção 1: testes rápidos de segurança (segundos, com arquivos criados na hora):
-RAW intocado, JPG com a imagem idêntica, tags e estrelas, caminhos com acento, busca.
+RAW e JPG intocados, tags e estrelas, caminhos com acento, busca.
 
 ## Arquivos
 

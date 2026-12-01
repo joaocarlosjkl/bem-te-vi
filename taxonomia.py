@@ -7,9 +7,9 @@ Taxonomia (nomes em português, ordem, família, gênero) e gravação das tags 
   lidos pelos programas de fotos) nos campos digiKam:TagsList,
   MicrosoftPhoto:LastKeywordXMP, lr:hierarchicalSubject e dc:subject.
   Cada nível é uma tag distinta.
-- RAW (CR3, NEF...) NUNCA é alterado: recebe só o sidecar .xmp. JPG (exportação, não original)
-  recebe o mesmo também dentro do arquivo, só nos metadados, porque alguns programas só leem de lá
-  Ver pode_gravar_dentro.
+- A foto NUNCA é alterada (RAW e JPG): as tags vão só para o sidecar .xmp.
+  Gravar também dentro do JPG existe (gravar_dentro_do_jpg), mas fica desligado
+  (GRAVAR_DENTRO_DO_JPG); ver pode_gravar_dentro.
 """
 
 import csv
@@ -361,8 +361,17 @@ EXT_GRAVAR_DENTRO = {".jpg", ".jpeg"}
 
 
 def pode_gravar_dentro(foto: Path) -> bool:
-    """JPG pode receber as tags dentro do arquivo (são exportações, não originais). RAW nunca."""
+    """Só JPG poderia receber as tags dentro do arquivo. RAW nunca."""
     return foto.suffix.lower() in EXT_GRAVAR_DENTRO
+
+
+# Desligado: o JPG segue o mesmo padrão do RAW (o arquivo não muda; as tags vão só para o foto.xmp).
+GRAVAR_DENTRO_DO_JPG = False
+
+
+def grava_dentro(foto: Path) -> bool:
+    """Esta foto recebe as tags também dentro do arquivo? (só JPG, e só se GRAVAR_DENTRO_DO_JPG)"""
+    return GRAVAR_DENTRO_DO_JPG and pode_gravar_dentro(foto)
 
 
 def rodar_exiftool(args: list[str], exiftool: str | None = None) -> subprocess.CompletedProcess:
@@ -556,7 +565,7 @@ def gravar_xmp(foto: Path, novas: list[str], antigas: list[str], pasta_backup: P
                exiftool: str | None = None, pasta_extra: Path | None = None,
                estrelas: int | None = None, mexer_tags: bool = True) -> str:
     """Grava as tags (e as estrelas) no sidecar foto.xmp. RAW nunca é alterado; JPG recebe
-    o mesmo também dentro do arquivo (ver gravar_dentro_do_jpg).
+    o mesmo também dentro do arquivo só se GRAVAR_DENTRO_DO_JPG (desligado).
 
     `estrelas`: 0 a 5 (None = não mexe). `mexer_tags=False`: só estrelas; as tags ficam como estão.
 
@@ -598,7 +607,7 @@ def gravar_xmp(foto: Path, novas: list[str], antigas: list[str], pasta_backup: P
         estrelas = estrelas_extra
     tags += _operacoes(tags_atuais, novas, antigas, estrelas, mexer_tags, jpg=False)
     if not xmp.exists() and not ((mexer_tags and novas) or estrelas):
-        if pode_gravar_dentro(foto) and mexer_tags:  # ex.: "sem ave" sem local: ainda limpa as aves do JPG
+        if grava_dentro(foto) and mexer_tags:  # ex.: "sem ave" sem local: ainda limpa as aves do JPG
             gravar_dentro_do_jpg(foto, novas, antigas, pasta_backup, estrelas_escolhidas, mexer_tags, exiftool)
         return ""  # nada a gravar nem a limpar no sidecar
     tags = _sem_repetir(tags)
@@ -614,6 +623,6 @@ def gravar_xmp(foto: Path, novas: list[str], antigas: list[str], pasta_backup: P
             pasta_extra.mkdir(parents=True, exist_ok=True)
             shutil.move(str(extra), str(pasta_extra / extra.name))
     # JPG: o mesmo também dentro do arquivo (alguns programas só leem de dentro do JPG)
-    if pode_gravar_dentro(foto):
+    if grava_dentro(foto):
         gravar_dentro_do_jpg(foto, novas, antigas, pasta_backup, estrelas_escolhidas, mexer_tags, exiftool)
     return str(xmp)
