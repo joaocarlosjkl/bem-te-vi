@@ -256,6 +256,23 @@ def programa_de_fotos_aberto() -> bool:
         return False
 
 
+def copiar_arquivos(caminhos: list[str]) -> None:
+    """Põe os arquivos na área de transferência do Windows, como o Ctrl+C do Explorer
+    (depois é só colar numa pasta, num e-mail...). Os caminhos vão por variável de ambiente,
+    sem passar pela linha de comando (acentos e espaços ficam intactos)."""
+    env = dict(os.environ, BEMTEVI_COPIAR=chr(10).join(caminhos))
+    r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                        "Set-Clipboard -LiteralPath ($env:BEMTEVI_COPIAR -split \"`n\")"],
+                       env=env, capture_output=True, text=True, errors="replace", stdin=subprocess.DEVNULL)
+    if r.returncode != 0:
+        raise RuntimeError("não deu para copiar: " + (r.stderr.strip().splitlines() or ["erro"])[-1])
+
+
+def mostrar_no_explorer(caminho: str) -> None:
+    """Abre a pasta da foto no Explorer, com a foto selecionada."""
+    subprocess.Popen(f'explorer /select,"{caminho}"')
+
+
 class Pasta:
     """Uma pasta de fotos aberta na tela (resultados, decisões e gravação)."""
 
@@ -1328,6 +1345,28 @@ def criar_handler(app: Catalogo):
             except Exception as e:
                 self._json({"ok": False, "erro": str(e)}, 400)
 
+        def _foto_da_tela(self, caminho: str) -> str:
+            """Só fotos da pasta (ou busca) aberta na tela."""
+            p = self._pasta()
+            donos = [p] if not isinstance(p, Visao) else [x for _, x in p.itens]
+            if not caminho or not any(caminho in getattr(x, "por_caminho", {}) for x in donos):
+                raise ValueError("foto desconhecida")
+            if not os.path.isfile(caminho):
+                raise ValueError("a foto não está mais nesta pasta")
+            return caminho
+
+        @staticmethod
+        def _copiar_foto(caminho: str) -> dict:
+            """Copia a foto; RAW vai junto com o foto.xmp (é lá que estão as tags). JPG vai sozinho."""
+            from taxonomia import pode_gravar_dentro, sidecar
+
+            arqs = [caminho]
+            xmp = sidecar(Path(caminho))
+            if not pode_gravar_dentro(Path(caminho)) and xmp.is_file():
+                arqs.append(str(xmp))
+            copiar_arquivos(arqs)
+            return {"ok": True, "copiados": [os.path.basename(a) for a in arqs]}
+
         def do_POST(self):
             try:
                 n = int(self.headers.get("Content-Length", 0))
@@ -1350,6 +1389,9 @@ def criar_handler(app: Catalogo):
                     "/api/explorer": lambda: app.abrir_explorer(d),
                     "/api/buscar_fotos": lambda: app.buscar(d),
                     "/api/renomear": lambda: app.renomear(d),
+                    "/api/copiar_foto": lambda: self._copiar_foto(self._foto_da_tela(d.get("caminho") or "")),
+                    "/api/foto_no_explorer": lambda: (mostrar_no_explorer(self._foto_da_tela(d.get("caminho") or "")),
+                                                      {"ok": True})[1],
                 }
                 if self.path in rotas:
                     return self._json(rotas[self.path]())

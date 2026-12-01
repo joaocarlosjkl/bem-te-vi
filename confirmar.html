@@ -156,6 +156,7 @@ main{display:flex;flex-wrap:wrap;gap:24px;padding:24px;flex:1}
 .menu-ctx{position:fixed;z-index:60;background:var(--card);border:1px solid var(--borda2);border-radius:8px;padding:4px;display:flex;flex-direction:column;box-shadow:0 6px 24px rgba(0,0,0,.5)}
 .menu-ctx button{background:none;border:0;text-align:left;padding:9px 12px;border-radius:6px;font-size:13px}
 .menu-ctx button:hover:not(:disabled){background:var(--verde-bg)}
+.menu-ctx .sep-menu{border:0;border-top:1px solid var(--borda);margin:4px 6px}
 .menu-ctx button:disabled{opacity:.45;cursor:default}
 #desenho{position:absolute;inset:0;cursor:crosshair;z-index:5}
 #desenho .caixa{border-color:var(--ambar)}
@@ -514,6 +515,9 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
   <button type="button" data-acao="marcar">✏️ Incluir marcação</button>
   <button type="button" data-acao="apagar" id="menuApagar" hidden></button>
   <button type="button" data-acao="restaurar" id="menuRestaurar" hidden></button>
+  <hr class="sep-menu">
+  <button type="button" data-acao="copiar">📋 Copiar a foto</button>
+  <button type="button" data-acao="explorer">📂 Abrir no Explorer</button>
 </div>
 
 <dialog id="dlgFoto" class="fg">
@@ -586,6 +590,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     <section><h3>Várias aves na foto</h3><ul>
       <li>Cada ave tem um quadrado; troque com <kbd>A</kbd>, clicando na etiqueta ou nos botões “Aves nesta foto”.</li>
       <li>Botão direito na foto: <b>procurar aves de novo</b> (mais sensível) ou <b>incluir marcação</b> (arraste um quadrado sobre a ave).</li>
+      <li>Botão direito na foto também: <b>copiar a foto</b> (cole com <kbd>Ctrl</kbd>+<kbd>V</kbd> numa pasta; RAW vai junto com o .xmp) e <b>abrir no Explorer</b>.</li>
       <li>Botão direito sobre um quadrado: <b>apagar marcação</b> (a foto não vira “sem ave”; o botão direito traz de volta).</li></ul></section>
     <section><h3>Estrelas</h3><ul>
       <li><kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>5</kbd> dá estrelas · <kbd>Shift</kbd>+<kbd>0</kbd> tira · ou clique nas ★ (no painel ou na grade).</li>
@@ -1829,6 +1834,15 @@ $('menuCtx').addEventListener('click', async e => {
     return;
   }
   if (b.dataset.acao === 'restaurar') { apagarQuadrado(true); return; }
+  if (b.dataset.acao === 'copiar' || b.dataset.acao === 'explorer') {
+    const f = E.fotos[atual];
+    const copiar = b.dataset.acao === 'copiar';
+    const r = await api(copiar ? '/api/copiar_foto' : '/api/foto_no_explorer', { caminho: f.caminho });
+    if (!r.ok) { msg(r.erro || 'Erro', 'erro'); return; }
+    if (copiar) msg(r.copiados.length > 1 ? `Copiada (${r.copiados.join(' + ')}). Cole com Ctrl+V numa pasta.`
+      : 'Foto copiada. Cole com Ctrl+V numa pasta.', 'ok');
+    return;
+  }
   const f = E.fotos[atual];
   const r = await api('/api/identificar', { caminho: E.pasta, so: f.arquivo });
   if (!r.ok) { msg(r.erro || 'Erro', 'erro'); return; }
