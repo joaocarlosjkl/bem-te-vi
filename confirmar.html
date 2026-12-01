@@ -510,10 +510,10 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
 <div id="toast" role="status" aria-live="polite"></div>
 <div class="menu-ctx" id="menuPasta" hidden></div>
 <div class="menu-ctx" id="menuCtx" hidden>
+  <button type="button" data-acao="procurar">🔍 Procurar aves de novo nesta foto (mais sensível)</button>
+  <button type="button" data-acao="marcar">✏️ Incluir marcação</button>
   <button type="button" data-acao="apagar" id="menuApagar" hidden></button>
   <button type="button" data-acao="restaurar" id="menuRestaurar" hidden></button>
-  <button type="button" data-acao="procurar">🔍 Procurar aves de novo nesta foto (mais sensível)</button>
-  <button type="button" data-acao="marcar">✏️ Incluir marcação (arraste um quadrado sobre a ave)</button>
 </div>
 
 <dialog id="dlgFoto" class="fg">
@@ -586,7 +586,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     <section><h3>Várias aves na foto</h3><ul>
       <li>Cada ave tem um quadrado; troque com <kbd>A</kbd>, clicando na etiqueta ou nos botões “Aves nesta foto”.</li>
       <li>Botão direito na foto: <b>procurar aves de novo</b> (mais sensível) ou <b>incluir marcação</b> (arraste um quadrado sobre a ave).</li>
-      <li>Botão direito sobre um quadrado: <b>excluir marcação</b> (a foto não vira “sem ave”; o botão direito traz de volta).</li></ul></section>
+      <li>Botão direito sobre um quadrado: <b>apagar marcação</b> (a foto não vira “sem ave”; o botão direito traz de volta).</li></ul></section>
     <section><h3>Estrelas</h3><ul>
       <li><kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>5</kbd> dá estrelas · <kbd>Shift</kbd>+<kbd>0</kbd> tira · ou clique nas ★ (no painel ou na grade).</li>
       <li>As estrelas que já existem (de outros programas ou da câmera) aparecem sozinhas.</li>
@@ -1808,9 +1808,9 @@ $('quadro').addEventListener('contextmenu', e => {
   aveMenu = aveNoPonto(e);
   const f = E.fotos[atual], bA = $('menuApagar');
   bA.hidden = !aveMenu;
-  if (aveMenu) bA.textContent = `🗑 Excluir marcação (ave ${aveMenu})`;
+  if (aveMenu) bA.textContent = avesDe(f).length > 1 ? `🗑 Apagar marcação (ave ${aveMenu})` : '🗑 Apagar marcação';
   $('menuRestaurar').hidden = !f.apagadas;
-  $('menuRestaurar').textContent = `↩ Trazer de volta ${f.apagadas > 1 ? `as ${f.apagadas} marcações excluídas` : 'a marcação excluída'}`;
+  $('menuRestaurar').textContent = `↩ Trazer de volta ${f.apagadas > 1 ? `as ${f.apagadas} marcações apagadas` : 'a marcação apagada'}`;
   const m = $('menuCtx');
   m.hidden = false;
   m.style.left = Math.min(e.clientX, innerWidth - m.offsetWidth - 8) + 'px';
@@ -1881,7 +1881,7 @@ async function apagarQuadrado(restaurar = false) {
   for (const k of ['aves', 'decisoes_extras', 'decisao', 'apagadas', 'caixa', 'recorte', 'conf_deteccao']) f[k] = r[k];
   E.pendentes_gravar = r.pendentes_gravar;
   aveAtual = 1; mostrar(); pintarFila();
-  msg(restaurar ? 'Marcações de volta.' : 'Marcação excluída.', 'ok');
+  msg(restaurar ? 'Marcações de volta.' : 'Marcação apagada.', 'ok');
   autoGravar([f.arquivo]);
 }
 $('caixas').addEventListener('click', e => {
@@ -1950,7 +1950,7 @@ function painel() {
   desenharSugestoes();
   const aveMao = modo === 'uma' && f0 && avesDe(f0)[aveAtual - 1].manual;
   if (aveMao) $('sugestoes').innerHTML = `<div class="sub">Ave marcada à mão: digite o nome em “Outra espécie” (tecla 4).
-    <button type="button" class="link" id="btApagarAve">excluir marcação</button></div>`;
+    <button type="button" class="link" id="btApagarAve">apagar marcação</button></div>`;
   if (aveMao) $('btApagarAve').onclick = () => apagarQuadrado();
 
   REC = recentes();
