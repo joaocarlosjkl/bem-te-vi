@@ -145,7 +145,10 @@ RAW intocado, JPG com a imagem idêntica, tags e estrelas, caminhos com acento, 
 
 Sugestões e dúvidas: **bemtevireconhece@gmail.com**
 
-## Licença e créditos
+## Autor, licença e créditos
+
+Criado e mantido por **João Carlos Lopes Ferreira**. © 2026 João Carlos Lopes Ferreira.
+Colaboradores em `AUTORES.md`.
 
 Bem-te-vi é software livre, sob a licença **GNU AGPL-3.0** (veja `LICENSE`), a mesma do
 Ultralytics YOLO, que ele usa. A lista completa de programas, modelos e dados, com as

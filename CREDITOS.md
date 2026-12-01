@@ -1,5 +1,7 @@
 # Créditos e licenças
 
+© 2026 João Carlos Lopes Ferreira (veja `AUTORES.md`).
+
 Bem-te-vi é software livre sob a **GNU AGPL-3.0** (arquivo `LICENSE`), sem nenhuma garantia.
 Ele usa os programas, modelos e dados abaixo, cada um com a sua licença.
 

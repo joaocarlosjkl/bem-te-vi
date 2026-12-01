@@ -10,7 +10,8 @@ AppId={{9960B6FC-1D33-4016-88EF-72520AD8895C}
 AppName=Bem-te-vi
 AppVersion={#Versao}
 AppVerName=Bem-te-vi {#Versao} (teste)
-AppPublisher=Bem-te-vi
+AppPublisher=João Carlos Lopes Ferreira
+AppCopyright=© 2026 João Carlos Lopes Ferreira
 UninstallDisplayName=Bem-te-vi: catálogo de fotos
 ; Instala só para o usuário: não pede administrador e a pasta do programa pode ser gravada
 ; (o catálogo, os modelos e as listas ficam dentro dela).
