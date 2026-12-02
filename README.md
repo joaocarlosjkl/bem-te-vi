@@ -87,7 +87,9 @@ do código, `Bem-te-vi.bat` abre a mesma tela no navegador, ou `pythonw janela.p
   foto; o selo 🎞 abre todos os vídeos e áudios juntos (um por vez ou grade), tocados dentro do programa.
   "Separar áudio e vídeo" move esses arquivos para as subpastas `Vídeos` e `Áudios`.
 - **Renomear fotos** (botão direito na pasta): `data_hora` + seu texto + marca da câmera, ex.:
-  `20260328_131640_leandro_ferreira_Canon.CR3`, com prévia. Os XMP vão junto.
+  `20260328_131640_leandro_ferreira_Canon.CR3`, com prévia. No lugar do texto pode ir o nome
+  popular da ave confirmada (até 15 letras): `20260328_131640_João-de-barro_Canon.CR3`.
+  Os XMP vão junto.
 
 Os arquivos de trabalho (prévias, recortes, sugestões, decisões) ficam em `catalogo/`, dentro
 da pasta do programa. Nas pastas de fotos só entra o `foto.xmp`.

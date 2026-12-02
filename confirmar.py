@@ -176,6 +176,18 @@ def especies_da_foto(f: dict, so_confirmadas: bool) -> list[dict]:
     return out
 
 
+def nome_popular_da_foto(f: dict) -> str:
+    """Nome da ave para renomear a foto: só espécie confirmada ou que já está nas tags (nunca uma sugestão).
+    Com várias aves, vale a principal."""
+    aves = f.get("aves") or [{}]
+    decs = [_decisao_da_ave(f, k, a) for k, a in enumerate(aves)]
+    if decs[0] is None and f.get("xmp_especie"):
+        e = f["xmp_especie"]
+    else:
+        e = next((d for d in decs if d and d.get("status") == "confirmada"), None) or {}
+    return e.get("nome") or e.get("cientifico") or ""
+
+
 def casa_busca(f: dict, c: dict) -> bool:
     """A foto (como sai de Pasta.estado) passa pelos critérios da busca?"""
     tipo = c.get("tipo")  # tipo de arquivo: "raw" ou "jpg" (JPG inclui PNG e TIFF)
@@ -1065,13 +1077,17 @@ class Catalogo:
         if self.job and self.job["rodando"] and self.job["pasta"].lower() == caminho.lower():
             return {"ok": False, "erro": "Esta pasta está sendo identificada. Espere terminar."}
         texto = (d.get("texto") or "").strip()
+        aves = None
+        if d.get("modo") == "ave":  # o nome popular da ave de cada foto, no lugar do texto
+            aves = {f["arquivo"]: nome_popular_da_foto(f) for f in Pasta(caminho, self.tax).estado()["fotos"]}
         if not d.get("executar"):
-            return {"ok": True, **renomear.planejar(caminho, texto)}
+            return {"ok": True, **renomear.planejar(caminho, texto, aves)}
         if programa_de_fotos_aberto():
             return {"ok": False, "erro": "Feche os programas de fotos que usam esta pasta (catalogadores, editores) antes de renomear."}
-        r = renomear.executar(caminho, texto)
-        self.config["ultimo_texto_renomear"] = texto
-        self._salvar()
+        r = renomear.executar(caminho, texto, aves)
+        if aves is None:
+            self.config["ultimo_texto_renomear"] = texto
+            self._salvar()
         a = self.atual  # a pasta aberta (ou uma das subpastas na visão junta) recarrega com os nomes novos
         if a and (a.pasta.lower() == caminho.lower() or isinstance(a, Visao)):
             self.atual = a.recarregar() if isinstance(a, Visao) else Pasta(a.pasta, self.tax)

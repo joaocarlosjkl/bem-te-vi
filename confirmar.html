@@ -539,9 +539,12 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
 
 <dialog id="dlgRenomear">
   <h2>Renomear as fotos da pasta</h2>
-  <p class="ajuda" style="margin-top:0">Nome novo: <b>data_hora</b> + <b>seu texto</b> + <b>marca da câmera</b>. Ex.: 20260328_131640_leandro_ferreira_Canon.CR3.
+  <span class="seg" id="rnModo" style="width:max-content;margin-bottom:10px"><button type="button" data-rn="texto">Seu texto</button><button type="button" data-rn="ave">Nome da ave</button></span>
+  <p class="ajuda" style="margin-top:0">Nome novo: <b>data_hora</b> + <b id="rnParte">seu texto</b> + <b>marca da câmera</b>. Ex.: <span id="rnEx"></span>.
     Fotos do mesmo segundo ganham _01, _02. O conteúdo das fotos não muda; os XMP e tudo o que o Bem-te-vi guardou vão junto.</p>
-  <label class="col" style="gap:6px"><span class="rot">Seu texto (os espaços viram _)</span>
+  <p class="ajuda" id="rnDicaAve" hidden>Usa o nome popular da espécie <b>confirmada</b> (ou que já está nas tags da foto), com até 15 letras: o que passar é cortado.
+    Com mais de uma ave na foto, vale a principal. Foto sem espécie fica com o nome que tem.</p>
+  <label class="col" style="gap:6px" id="rnLinhaTexto"><span class="rot">Seu texto (os espaços viram _)</span>
     <input class="campo" id="rnTexto" autocomplete="off" placeholder="ex.: leandro_ferreira, Rabo de Galo"></label>
   <div id="rnPrevia" style="margin-top:12px"></div>
   <div class="linha-bts">
@@ -630,7 +633,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <li>Também: <i>Psittacidae</i> (família) · <i>beija-flor em Leandro Ferreira</i>.</li>
       <li>Situação, <b>tipo de arquivo</b> (RAW, JPG; Vídeos e Áudios abrem só esses), estrelas (≥ = ≤), 2+ aves · <b>Nesta pasta</b> ou <b>Catálogo todo</b> · <kbd>Esc</kbd> no campo limpa.</li></ul></section>
     <section><h3>Pastas (menu da esquerda)</h3><ul>
-      <li>Botão direito na pasta: <b>atualizar</b> (lê a pasta de novo, como o F5), identificar, identificar só as fotos novas, refazer a identificação (com o local da pasta, que dá para mudar ali mesmo), <b>renomear fotos</b> (data_hora + seu texto + marca da câmera, com prévia), separar áudio e vídeo, abrir no Explorer, tirar do menu.</li>
+      <li>Botão direito na pasta: <b>atualizar</b> (lê a pasta de novo, como o F5), identificar, identificar só as fotos novas, refazer a identificação (com o local da pasta, que dá para mudar ali mesmo), <b>renomear fotos</b> (data_hora + seu texto ou nome da ave + marca da câmera, com prévia), separar áudio e vídeo, abrir no Explorer, tirar do menu.</li>
       <li>Local: com GPS, vale o GPS; sem GPS, escolha estado e cidade (antes de identificar, ou com o botão direito na pasta → 📍 Local).</li>
       <li><b>⧉</b> ao lado da pasta: ver juntas as fotos das subpastas.</li>
       <li>Campo no topo: buscar pasta pelo nome.</li></ul></section>
@@ -1229,22 +1232,37 @@ function desenharVazio() {
 }
 
 /* ---------- Renomear as fotos da pasta (botão direito na pasta) ---------- */
-let timerRn = null;
+let timerRn = null, rnModo = lerLS('bemtevi.rnModo', 'texto');  // texto | ave (nome popular da espécie)
+function modoRenomear(m) {
+  rnModo = m === 'ave' ? 'ave' : 'texto'; salvarLS('bemtevi.rnModo', rnModo);
+  const ave = rnModo === 'ave';
+  document.querySelectorAll('#rnModo [data-rn]').forEach(b => b.classList.toggle('on', b.dataset.rn === rnModo));
+  $('rnLinhaTexto').style.display = ave ? 'none' : '';
+  $('rnDicaAve').hidden = !ave;
+  $('rnParte').textContent = ave ? 'nome da ave' : 'seu texto';
+  $('rnEx').textContent = `20260328_131640_${ave ? 'João-de-barro' : 'leandro_ferreira'}_Canon.CR3`;
+  $('rnPrevia').innerHTML = ''; $('rnOk').disabled = true;
+  if (!ave) $('rnTexto').focus();
+  previaRenomear();
+}
+$('rnModo').addEventListener('click', e => { const b = e.target.closest('[data-rn]'); if (b) modoRenomear(b.dataset.rn); });
 async function abrirRenomear() {
   $('rnTexto').value = C.ultimo_texto_renomear || '';
   $('rnPrevia').innerHTML = '';
   $('rnOk').disabled = true;
   $('dlgRenomear').showModal();
-  $('rnTexto').focus();
-  previaRenomear();
+  modoRenomear(rnModo);
 }
 async function previaRenomear() {
-  const texto = $('rnTexto').value;
-  const r = await api('/api/renomear', { caminho: E.pasta, texto });
-  if (texto !== $('rnTexto').value) return;  // já digitou outra coisa
+  const texto = $('rnTexto').value, qual = rnModo;
+  const r = await api('/api/renomear', { caminho: E.pasta, texto, modo: qual });
+  if (texto !== $('rnTexto').value || qual !== rnModo) return;  // já mudou alguma coisa
   if (!r.ok) { $('rnPrevia').innerHTML = `<p class="aviso">${esc(r.erro || 'Erro')}</p>`; return; }
   const n = r.itens.length;
-  $('rnPrevia').innerHTML = `<p style="margin:0 0 6px"><b>${n}</b> de ${r.total} foto(s) mudam de nome${r.pulados.length ? ` · ${r.pulados.length} ficam como estão (sem data de captura)` : ''}.</p>
+  const motivos = {};
+  r.pulados.forEach(p => motivos[p.motivo] = (motivos[p.motivo] || 0) + 1);
+  const ficam = Object.entries(motivos).map(([m, k]) => ` · ${k} ficam como estão (${m})`).join('');
+  $('rnPrevia').innerHTML = `<p style="margin:0 0 6px"><b>${n}</b> de ${r.total} foto(s) mudam de nome${esc(ficam)}.</p>
     ${n ? `<div class="log" style="max-height:220px;color:var(--txt2)">${r.itens.slice(0, 40).map(i => `${esc(i.antigo)}  →  <b>${esc(i.novo)}</b>`).join('\n')}${n > 40 ? `\n… e mais ${n - 40}` : ''}</div>` : ''}
     <p class="ajuda" style="margin:8px 0 0">Antes: pause a sincronização da nuvem e feche os programas de fotos. Se algum programa de fotos já conhecia estas fotos, talvez ele as mostre como ausentes até você reler a pasta nele.</p>`;
   $('rnOk').disabled = !n;
@@ -1255,9 +1273,9 @@ $('rnTexto').addEventListener('keydown', e => e.stopPropagation());
 $('rnCancelar').onclick = () => $('dlgRenomear').close();
 $('rnOk').onclick = async () => {
   $('rnOk').disabled = true;
-  const r = await api('/api/renomear', { caminho: E.pasta, texto: $('rnTexto').value, executar: true });
+  const r = await api('/api/renomear', { caminho: E.pasta, texto: $('rnTexto').value, modo: rnModo, executar: true });
   if (!r.ok) { $('rnPrevia').insertAdjacentHTML('afterbegin', `<p class="aviso">${esc(r.erro || 'Erro')}</p>`); $('rnOk').disabled = false; return; }
-  C.ultimo_texto_renomear = $('rnTexto').value;
+  if (rnModo === 'texto') C.ultimo_texto_renomear = $('rnTexto').value;
   $('dlgRenomear').close();
   $('vazio').dataset.pasta = '';
   await carregar();

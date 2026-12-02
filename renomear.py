@@ -1,10 +1,12 @@
 """
-Bem-te-vi: renomear as fotos de uma pasta (data e hora da captura + texto).
+Bem-te-vi: renomear as fotos de uma pasta (data e hora da captura + texto ou nome da ave).
 
 Padrão: <AAAAMMDD>_<HHMMSS>[_NN]_<texto>_<marca da câmera>.<ext>
   ex.: 20260328_131640_leandro_ferreira_Canon.CR3
        20260807_093957_01_Rabo_de_Galo_Canon.CR3   (2ª foto no mesmo segundo)
 
+- No lugar do texto pode ir o nome popular da ave de cada foto, cortado em 15 letras
+  (20260328_131640_Joao-de-barro_Canon.CR3, com os acentos); foto sem espécie não muda de nome.
 - Data/hora: DateTimeOriginal da foto (com fração de segundo para ordenar as do mesmo segundo).
 - Marca: campo Make do EXIF, como está (Canon, NIKON CORPORATION, samsung...).
 - O conteúdo das fotos NÃO muda (RAW intocado): só o nome do arquivo.
@@ -16,6 +18,7 @@ Padrão: <AAAAMMDD>_<HHMMSS>[_NN]_<texto>_<marca da câmera>.<ext>
 import json
 import os
 import re
+import unicodedata
 from datetime import datetime
 from pathlib import Path
 
@@ -30,6 +33,15 @@ def limpar(s: str) -> str:
     return re.sub(r"\s+", "_", s).strip("._ ")
 
 
+MAX_NOME_AVE = 15
+
+
+def nome_da_ave(nome: str) -> str:
+    """Nome popular -> pedaço de nome de arquivo com até 15 letras (o que passar é cortado)."""
+    s = limpar(unicodedata.normalize("NFC", nome or ""))[:MAX_NOME_AVE].rstrip("-._ ")
+    return s[:1].upper() + s[1:]
+
+
 def _ler(fotos: list[Path]) -> dict:
     from metadados import _data, _exiftool_json
 
@@ -42,8 +54,9 @@ def _ler(fotos: list[Path]) -> dict:
     return out
 
 
-def planejar(pasta: str, texto: str) -> dict:
-    """O que vai acontecer (sem mexer em nada): {"itens": [{antigo, novo}], "pulados": [{arquivo, motivo}]}."""
+def planejar(pasta: str, texto: str, aves: dict[str, str] | None = None) -> dict:
+    """O que vai acontecer (sem mexer em nada): {"itens": [{antigo, novo}], "pulados": [{arquivo, motivo}]}.
+    aves: {arquivo: nome popular} = usa o nome da ave de cada foto no lugar do texto."""
     pasta = Path(catalogo.normalizar(pasta))
     txt = limpar(texto)
     fotos = sorted(p for p in pasta.iterdir() if p.is_file() and catalogo.eh_foto(p.name))
@@ -59,23 +72,30 @@ def planejar(pasta: str, texto: str) -> dict:
         if not m["data"]:
             pulados += [{"arquivo": f.name, "motivo": "sem data de captura"} for f in g]
             continue
+        pedaco = txt
+        if aves is not None:  # nome da ave (no par RAW + JPG, o do primeiro que tiver)
+            pedaco = nome_da_ave(next((aves[f.name] for f in g if aves.get(f.name)), ""))
+            if not pedaco:
+                pulados += [{"arquivo": f.name, "motivo": "sem espécie"} for f in g]
+                continue
         # Desempate no mesmo instante: a numeração que a foto já tem (_01, _02...) — renomear de novo
         # com o mesmo texto não troca nada de lugar; depois, o nome atual
         num = re.match(r"^\d{8}_\d{6}(?:_(\d{2}))?_", g[0].name)
-        ordem.append((m["data"], int(num.group(1) or 0) if num else 0, g[0].name, g, m["marca"]))
+        ordem.append((m["data"], int(num.group(1) or 0) if num else 0, g[0].name, g, m["marca"], pedaco))
     ordem.sort(key=lambda x: (x[0], x[1], x[2]))
-    ordem = [(d, n, g, mc) for d, _, n, g, mc in ordem]
+    ordem = [(d, n, g, mc, pd) for d, _, n, g, mc, pd in ordem]
     itens, usados, por_segundo = [], set(), {}
-    antigos = {f.name.lower() for f in fotos}
-    for data, _, g, marca in ordem:
+    antigos = {f.name.lower() for _, _, g, _, _ in ordem for f in g}  # só as que vão mudar de nome
+    parados = {Path(x["arquivo"]).stem.lower() for x in pulados}  # o foto.xmp delas não pode ser pisado
+    for data, _, g, marca, pedaco in ordem:
         base = data.strftime("%Y%m%d_%H%M%S")
         n = por_segundo.get(base, 0)
         por_segundo[base] = n + 1
         while True:
-            partes = [base + (f"_{n:02d}" if n else "")] + [p for p in (txt, marca) if p]
+            partes = [base + (f"_{n:02d}" if n else "")] + [p for p in (pedaco, marca) if p]
             stem = "_".join(partes)
             # livre: nem usado por outro deste plano, nem um arquivo que já existe e não vai ser renomeado
-            livre = all((stem + f.suffix).lower() not in usados for f in g) and all(
+            livre = stem.lower() not in parados and all((stem + f.suffix).lower() not in usados for f in g) and all(
                 not (pasta / (stem + f.suffix)).exists() or (stem + f.suffix).lower() in antigos for f in g)
             if livre:
                 break
@@ -96,9 +116,9 @@ def _sidecars(pasta: Path, antigo: str, novo: str) -> list[tuple[Path, Path]]:
     return [(x, y) for x, y in pares if x.exists()]
 
 
-def executar(pasta: str, texto: str) -> dict:
+def executar(pasta: str, texto: str, aves: dict[str, str] | None = None) -> dict:
     """Renomeia de verdade (em duas etapas, para um nome novo nunca pisar num antigo) e atualiza o catálogo."""
-    plano = planejar(pasta, texto)
+    plano = planejar(pasta, texto, aves)
     p = Path(plano["pasta"])
     movs = []  # (origem, destino) de fotos e sidecars
     vistos = set()
@@ -127,7 +147,7 @@ def executar(pasta: str, texto: str) -> dict:
     reg = catalogo.pasta_dados(p) / "renomeacoes.jsonl"
     reg.parent.mkdir(parents=True, exist_ok=True)
     with reg.open("a", encoding="utf-8") as f:
-        f.write(json.dumps({"em": datetime.now().isoformat(timespec="seconds"), "texto": plano["texto"],
+        f.write(json.dumps({"em": datetime.now().isoformat(timespec="seconds"), "texto": plano["texto"] if aves is None else "(nome da ave)",
                             "nomes": nomes}, ensure_ascii=False) + "\n")
     return {"ok": True, "renomeadas": len(plano["itens"]), "pulados": plano["pulados"]}
 

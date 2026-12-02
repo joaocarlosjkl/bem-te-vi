@@ -221,6 +221,37 @@ def renomear_padrao_mesmo_segundo_e_sidecar(d):
     assert not renomear.planejar(str(d), "Leandro Ferreira")["itens"], "renomear de novo mudaria nomes"
 
 
+@teste
+def renomear_com_nome_da_ave(d):
+    import renomear
+
+    for i in range(1, 5):
+        f = jpg_de_teste(d, f"IMG_{i}.JPG")
+        exif([f"-DateTimeOriginal=2026:03:28 13:16:4{i}", "-Make=Canon", str(f)])
+        (d / f"IMG_{i}.xmp").write_text(f"<x:xmpmeta xmlns:x='adobe:ns:meta/'/><!--{i}-->", encoding="utf-8")
+    # foto SEM espécie que já tem o nome que a IMG_1 ganharia: nem ela nem o .xmp dela podem ser pisados
+    parada = jpg_de_teste(d, "20260328_131641_João-de-barro_Canon.JPG")
+    exif(["-DateTimeOriginal=2026:03:28 13:16:41", "-Make=Canon", str(parada)])
+    sha = parada.read_bytes()
+    aves = {"IMG_1.JPG": "joão-de-barro", "IMG_2.JPG": "canário-da-terra", "IMG_3.JPG": "gralha do campo", "IMG_4.JPG": ""}
+    plano = renomear.planejar(str(d), "ignorado", aves)
+    assert sorted(x["arquivo"] for x in plano["pulados"]) == [parada.name, "IMG_4.JPG"], plano["pulados"]
+    renomear.executar(str(d), "ignorado", aves)
+    nomes = {p.name for p in d.iterdir()}
+    for n in ("20260328_131641_01_João-de-barro_Canon.JPG", "20260328_131641_01_João-de-barro_Canon.xmp",
+              "20260328_131642_Canário-da-terr_Canon.JPG", "20260328_131642_Canário-da-terr_Canon.xmp",
+              "20260328_131643_Gralha_do_campo_Canon.JPG", "IMG_4.JPG", "IMG_4.xmp"):
+        assert n in nomes, (n, nomes)
+    assert parada.read_bytes() == sha and len(nomes) == 9, "uma foto foi pisada"
+    assert renomear.nome_da_ave("maria-cavaleira-de-rabo") == "Maria-cavaleira" and len(renomear.nome_da_ave("x" * 40)) == 15
+    # de onde vem o nome: confirmada > já nas tags; nunca uma sugestão
+    sug = {"cientifico": PARDAL[0], "nome": PARDAL[1]}
+    assert C.nome_popular_da_foto(foto(ROLINHA, sug=sug)) == ROLINHA[1]
+    assert C.nome_popular_da_foto(foto(sug=sug)) == ""
+    assert C.nome_popular_da_foto(dict(foto(sug=sug), xmp_especie={"nome": BEIJA[1]})) == BEIJA[1]
+    assert C.nome_popular_da_foto(dict(foto(), decisao={"status": "sem_ave"}, xmp_especie={"nome": BEIJA[1]})) == ""
+
+
 # ---------------------------------------------------------------- leitura
 
 @teste
