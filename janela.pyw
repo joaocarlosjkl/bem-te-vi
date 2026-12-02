@@ -11,6 +11,7 @@ import os
 import subprocess
 import sys
 import threading
+import time
 import webbrowser
 from pathlib import Path
 
@@ -80,11 +81,29 @@ def main():
 
     threading.Thread(target=atender, daemon=True).start()
 
+    fechando = {"espera": False, "pode": False}
+
+    def terminar_de_gravar():
+        """Fecha a janela só depois de gravar o que faltava (no máximo 10 minutos)."""
+        fim = time.time() + 600
+        while srv.app.gravando() and time.time() < fim:
+            time.sleep(0.2)
+        fechando["pode"] = True
+        janela.destroy()
+
     def ao_fechar():
         app = srv.app
+        if fechando["pode"]:
+            return True
+        if fechando["espera"]:
+            return False
         rodando = (app.job and app.job.get("rodando")) or app.fila
         if rodando and not janela.create_confirmation_dialog(
                 titulo, "Há uma identificação em andamento. Se fechar, ela para (dá para continuar depois).\n\nFechar mesmo assim?"):
+            return False
+        if app.gravando():  # some da tela, termina de gravar e aí fecha
+            fechando["espera"] = True
+            threading.Thread(target=lambda: (janela.hide(), terminar_de_gravar()), daemon=True).start()
             return False
         return True
 

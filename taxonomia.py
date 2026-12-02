@@ -484,6 +484,19 @@ def tags_ave_a_remover(existentes: dict[str, list[str]], campos: dict | None = N
     return args
 
 
+def tags_ave_da_foto(existentes: dict[str, list[str]]) -> list[str]:
+    """As tags de ave que sairiam ao gravar ("A|B|C", da raiz para a folha), com Biota e Biota|Animais
+    quando também sairiam. Servem para devolver tudo se a pessoa desfizer a confirmação."""
+    caminhos = {tuple(t.split(sep)) for campo, sep in CAMPOS_TAGS.items() if sep for t in existentes.get(campo, [])}
+    sair = {c for c in caminhos if eh_tag_ave(list(c))}
+    ficam = caminhos - sair
+    for pai in (("Biota", "Animais"), ("Biota",)):
+        if sair and pai in ficam and not any(len(c) > len(pai) and c[:len(pai)] == pai for c in ficam):
+            ficam.discard(pai)
+            sair.add(pai)
+    return ["|".join(c) for c in sorted(sair, key=lambda c: (len(c), c))]
+
+
 def achar_exiftool() -> str:
     """Caminho do exiftool: o que vem com o instalador, no PATH ou no local padrão de instalação."""
     import shutil as _sh
@@ -509,14 +522,15 @@ def tags_sem_ave(existentes: dict[str, list[str]], incluir_aves: bool = False) -
 
 
 def _operacoes(atuais: dict, novas: list[str], antigas: list[str], estrelas: int | None,
-               mexer_tags: bool, jpg: bool) -> list[str]:
+               mexer_tags: bool, jpg: bool, limpar_aves: bool = True) -> list[str]:
     """Argumentos do exiftool para trocar as tags e as estrelas (no .xmp ou dentro do JPG)."""
     ops = []
     if mexer_tags:
         remover = [t for t in antigas if t not in novas]
         ops += _args_tags(remover, "-", jpg)
         # Tags de ave que já estavam (árvore antiga ou outra espécie): saem
-        ops += tags_ave_a_remover(atuais, CAMPOS_TAGS_JPG if jpg else CAMPOS_TAGS)
+        if limpar_aves:
+            ops += tags_ave_a_remover(atuais, CAMPOS_TAGS_JPG if jpg else CAMPOS_TAGS)
         ops += _args_tags(novas, "-", jpg)  # tira antes de pôr: evita duplicar
         ops += _args_tags(novas, "+", jpg)
         if jpg and novas:
@@ -563,11 +577,16 @@ def gravar_dentro_do_jpg(foto: Path, novas: list[str], antigas: list[str], pasta
 
 def gravar_xmp(foto: Path, novas: list[str], antigas: list[str], pasta_backup: Path | None,
                exiftool: str | None = None, pasta_extra: Path | None = None,
-               estrelas: int | None = None, mexer_tags: bool = True) -> str:
+               estrelas: int | None = None, mexer_tags: bool = True, limpar_aves: bool = True,
+               ao_tirar_aves=None) -> str:
     """Grava as tags (e as estrelas) no sidecar foto.xmp. RAW nunca é alterado; JPG recebe
     o mesmo também dentro do arquivo só se GRAVAR_DENTRO_DO_JPG (desligado).
 
     `estrelas`: 0 a 5 (None = não mexe). `mexer_tags=False`: só estrelas; as tags ficam como estão.
+
+    `limpar_aves=False`: põe/tira só as nossas tags (ex.: o local de uma foto ainda não confirmada);
+    as tags de ave que já estavam na foto ficam.
+    `ao_tirar_aves(lista)`: chamada ANTES de gravar, com as tags de ave que não são nossas e vão sair.
 
     `antigas`: tags que NÓS gravamos antes e devem sair (ex.: local trocado).
     Tags de ave que já estejam no .xmp saem sempre (ver tags_ave_a_remover): a foto fica só
@@ -592,20 +611,27 @@ def gravar_xmp(foto: Path, novas: list[str], antigas: list[str], pasta_backup: P
     tags = []
     criado_do_extra = False
     estrelas_extra = None
+    aves_antes = []
     if extra is not None:
         if xmp.exists():
             tags_extra, estrelas_extra = ler_xmp(extra, exiftool)
-            tags += tags_sem_ave(tags_extra, incluir_aves=not mexer_tags)
+            aves_antes += tags_ave_da_foto(tags_extra)
+            tags += tags_sem_ave(tags_extra, incluir_aves=not (mexer_tags and limpar_aves))
         else:
             shutil.copy2(extra, xmp)  # guarda tudo o que o outro tinha (nota, rótulos, rostos...)
             criado_do_extra = True
 
     tags_atuais, estrelas_atuais = ler_xmp(xmp, exiftool)
+    aves_antes += tags_ave_da_foto(tags_atuais)
+    if mexer_tags and limpar_aves and ao_tirar_aves:
+        de_fora = [t for t in dict.fromkeys(aves_antes) if t not in antigas and t not in novas]
+        if de_fora:
+            ao_tirar_aves(de_fora)
     estrelas_escolhidas = estrelas
     # Estrelas: as escolhidas agora; se não escolheu e só o outro sidecar tinha, vêm de lá
     if estrelas is None and estrelas_atuais is None and estrelas_extra is not None:
         estrelas = estrelas_extra
-    tags += _operacoes(tags_atuais, novas, antigas, estrelas, mexer_tags, jpg=False)
+    tags += _operacoes(tags_atuais, novas, antigas, estrelas, mexer_tags, jpg=False, limpar_aves=limpar_aves)
     if not xmp.exists() and not ((mexer_tags and novas) or estrelas):
         if grava_dentro(foto) and mexer_tags:  # ex.: "sem ave" sem local: ainda limpa as aves do JPG
             gravar_dentro_do_jpg(foto, novas, antigas, pasta_backup, estrelas_escolhidas, mexer_tags, exiftool)

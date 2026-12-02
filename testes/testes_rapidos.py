@@ -252,6 +252,165 @@ def renomear_com_nome_da_ave(d):
     assert C.nome_popular_da_foto(dict(foto(), decisao={"status": "sem_ave"}, xmp_especie={"nome": BEIJA[1]})) == ""
 
 
+# ---------------------------------------------------------------- gravação na hora
+
+def pasta_de_teste(d: Path, nomes: list[str], gps: dict | None = None):
+    """Uma pasta identificada de mentira, com a área de dados também na pasta temporária."""
+    fotos = d / "fotos"
+    fotos.mkdir(exist_ok=True)
+    area = C.catalogo.pasta_dados(fotos)
+    assert str(d) in str(area), "o teste não pode usar o catálogo de verdade"
+    area.mkdir(parents=True, exist_ok=True)
+    lista = []
+    for n in nomes:
+        f = raw_falso(fotos, n)
+        lista.append({"arquivo": n, "caminho": str(f), "aves": [{"caixa": [0, 0, 9, 9], "sugestoes": []}],
+                      "local_foto": (gps or {}).get(n)})
+    (area / "resultados.json").write_text(json.dumps({"pasta": str(fotos), "fotos": lista, "local": None}), encoding="utf-8")
+    return C.Pasta(str(fotos), TAX)
+
+
+def com_catalogo_temporario(f):
+    def g(d):
+        antes, prog = C.catalogo.PASTA_CATALOGO, C.programa_de_fotos_aberto
+        C.catalogo.PASTA_CATALOGO = d / "catalogo"
+        C.programa_de_fotos_aberto = lambda: False
+        try:
+            f(d)
+        finally:
+            C.catalogo.PASTA_CATALOGO, C.programa_de_fotos_aberto = antes, prog
+    g.__name__ = f.__name__
+    return g
+
+
+JOAO = {"status": "confirmada", "cientifico": "Furnarius rufus", "nome": "joão-de-barro",
+        "ordem": "Passeriformes", "familia": "Furnariidae"}
+
+
+def por_tags(p, nome, tags):
+    exif([a for t in tags for a in (f"-XMP-digiKam:TagsList+={t.replace('|', '/')}", f"-XMP-lr:HierarchicalSubject+={t}",
+                                    f"-XMP-dc:Subject+={t.split('|')[-1]}")] + [str(Path(p.pasta) / nome)])
+
+
+@teste
+@com_catalogo_temporario
+def desfazer_devolve_as_tags_de_ave_antigas(d):
+    p = pasta_de_teste(d, ["a.CR3"])
+    c = next(iter(p.por_caminho))
+    niveis = VELHA.split("|")
+    arvore = ["|".join(niveis[:i]) for i in range(1, len(niveis) + 1)]
+    por_tags(p, "a.xmp", arvore + ["Pessoas|Ana"])
+    x, s = Path(c).with_suffix(".xmp"), sha(Path(c))
+    p.decisoes[c] = JOAO
+    assert p._gravar({c})["ok"]
+    assert not any("Stilpnia" in t for t in hs(x)) and any("Furnarius rufus" in t for t in hs(x)), hs(x)
+    p = C.Pasta(p.pasta, TAX)  # fechou e abriu o programa no meio
+    p.decisoes.pop(c, None)
+    assert p._gravar({c})["ok"]
+    assert sorted(hs(x)) == sorted(arvore + ["Pessoas|Ana"]), hs(x)
+    assert not p._a_gravar(), "ficou pendente depois de devolver"
+    p.decisoes[c] = JOAO  # confirmar de novo e desfazer de novo: devolve outra vez
+    p._gravar({c})
+    p.decisoes.pop(c)
+    p._gravar({c})
+    assert sorted(hs(x)) == sorted(arvore + ["Pessoas|Ana"]), hs(x)
+    assert sha(Path(c)) == s, "o RAW mudou"
+
+
+@teste
+@com_catalogo_temporario
+def local_marcado_grava_sem_confirmar_e_nao_mexe_na_ave(d):
+    gps = {"uf": "SP", "uf_nome": "São Paulo", "municipio": "Campinas", "rotulo": "Campinas - SP"}
+    p = pasta_de_teste(d, ["a.CR3", "b.CR3", "g.CR3"], {"g.CR3": gps})
+    a, b, g = p.por_caminho
+    x = lambda c: Path(c).with_suffix(".xmp")
+    por_tags(p, "a.xmp", ["Aves", "Aves|Passeriformes", "Pessoas|Ana"])
+    assert not p._a_gravar(), "sem marcar nada, nada a gravar"
+    assert p.definir_local({"texto": "Leandro Ferreira MG"})["ok"]
+    assert p._gravar(None)["gravadas"] == 2, "a foto com GPS não entra"
+    assert sorted(hs(x(a))) == sorted(["Aves", "Aves|Passeriformes", "Pessoas|Ana"] + LOCAL), hs(x(a))
+    assert sorted(hs(x(b))) == sorted(LOCAL) and not x(g).exists()
+    assert not p._a_gravar()
+    # local só de uma foto: vale mais que o GPS e que o da pasta
+    for n in ("b.CR3", "g.CR3"):
+        assert p.definir_local_foto({"arquivo": n, "texto": "Belo Horizonte MG"})["ok"]
+    p._gravar(None)
+    for c in (b, g):
+        assert sorted(hs(x(c))) == sorted(LOCAL[:2] + ["Brasil|Minas Gerais|Belo Horizonte"]), hs(x(c))
+    p.definir_local_foto({"arquivo": "b.CR3", "texto": ""})  # tira: volta o da pasta
+    p._gravar(None)
+    assert sorted(hs(x(b))) == sorted(LOCAL), hs(x(b))
+    p.definir_local({"texto": ""})  # tira o da pasta: a nossa tag sai, as outras ficam
+    p = C.Pasta(p.pasta, TAX)
+    p._gravar(None)
+    assert sorted(hs(x(a))) == sorted(["Aves", "Aves|Passeriformes", "Pessoas|Ana"]) and not hs(x(b)), (hs(x(a)), hs(x(b)))
+
+
+@teste
+@com_catalogo_temporario
+def estrela_nao_apaga_o_local_ja_gravado(d):
+    p = pasta_de_teste(d, ["a.CR3"])
+    c = next(iter(p.por_caminho))
+    p.definir_local({"texto": "Leandro Ferreira MG"})
+    p.decisoes[c] = JOAO
+    p._gravar(None)
+    p.arq_local.unlink()  # a pasta ficou sem local (sem a pessoa mandar tirar)
+    p = C.Pasta(p.pasta, TAX)
+    p.decisoes[c] = JOAO
+    p.definir_estrelas({"arquivos": ["a.CR3"], "estrelas": 4})
+    p._gravar({c})
+    x = Path(c).with_suffix(".xmp")
+    assert LOCAL[-1] in hs(x) and ler_xmp(x)[1] == 4, hs(x)
+    p.definir_local({"texto": ""})  # agora mandou tirar
+    p._gravar({c})
+    assert LOCAL[-1] not in hs(x), hs(x)
+
+
+@teste
+@com_catalogo_temporario
+def fila_de_gravacao(d):
+    p = pasta_de_teste(d, [f"f{i}.CR3" for i in range(12)])
+    app = C.Catalogo.__new__(C.Catalogo)
+    import threading
+
+    app.tax, app.atual, app.grav_trava = TAX, p, threading.Lock()
+    app.grav_fila, app.grav_agora, app.grav_rodando, app.grav_feitas, app.grav_n, app.grav_erro = {}, [], False, [], 0, None
+    nomes = [f["arquivo"] for f in p.por_caminho.values()]
+    p.definir_estrelas({"arquivos": nomes, "estrelas": 3})
+
+    def esperar():
+        fim = time.time() + 60
+        while app.gravando() and time.time() < fim:
+            time.sleep(0.05)
+        assert not app.gravando(), "a fila não terminou"
+
+    C.programa_de_fotos_aberto = lambda: True  # programa de fotos aberto: não grava e avisa
+    app.gravar_auto({"caminhos": list(p.por_caminho)})
+    esperar()
+    assert app.grav_erro and not list(Path(p.pasta).glob("*.xmp")) and len(p._a_gravar()) == 12
+    C.programa_de_fotos_aberto = lambda: False
+    t0 = time.time()
+    app.gravar_auto({"caminhos": list(p.por_caminho) + [str(d / "fora.CR3")]})
+    assert time.time() - t0 < 0.3, "quem clica não pode esperar a gravação"
+    app.atual = None  # a pessoa trocou de pasta no meio
+    time.sleep(0.5)
+    app.atual = C.Pasta(p.pasta, TAX)  # e voltou
+    esperar()
+    assert len(list(Path(p.pasta).glob("*.xmp"))) == 12 and not (d / "fora.xmp").exists()
+    assert all(ler_xmp(x)[1] == 3 for x in list(Path(p.pasta).glob("*.xmp"))[:2])
+    assert not C.Pasta(p.pasta, TAX)._a_gravar() and not app.atual._a_gravar()
+    assert len(app.gravacao(0)["feitas"]) >= 12
+
+
+@teste
+def programas_abertos_lidos_do_windows(d):
+    nomes = C.processos_abertos()
+    assert len(nomes) > 10 and "explorer.exe" in nomes and any(n.startswith("python") for n in nomes), nomes
+    t0 = time.time()
+    C.processos_abertos()
+    assert time.time() - t0 < 0.2, "ficou lento"
+
+
 # ---------------------------------------------------------------- leitura
 
 @teste

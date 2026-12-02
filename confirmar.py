@@ -7,7 +7,7 @@ Abre no navegador uma tela local (só neste computador) com:
 - confirmação da espécie de cada foto e gravação das tags.
 
 - Os arquivos de trabalho de cada pasta ficam em catalogo/pastas/... (ver catalogo.py).
-- As tags só são gravadas quando você clica em "Gravar tags": no sidecar foto.xmp e, nos
+- As tags são gravadas na hora (ave, estrela, local) ou, com isso desligado, no "Gravar tags": no sidecar foto.xmp e, nos
   JPG, também dentro do arquivo (só metadados). RAW nunca é alterado.
 
 Uso:
@@ -35,7 +35,7 @@ from taxonomia import Taxonomia, grava_dentro, gravar_xmp
 AQUI = Path(__file__).parent
 TRAVA = threading.Lock()
 LEITURA_PESADA = threading.Lock()  # ler estrelas/tags de dentro das fotos: uma pasta por vez
-GRAVANDO = threading.RLock()  # "Gravar ao confirmar": uma gravação por vez (mesmo .xmp, gravadas.json)
+GRAVANDO = threading.RLock()  # uma gravação por vez (mesmo .xmp, gravadas.json)
 _CACHE_EXIF: dict = {}  # caminho -> (data+tamanho, dados da câmera)
 
 
@@ -250,13 +250,48 @@ def salvar_json(arq: Path, dados):
     tmp.replace(arq)
 
 
-def processo_rodando(nome: str) -> bool:
+def processos_abertos() -> set[str]:
+    """Nomes dos programas abertos agora (ex.: "lightroom.exe"), perguntando direto ao Windows:
+    alguns milésimos de segundo (o comando tasklist levava meio segundo)."""
     try:
-        r = subprocess.run(["tasklist", "/FI", f"IMAGENAME eq {nome}", "/NH"],
-                           capture_output=True, text=True, errors="replace")
-        return nome.lower() in r.stdout.lower()
+        import ctypes
+        from ctypes import wintypes
+
+        class Entrada(ctypes.Structure):
+            _fields_ = [("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD), ("th32ProcessID", wintypes.DWORD),
+                        ("th32DefaultHeapID", ctypes.c_size_t), ("th32ModuleID", wintypes.DWORD),
+                        ("cntThreads", wintypes.DWORD), ("th32ParentProcessID", wintypes.DWORD),
+                        ("pcPriClassBase", wintypes.LONG), ("dwFlags", wintypes.DWORD),
+                        ("szExeFile", wintypes.WCHAR * 260)]
+
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        k.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+        k.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+        k.Process32FirstW.argtypes = k.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(Entrada)]
+        k.CloseHandle.argtypes = [wintypes.HANDLE]
+        foto = k.CreateToolhelp32Snapshot(0x2, 0)
+        nomes, e = set(), Entrada()
+        e.dwSize = ctypes.sizeof(Entrada)
+        try:
+            ok = k.Process32FirstW(foto, ctypes.byref(e))
+            while ok:
+                nomes.add(e.szExeFile.lower())
+                ok = k.Process32NextW(foto, ctypes.byref(e))
+        finally:
+            k.CloseHandle(foto)
+        if nomes:
+            return nomes
     except Exception:
-        return False
+        pass
+    try:  # reserva
+        r = subprocess.run(["tasklist", "/NH", "/FO", "CSV"], capture_output=True, text=True, errors="replace")
+        return {l.split('","')[0].strip('"').lower() for l in r.stdout.splitlines() if l}
+    except Exception:
+        return set()
+
+
+def processo_rodando(nome: str) -> bool:
+    return nome.lower() in processos_abertos()
 
 
 # Programas que catalogam/editam fotos e podem gravar nos mesmos arquivos (nomes do processo no Windows)
@@ -265,13 +300,8 @@ PROGRAMAS_DE_FOTOS = {"lightroom.exe", "digikam.exe", "darktable.exe", "bridge.e
 
 
 def programa_de_fotos_aberto() -> bool:
-    """Algum programa de catálogo/edição de fotos aberto agora (uma consulta só ao Windows)."""
-    try:
-        r = subprocess.run(["tasklist", "/NH", "/FO", "CSV"], capture_output=True, text=True, errors="replace")
-        nomes = {l.split('","')[0].strip('"').lower() for l in r.stdout.splitlines() if l}
-        return bool(nomes & PROGRAMAS_DE_FOTOS)
-    except Exception:
-        return False
+    """Algum programa de catálogo/edição de fotos aberto agora (pelo nome; não dá para saber que pasta ele usa)."""
+    return bool(processos_abertos() & PROGRAMAS_DE_FOTOS)
 
 
 def copiar_arquivos(caminhos: list[str]) -> None:
@@ -321,7 +351,15 @@ class Pasta:
         self.estrelas = ler_json(self.arq_est, {})
         # Local digitado na tela (vale para as fotos sem GPS)
         self.arq_local = self.saida / "local_manual.json"
-        self.local_manual = ler_json(self.arq_local, None)
+        local = ler_json(self.arq_local, None)
+        self.local_tirado = bool(local and local.get("tirado"))  # "Tirar o local": as tags de local saem
+        self.local_manual = None if self.local_tirado else local
+        # Local marcado numa foto só (vale mais que o GPS e que o da pasta): {caminho: local ou {"tirado": true}}
+        self.arq_locais = self.saida / "locais_fotos.json"
+        self.locais_fotos = ler_json(self.arq_locais, {})
+        # Tags de ave que a foto já tinha e saíram ao gravar a confirmação (voltam se ela for desfeita)
+        self.arq_antes = self.saida / "aves_antes.json"
+        self.aves_antes = ler_json(self.arq_antes, {})
         self.por_caminho = {f["caminho"]: f for f in (self.resultados or {}).get("fotos", [])}
         self.prioridade = set()
         local = (self.resultados or {}).get("local")
@@ -349,9 +387,19 @@ class Pasta:
         return None if loc and loc.get("fonte") == "nome do arquivo" else loc
 
     def local_da_foto(self, caminho: str) -> dict | None:
-        """GPS da foto > local escolhido na tela ("alterar") > local da pasta."""
+        """Local marcado na foto > GPS da foto > local escolhido para a pasta > local da identificação."""
         f = self.por_caminho.get(caminho, {})
+        desta = self.locais_fotos.get(caminho) or {}
+        if desta.get("uf"):
+            return desta
         return f.get("local_foto") or self.local_manual or self.local_pasta()
+
+    def local_marcado(self, caminho: str) -> bool:
+        """A pessoa marcou o local desta foto (nela ou na pasta)? Aí a tag de local é gravada mesmo
+        antes de confirmar a ave. ("marcado": locais escolhidos antes de 02/12 não entram sozinhos.)"""
+        if (self.locais_fotos.get(caminho) or {}).get("uf"):
+            return True
+        return bool((self.local_manual or {}).get("marcado")) and not self.por_caminho.get(caminho, {}).get("local_foto")
 
     def estado(self):
         if not self.identificada:
@@ -381,8 +429,13 @@ class Pasta:
             f["gravada"] = self.gravadas.get(f["caminho"])
             lf = self.local_da_foto(f["caminho"])
             f["local_usado"] = dict(lf, tags=tags_local(lf)) if lf else None
+            f["local_da_foto"] = bool((self.locais_fotos.get(f["caminho"]) or {}).get("uf"))
             fotos.append(f)
         sem_local = sum(1 for f in fotos if not f["local_usado"])
+        a_gravar = self._a_gravar()
+        # local marcado antes de identificar (ou fotos novas): a tela manda gravar ao abrir
+        por_local = [self.por_caminho[c]["arquivo"] for c, _, tags, _ in a_gravar
+                     if tags and not self._decidida(c) and self.local_marcado(c)]
         return {"pasta": self.pasta, "identificada": True, "local": self.local_pasta(), "fotos_sem_local": sem_local,
                 "tem_sub": tem_subpastas(self.pasta),
                 "gerado_em": self.resultados.get("gerado_em"),
@@ -391,7 +444,7 @@ class Pasta:
                 "fotos_no_disco": len(no_disco := catalogo.fotos_da_pasta(self.pasta)),
                 # fotos que entraram na pasta depois da identificação ("Atualizar pasta")
                 "novas": len(set(no_disco) - {f["arquivo"] for f in self.resultados["fotos"]}),
-                "fotos": fotos, "pendentes_gravar": len(self._a_gravar())}
+                "fotos": fotos, "pendentes_gravar": len(a_gravar), "local_por_gravar": por_local}
 
     def info_xmp(self, ler_fotos: bool = False) -> dict:
         """O que já existe em cada foto (feito antes em outro programa ou na câmera):
@@ -469,9 +522,10 @@ class Pasta:
         if pend:
             _, _, tags, est_nova = pend[0]
             if tags is not None:
-                novas = folhas(tags)
+                novas = folhas(tags + self._devolver(caminho))
                 antigas = folhas(self.gravadas.get(caminho, {}).get("tags") or [])
-                saem = {t for t in atuais if eh_tag_ave(t.split("|")) or t in antigas} - novas
+                limpar = self._decidida(caminho)
+                saem = {t for t in atuais if (limpar and eh_tag_ave(t.split("|"))) or t in antigas} - novas
                 entram = novas - atuais
         ordem = lambda s: sorted(s, key=lambda t: (not eh_tag_ave(t.split("|")), t.lower()))
         return {"ok": True, "ficam": ordem(atuais - saem), "entram": ordem(entram), "saem": ordem(saem),
@@ -604,15 +658,32 @@ class Pasta:
 
         texto = (d.get("texto") or "").strip()
         if not texto:
-            self.local_manual = None
-            self.arq_local.unlink(missing_ok=True)
+            self.local_manual, self.local_tirado = None, True
+            with TRAVA:
+                salvar_json(self.arq_local, {"tirado": True})
         else:
             local = resolver_local(texto)
             if not local:
                 return {"ok": False, "erro": "Não reconheci o local. Ex.: Leandro Ferreira, Leandro Ferreira MG, MG."}
-            self.local_manual = local
+            self.local_manual, self.local_tirado = dict(local, marcado=True), False
             with TRAVA:
-                salvar_json(self.arq_local, local)
+                salvar_json(self.arq_local, self.local_manual)
+        return {"ok": True, **self.estado()}
+
+    def definir_local_foto(self, d: dict):
+        """Local de uma foto só ("" = tira: volta a valer o GPS ou o local da pasta)."""
+        from localidade import resolver_local
+
+        caminho = next((f["caminho"] for f in self.resultados["fotos"] if f["arquivo"] == d.get("arquivo")), None)
+        if not caminho:
+            raise ValueError("foto desconhecida")
+        texto = (d.get("texto") or "").strip()
+        local = resolver_local(texto) if texto else {"tirado": True}
+        if not local:
+            return {"ok": False, "erro": "Não reconheci o local. Ex.: Leandro Ferreira, Leandro Ferreira MG, MG."}
+        self.locais_fotos[caminho] = local
+        with TRAVA:
+            salvar_json(self.arq_locais, self.locais_fotos)
         return {"ok": True, **self.estado()}
 
     def decidir(self, d: dict):
@@ -678,12 +749,32 @@ class Pasta:
                         tags.append(t)
         return tags + tags_local(self.local_da_foto(caminho))
 
+    def _decidida(self, caminho: str) -> bool:
+        return (self.decisoes.get(caminho) or {}).get("status") in ("confirmada", "sem_ave")
+
+    def _devolver(self, caminho: str) -> list[str]:
+        """Confirmação desfeita: as tags de ave que a foto tinha antes voltam."""
+        return [] if self._decidida(caminho) else list(self.aves_antes.get(caminho) or [])
+
+    def _local_de_antes(self, caminho: str, grav: dict) -> list[str]:
+        """Foto que já tinha a tag de local gravada e agora não tem local nenhum: a tag fica
+        (só sai se a pessoa mandou tirar o local)."""
+        if self.local_da_foto(caminho) or self.local_tirado or (self.locais_fotos.get(caminho) or {}).get("tirado"):
+            return []
+        return [t for t in grav.get("tags") or [] if t == "Brasil" or t.startswith("Brasil|")]
+
+    def _guardar_aves_antes(self, caminho: str, tags: list[str]):
+        self.aves_antes[caminho] = list(dict.fromkeys((self.aves_antes.get(caminho) or []) + tags))
+        with TRAVA:
+            salvar_json(self.arq_antes, self.aves_antes)
+
     def _a_gravar(self, so: set | None = None):
         """Fotos com algo ainda não gravado no XMP: tags (confirmada ou "sem ave") que mudaram
         e/ou estrelas novas. Itens: (caminho, foto, tags ou None, estrelas ou None);
-        None = esta parte não muda. `so`: só estes caminhos ("Gravar ao confirmar")."""
+        None = esta parte não muda. `so`: só estes caminhos (gravação na hora)."""
         if not self.identificada:
             return []
+        from localidade import tags_local
         from taxonomia import grava_dentro
 
         lista = []
@@ -693,13 +784,17 @@ class Pasta:
             dec, grav = self.decisoes.get(caminho) or {}, self.gravadas.get(caminho, {})
             # JPG gravado antes só no sidecar (antes de 29/11): grava de novo, agora também por dentro
             refazer = bool(grav) and not grav.get("dentro") and grava_dentro(Path(caminho))
-            if dec.get("status") in ("confirmada", "sem_ave"):
+            devolver = self._devolver(caminho)
+            if self._decidida(caminho):
                 tags = self._tags(dec, caminho)
-            elif grav.get("tags"):
+                tags += self._local_de_antes(caminho, grav)
+            elif self.local_marcado(caminho):
+                tags = tags_local(self.local_da_foto(caminho))  # ainda sem confirmar: só o local
+            elif grav.get("tags") or devolver:
                 tags = []  # decisão desfeita (Del, "não identificada"...) depois de gravada: as tags que gravamos saem
             else:
                 tags = None
-            if tags is not None and grav.get("tags") == tags and not refazer:
+            if tags is not None and grav.get("tags") == tags and not refazer and not devolver:
                 tags = None
             est = self.estrelas.get(caminho)
             if est is not None and grav.get("estrelas") == est and not refazer:
@@ -718,8 +813,7 @@ class Pasta:
         }
 
     def gravar(self, d: dict):
-        """"Gravar tags" (todas as pendentes) ou, com "arquivos", só essas fotos ("Gravar ao confirmar",
-        "auto": true — aí não pergunta da nuvem: quem ligou o interruptor já foi avisado)."""
+        """"Gravar tags" (todas as pendentes) ou, com "arquivos", só essas fotos ("auto": não pergunta da nuvem)."""
         so = None
         if d.get("arquivos") is not None:
             caminhos = {f["arquivo"]: f["caminho"] for f in self.resultados["fotos"]}
@@ -734,6 +828,9 @@ class Pasta:
             return self._gravar(so)
 
     def _gravar(self, so: set | None):
+        # outra visão da mesma pasta pode ter gravado: vale o que está guardado
+        self.gravadas = ler_json(self.arq_grav, {})
+        self.aves_antes = ler_json(self.arq_antes, {})
         feitas, erros = [], []
         carimbo = datetime.now().strftime("%Y%m%d_%H%M%S")
         backups = set()
@@ -746,8 +843,14 @@ class Pasta:
                 backups.add(pasta_bkp)
             try:
                 # O 2º sidecar (foto.CR3.xmp): com backup ligado vai para backup_xmp; senão, para a Lixeira
-                xmp = gravar_xmp(foto, tags or [], antes.get("tags", []), backup, pasta_extra=backup,
-                                 estrelas=est, mexer_tags=tags is not None)
+                devolver = self._devolver(arq)
+                xmp = gravar_xmp(foto, (tags or []) + devolver, antes.get("tags") or [], backup, pasta_extra=backup,
+                                 estrelas=est, mexer_tags=tags is not None, limpar_aves=self._decidida(arq),
+                                 ao_tirar_aves=lambda ts, c=arq: self._guardar_aves_antes(c, ts))
+                if devolver:
+                    self.aves_antes.pop(arq, None)
+                    with TRAVA:
+                        salvar_json(self.arq_antes, self.aves_antes)
                 self.gravadas[arq] = {"tags": tags if tags is not None else antes.get("tags"),
                                       "estrelas": est if est is not None else antes.get("estrelas"),
                                       "dentro": grava_dentro(foto),  # JPG com GRAVAR_DENTRO_DO_JPG: também dentro
@@ -914,6 +1017,13 @@ class Visao:
                 out[k].update({self._nome(rel, a): v for a, v in r.get(k, {}).items()})
         return out
 
+    def definir_local_foto(self, d: dict):
+        for p, rel, nomes in self._dividir([d.get("arquivo") or ""]).values():
+            r = p.definir_local_foto(dict(d, arquivo=nomes[0]))
+            if not r.get("ok"):
+                return r
+        return {"ok": True, **self.estado()}
+
     def definir_local(self, d: dict):
         for _, p in self.itens:
             r = p.definir_local(d)
@@ -928,7 +1038,7 @@ class Visao:
 
     def gravar(self, d: dict):
         total, erros, backups, feitas = 0, [], [], {}
-        if d.get("arquivos") is not None:  # "Gravar ao confirmar": só estas fotos, cada uma na sua subpasta
+        if d.get("arquivos") is not None:  # só estas fotos, cada uma na sua subpasta
             alvos = [(p, rel, dict(d, arquivos=nomes)) for p, rel, nomes in self._dividir(d["arquivos"]).values()]
         else:
             alvos = [(p, rel, d) for rel, p in self.itens if p._a_gravar()]
@@ -968,6 +1078,14 @@ class Catalogo:
         self.fins = []  # últimas que terminaram: {"n", "pasta", "ok", "so"} (a tela recarrega a pasta aberta)
         self.n_fim = 0
         self.srv = None
+        # Gravação na hora: fila de (pasta, caminho), gravada aos poucos por uma thread
+        self.grav_trava = threading.Lock()
+        self.grav_fila = {}  # dict = fila na ordem, sem repetir
+        self.grav_agora = []  # as que estão sendo gravadas neste momento
+        self.grav_rodando = False
+        self.grav_feitas = []  # {"n", "caminho", "gravada"}: a tela busca as novas
+        self.grav_n = 0
+        self.grav_erro = None  # {"n", "texto"}
         if self.config.get("ultima") and os.path.isdir(self.config["ultima"]):
             self.atual = Pasta(self.config["ultima"], self.tax)
 
@@ -986,6 +1104,87 @@ class Catalogo:
             from taxonomia import alertas_desmembradas
             self._desm = alertas_desmembradas(self.tax)
         return self._desm
+
+    # ---- gravação na hora ----
+    def gravar_auto(self, d: dict):
+        """Põe fotos na fila de gravação e volta logo (a tela não espera)."""
+        with self.grav_trava:
+            for c in d.get("caminhos") or []:
+                chave = (catalogo.normalizar(os.path.dirname(c)), c)
+                self.grav_fila.pop(chave, None)  # de novo na fila: vai para o fim
+                self.grav_fila[chave] = None
+            if self.grav_fila and not self.grav_rodando:
+                self.grav_rodando = True
+                threading.Thread(target=self._gravador, daemon=True).start()
+        return {"ok": True, "fila": self.gravando()}
+
+    def gravando(self, pasta: str | None = None) -> int:
+        """Quantas fotos faltam gravar (só as desta pasta, se informada)."""
+        with self.grav_trava:
+            chaves = list(self.grav_fila) + list(self.grav_agora)
+        return len(chaves) if pasta is None else sum(1 for p, _ in chaves if p.lower() == pasta.lower())
+
+    def _pasta_viva(self, pasta: str):
+        """A Pasta aberta na tela (decisões mais novas) ou uma lida agora do disco."""
+        a = self.atual
+        for p in ([p for _, p in a.itens] if isinstance(a, Visao) else [a] if a else []):
+            if p.pasta.lower() == pasta.lower():
+                return p
+        return Pasta(pasta, self.tax)
+
+    def _anotar_erro(self, texto: str):
+        self.grav_n += 1
+        self.grav_erro = {"n": self.grav_n, "texto": texto}
+
+    def _gravador(self):
+        while True:
+            with self.grav_trava:
+                self.grav_agora = []
+                if not self.grav_fila:
+                    self.grav_rodando = False
+                    return
+                pasta = next(iter(self.grav_fila))[0]
+                self.grav_agora = [k for k in self.grav_fila if k[0] == pasta][:8]
+                for k in self.grav_agora:
+                    del self.grav_fila[k]
+            try:
+                if programa_de_fotos_aberto():
+                    with self.grav_trava:
+                        self.grav_fila.clear()
+                    self._anotar_erro("há um programa de fotos aberto. Feche-o e clique em “não gravadas”, no alto da tela.")
+                    continue
+                with GRAVANDO:
+                    p = self._pasta_viva(pasta)
+                    if not p.identificada:
+                        continue
+                    r = p._gravar({c for _, c in self.grav_agora})
+                    viva = self._pasta_viva(pasta)
+                    if viva is not p:  # a pasta foi reaberta enquanto gravava
+                        viva.gravadas, viva.aves_antes = p.gravadas, p.aves_antes
+                    for arq, g in r["feitas"].items():
+                        self.grav_n += 1
+                        self.grav_feitas.append({"n": self.grav_n, "caminho": os.path.join(p.pasta, arq), "gravada": g})
+                    self.grav_feitas = self.grav_feitas[-3000:]
+                    if r["erros"]:
+                        self._anotar_erro(r["erros"][0])
+            except Exception as e:
+                self._anotar_erro(str(e))
+
+    def gravacao(self, desde: int):
+        a = self.atual
+        fila = self.gravando()
+        pend = 0 if a is None else a._pendentes() if isinstance(a, Visao) else len(a._a_gravar())
+        erro = self.grav_erro
+        return {"ok": True, "fila": fila, "n": self.grav_n, "pasta": a.pasta if a else None, "pendentes_gravar": pend,
+                "feitas": [x for x in list(self.grav_feitas) if x["n"] > desde],
+                "erro": erro["texto"] if erro and erro["n"] > desde else None}
+
+    def parar_gravacao(self):
+        """Outro Bem-te-vi vai assumir: termina as que estão sendo gravadas; o resto fica para depois."""
+        with self.grav_trava:
+            self.grav_fila.clear()
+        with GRAVANDO:
+            pass
 
     def lembrar_local(self, texto: str):
         """O último local escolhido vem preenchido na próxima pasta."""
@@ -1084,7 +1283,10 @@ class Catalogo:
             return {"ok": True, **renomear.planejar(caminho, texto, aves)}
         if programa_de_fotos_aberto():
             return {"ok": False, "erro": "Feche os programas de fotos que usam esta pasta (catalogadores, editores) antes de renomear."}
-        r = renomear.executar(caminho, texto, aves)
+        if self.gravando(caminho):
+            return {"ok": False, "erro": "Ainda estou gravando as tags desta pasta. Espere terminar."}
+        with GRAVANDO:
+            r = renomear.executar(caminho, texto, aves)
         if aves is None:
             self.config["ultimo_texto_renomear"] = texto
             self._salvar()
@@ -1349,6 +1551,8 @@ def criar_handler(app: Catalogo):
                     if dono is None:
                         raise ValueError("foto desconhecida")
                     return self._json(dono.tags_foto(caminho))
+                if u.path == "/api/gravacao":  # andamento da gravação na hora
+                    return self._json(app.gravacao(int(q.get("desde", ["0"])[0])))
                 if u.path == "/api/verificar":
                     return self._json(self._pasta().verificar())
                 if u.path == "/api/buscar":
@@ -1397,6 +1601,8 @@ def criar_handler(app: Catalogo):
                                                  {"ok": True})[1],
                     "/api/decidir": lambda: self._pasta().decidir(d),
                     "/api/gravar": lambda: self._pasta().gravar(d),
+                    "/api/gravar_auto": lambda: app.gravar_auto(d),
+                    "/api/local_foto": lambda: self._pasta().definir_local_foto(d),
                     "/api/local": lambda: (app.lembrar_local((d.get("texto") or "").strip()), self._pasta().definir_local(d))[1],
                     "/api/estrelas": lambda: self._pasta().definir_estrelas(d),
                     "/api/ave_manual": lambda: self._pasta().ave_manual(d),
@@ -1414,7 +1620,7 @@ def criar_handler(app: Catalogo):
                 if self.path == "/api/sair":  # um Bem-te-vi aberto depois assume o lugar deste
                     self._json({"ok": True})
                     print("\nFechado: o Bem-te-vi foi aberto de novo em outra janela. Pode fechar esta.")
-                    threading.Thread(target=app.srv.shutdown, daemon=True).start()
+                    threading.Thread(target=lambda: (app.parar_gravacao(), app.srv.shutdown()), daemon=True).start()
                     return
             except Exception as e:
                 return self._json({"ok": False, "erro": str(e)}, 400)

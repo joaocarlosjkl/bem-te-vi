@@ -17,8 +17,9 @@ standard XMP tags. Runs locally on Windows. Interface in Portuguese.*
 
 - **As fotos nunca são alteradas** (RAW como CR3, NEF, ARW… e também JPG). As tags e as
   estrelas vão para o arquivo `foto.xmp` ao lado de cada foto.
-- Nada é gravado nas pastas de fotos sem você mandar ("Gravar tags", ou o interruptor
-  "Gravar ao confirmar", que vem desligado).
+- O programa só grava o que você decide: ao confirmar a ave, dar estrela ou marcar o local, a tag
+  vai na hora para o `.xmp`. Dá para desligar em ⚙ Configurações e gravar só pelo botão "Gravar tags".
+- Desfazer uma confirmação devolve as tags de ave que a foto tinha antes.
 - As fotos não saem do computador. A internet só é usada para baixar, uma vez, os modelos e
   as listas públicas (GBIF, eBird, IBGE).
 
@@ -61,9 +62,10 @@ do código, `Bem-te-vi.bat` abre a mesma tela no navegador, ou `pythonw janela.p
 2. **Identificar**: botão na tela, ou botão direito na pasta. Dá para pausar; pedir outra pasta
    enquanto uma roda põe a nova numa fila.
 3. **Confirmar**: escolha a espécie (teclas `1`–`3`, ou ✓ na sugestão) e `Enter`.
-4. **Gravar tags**: feche os programas de fotos que usam a pasta, pause a sincronização da
-   nuvem (OneDrive, Google Drive…) e clique em "Gravar tags". Depois, no seu programa de
-   fotos, peça para ler de novo os metadados da pasta.
+   A espécie é gravada na hora, e também as estrelas e o local que você marcar.
+4. Enquanto usa, deixe fechados os outros programas de fotos e pausada a sincronização da nuvem
+   (OneDrive, Google Drive…). Se um programa de fotos estiver aberto, nada é gravado: feche-o e clique
+   em "⚠ não gravada(s)". Depois, no seu programa de fotos, peça para ler de novo os metadados da pasta.
 
 `F1` (ou o botão "?") mostra a ajuda com todas as teclas.
 

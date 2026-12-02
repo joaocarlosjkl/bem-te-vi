@@ -167,8 +167,7 @@ main{display:flex;flex-wrap:wrap;gap:24px;padding:24px;flex:1}
 .caixa.outra span{background:rgba(232,234,236,.85);color:#16181a;font-weight:500}
 .info{color:var(--sub);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .info span.sep{margin:0 6px}
-.grav-auto{display:flex;align-items:center;gap:5px;font-size:13px;color:var(--sub);cursor:pointer;white-space:nowrap}
-.grav-auto:has(input:checked){color:var(--verde)}
+.bt.alerta{color:var(--ambar-txt);background:var(--ambar-bg)}
 aside{flex:1 1 300px;min-width:0;max-width:400px;display:flex;flex-direction:column;gap:12px}
 .topo{display:flex;gap:14px;align-items:stretch}
 /* Painel: fileira de decisões sempre à vista; sugestões com ✓ para confirmar */
@@ -353,7 +352,6 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     <span class="selos" id="selos"></span>
     <button class="bt abrir-busca" id="abrirBusca" type="button" title="Mostrar a busca e os filtros">🔍 Busca</button>
     <button class="bt" id="btModo" type="button">Ver em grade (G)</button>
-    <label class="grav-auto" title="Ligado: cada confirmação, estrela ou desfazer já vai para o XMP da foto. Desligado: só no botão “Gravar tags”."><input type="checkbox" id="gravarAuto"> Gravar ao confirmar</label>
     <button class="bt" id="btGravar" type="button">Gravar tags</button>
     <button class="bt" id="btConfig" type="button" title="Configurações">⚙</button>
     <button class="bt" id="btAjuda" type="button" title="Ajuda: como usar e atalhos (F1)">?</button>
@@ -522,6 +520,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
   <button type="button" data-acao="apagar" id="menuApagar" hidden></button>
   <button type="button" data-acao="restaurar" id="menuRestaurar" hidden></button>
   <hr class="sep-menu">
+  <button type="button" data-acao="local">📍 Local desta foto…</button>
   <button type="button" data-acao="copiar">📋 Copiar a foto</button>
   <button type="button" data-acao="explorer">📂 Abrir no Explorer</button>
 </div>
@@ -570,9 +569,10 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     <ol class="passos">
       <li><span>1</span><div><b>Adicione uma pasta</b> de fotos no menu à esquerda.</div></li>
       <li><span>2</span><div><b>Identifique</b>: o programa procura as aves e sugere a espécie de cada uma.</div></li>
-      <li><span>3</span><div><b>Confirme</b> com o <b>✓</b> e clique em <b>Gravar tags</b>: a espécie fica gravada junto de cada foto.</div></li>
+      <li><span>3</span><div><b>Confirme</b> com o <b>✓</b> : a espécie é gravada na hora, num arquivo <b>.xmp</b> ao lado da foto. A foto não muda.</div></li>
     </ol>
   </div>
+  <p class="ajuda" style="text-align:center;margin:0 0 4px">Enquanto usa: feche outros programas de fotos e pause a sincronização da nuvem (OneDrive, Google Drive…).</p>
   <label style="justify-content:center;cursor:pointer"><input type="checkbox" id="bvSempre"> Mostrar esta tela sempre que o programa abrir</label>
   <div class="linha-bts">
     <button class="bt" type="button" id="bvAjuda">? Ajuda</button>
@@ -592,6 +592,11 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     </div>
   </div>
   <div class="cfg-grupo" style="margin-top:12px">
+    <b>Gravação</b>
+    <div class="cfg-opcoes"><label><input type="checkbox" id="cfgGravar"> Gravar sozinho ao confirmar a ave, dar estrela ou marcar o local</label></div>
+    <div class="ajuda" style="margin-top:6px">Desligado: nada é gravado até você clicar em “Gravar tags”, no alto da tela.</div>
+  </div>
+  <div class="cfg-grupo" style="margin-top:12px">
     <b>Ao abrir o programa</b>
     <div class="cfg-opcoes"><label><input type="checkbox" id="cfgBoasVindas"> Mostrar a tela de boas-vindas</label></div>
   </div>
@@ -605,7 +610,9 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     <section><h3>Começar</h3><ul>
       <li><b>+ Adicionar pasta</b> no menu da esquerda; clique numa pasta para abrir.</li>
       <li>As fotos aparecem na hora. Clique em <b>Identificar</b> para receber as sugestões de espécie (dá para pausar).</li>
-      <li>Confirme as espécies e, no fim, clique em <b>Gravar tags</b>. Ou ligue <b>Gravar ao confirmar</b> no topo: cada confirmação, estrela ou desfazer já vai para o XMP na hora.</li>
+      <li>Confirme as espécies: a ave, as estrelas e o local são <b>gravados na hora</b>, sem botão. Desfazer (<kbd>Del</kbd>) tira a tag nova e devolve a que a foto tinha antes.</li>
+      <li>Se um programa de fotos estiver aberto, a foto espera: feche-o e clique em <b>⚠ não gravada(s)</b>, no alto. Prefere revisar antes? Desligue em <b>⚙ Configurações</b> e use o botão <b>Gravar tags</b>.</li>
+      <li>Local: botão direito na pasta (vale para as fotos sem GPS) ou na foto (só ela).</li>
       <li>As fotos (RAW e JPG) nunca são alteradas: as tags vão para o arquivo <b>foto.xmp</b> ao lado.</li></ul></section>
     <section><h3>Escolher e confirmar</h3><ul>
       <li>Clique no nome para <b>escolher</b> (a etiqueta na foto muda); clique no <b>✓</b> para <b>confirmar</b>. O ✓ também está na etiqueta de cada ave na foto e nas miniaturas da grade.</li>
@@ -627,7 +634,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     <section><h3>Estrelas</h3><ul>
       <li><kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>5</kbd> dá estrelas · <kbd>Shift</kbd>+<kbd>0</kbd> tira · ou clique nas ★ (no painel ou na grade).</li>
       <li>As estrelas que já existem (de outros programas ou da câmera) aparecem sozinhas.</li>
-      <li><b>🏷 Tags desta foto</b> (fim do painel da direita): o que já está na foto; em verde (+) o que entra e em vermelho (−) o que sai no próximo “Gravar tags”.</li></ul></section>
+      <li><b>🏷 Tags desta foto</b> (fim do painel da direita): o que já está na foto; em verde (+) o que entra e em vermelho (−) o que sai quando gravar.</li></ul></section>
     <section><h3>Busca e filtros</h3><ul>
       <li>Digite e tecle <kbd>Enter</kbd> para virar etiqueta; junte várias (a foto precisa ter todas). Ex.: <i>pardal</i> + <i>rolinha</i> + <i>Leandro Ferreira</i>.</li>
       <li>Também: <i>Psittacidae</i> (família) · <i>beija-flor em Leandro Ferreira</i>.</li>
@@ -663,8 +670,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
 
 <dialog id="dlgLocal">
   <h2 id="dlgLocalTitulo">Local da pasta</h2>
-  <p class="ajuda">Escolha o estado e, se quiser, a cidade (digite para ver as sugestões). Vale para as fotos desta
-    pasta que não têm GPS; as que têm GPS continuam com o local do GPS.</p>
+  <p class="ajuda" id="dlgLocalAjuda"></p>
   <div id="dlLocSel"></div>
   <div class="msg erro" id="msgLocal"></div>
   <div class="linha-bts">
@@ -754,6 +760,9 @@ async function carregar(semFiltro) {
   montarFila();
   trocarModo(modo);
   buscarEstrelasExistentes();
+  desenharGravar();
+  if (nGravando) vigiarGravacao();
+  if ((E.local_por_gravar || []).length) autoGravar(E.local_por_gravar);  // local marcado antes de identificar
   $('barraBusca').classList.toggle('ativa', !!E.busca || temCrit(critB()));
   $('bLimpar').hidden = !E.busca && !temCrit(critB());
   marcarBotaoBusca();
@@ -764,6 +773,7 @@ async function carregar(semFiltro) {
 }
 
 /* ---------- Busca e filtros ---------- */
+let gravarAuto = lerLS('bemtevi.gravarSozinho', true), nGravando = 0;  // gravação na hora
 let escopo = 'pasta', timerB = null, buscando = false, tipoMudou = false;
 let ETQ = [];  // etiquetas da busca: {rotulo, valor} — todas precisam bater
 const critB = () => ({ texto: $('bTexto').value.trim(), etiquetas: ETQ.map(e => e.valor), situacao: $('bSit').value,
@@ -1223,6 +1233,11 @@ function desenharVazio() {
   iniciarSeletor('id', localAntes);
   $('btIdentificar').onclick = async () => {
     const local = lerSeletor('id');
+    if (local) {  // o local escolhido fica marcado na pasta (a tag é gravada depois de identificar)
+      const rl = await api('/api/local', { texto: local });
+      if (!rl.ok) { $('msgId').textContent = rl.erro || 'Erro'; return; }
+      E.local_manual = rl.local_manual;
+    }
     const r = await api('/api/identificar', { caminho: E.pasta, local });
     if (r.ok && local) C.ultimo_local = local;
     if (!r.ok) { $('msgId').textContent = r.erro || 'Erro'; return; }
@@ -1439,7 +1454,7 @@ function desenharCabecalho() {
   const ni = E.subpastas ? (E.nao_identificadas || []) : [];
   if (ni.length) s.push(`<span class="selo selo-aviso" title="Subpastas com fotos ainda não identificadas (não aparecem aqui):\n${esc(ni.join('\n'))}\n\nBotão direito na subpasta → Identificar.">⚠ ${ni.length} subpasta(s) sem identificar</span>`);
   $('selos').innerHTML = s.join('');
-  if ($('btSemLocal')) $('btSemLocal').onclick = abrirLocal;
+  if ($('btSemLocal')) $('btSemLocal').onclick = () => abrirLocal();
   if ($('btNovas')) $('btNovas').onclick = async () => {
     if (await perguntar('Identificar as fotos novas?', `Vou identificar só as <b>${E.novas}</b> foto(s) que entraram nesta pasta depois. As que já estavam (e as suas decisões) ficam como estão.`, 'Identificar')) atualizarPasta();
   };
@@ -1476,6 +1491,7 @@ async function refazerIdentificacao() {
     E.pendentes_gravar = rl.pendentes_gravar;
     E.fotos_sem_local = rl.fotos_sem_local;
     desenharCabecalho(); mostrar();
+    gravarTodas();
   }
   const r = await api('/api/identificar', { caminho: E.pasta, local });
   if (!r.ok) { msg(r.erro || 'Erro', 'erro'); return; }
@@ -1820,8 +1836,18 @@ function pintarFila() {
     : modo === 'uma'
     ? `Foto ${atual + 1} de ${E.fotos.length} · ${feitas} decididas`
     : `${sel.size} selecionada(s) · ${feitas} de ${E.fotos.length} decididas`;
-  $('btGravar').textContent = `Gravar tags (${E.pendentes_gravar})`;
-  $('btGravar').disabled = !E.pendentes_gravar;
+  desenharGravar();
+}
+/* Botão de gravar: com a gravação na hora ligada, só aparece se algo não foi gravado */
+function desenharGravar() {
+  const b = $('btGravar'), n = (E && E.pendentes_gravar) || 0;
+  const pronta = !!(E && E.pasta && E.identificada && E.fotos.length) && !mdAberta;
+  b.classList.toggle('alerta', gravarAuto && !nGravando && n > 0);
+  if (!gravarAuto) { b.hidden = !pronta; b.textContent = `Gravar tags (${n})`; b.disabled = !n; b.title = ''; return; }
+  b.hidden = !pronta || !(nGravando || n);
+  b.disabled = !!nGravando;
+  b.textContent = nGravando ? `Gravando… ${nGravando}` : `⚠ ${n} não gravada(s)`;
+  b.title = nGravando ? 'Pode continuar usando o programa' : 'Clique para gravar agora';
 }
 
 /* ---------- Vista de uma foto ---------- */
@@ -1926,6 +1952,7 @@ $('menuCtx').addEventListener('click', async e => {
     return;
   }
   if (b.dataset.acao === 'restaurar') { apagarQuadrado(true); return; }
+  if (b.dataset.acao === 'local') { abrirLocal(E.fotos[atual]); return; }
   if (b.dataset.acao === 'copiar' || b.dataset.acao === 'explorer') {
     const f = E.fotos[atual];
     const copiar = b.dataset.acao === 'copiar';
@@ -2154,7 +2181,7 @@ function alvosSeq() {
   return idxSeq(atual).filter(i => i === atual || (!E.fotos[i].decisao && !E.fotos[i].erro));
 }
 
-/* ---------- Estrelas (0 a 5): ficam no programa e vão para o XMP no "Gravar tags" ---------- */
+/* ---------- Estrelas (0 a 5) ---------- */
 const estDe = f => f.estrelas != null ? f.estrelas : (f.estrelas_xmp > 0 ? f.estrelas_xmp : 0);
 const estPendente = f => f.estrelas != null && ((f.gravada && f.gravada.estrelas) ?? null) !== f.estrelas;
 const textoEst = n => n > 0 ? '★'.repeat(n) : '';
@@ -2330,7 +2357,7 @@ function proxima(soPendente) {
     const i = (atual + k) % n;
     if (!soPendente || (!E.fotos[i].decisao && !E.fotos[i].erro)) { atual = i; mostrar(); return; }
   }
-  if (soPendente) { mostrar(); msg('Todas as fotos foram decididas. Clique em "Gravar tags" quando quiser.', 'ok'); }
+  if (soPendente) { mostrar(); msg('Todas as fotos foram decididas.' + (gravarAuto ? '' : ' Clique em "Gravar tags" quando quiser.'), 'ok'); }
 }
 
 /* ---------- Grade ---------- */
@@ -2553,9 +2580,11 @@ aplicarTema();
 $('btConfig').onclick = () => {
   for (const r of document.querySelectorAll('#cfgTema input')) r.checked = r.value === tema;
   $('cfgBoasVindas').checked = querBoasVindas();
+  $('cfgGravar').checked = gravarAuto;
   $('dlgConfig').showModal();
 };
 $('cfgTema').addEventListener('change', e => { tema = e.target.value; salvarLS('bemtevi.tema', tema); aplicarTema(); });
+$('cfgGravar').addEventListener('change', e => { gravarAuto = e.target.checked; salvarLS('bemtevi.gravarSozinho', gravarAuto); desenharGravar(); });
 $('cfgFechar').onclick = () => $('dlgConfig').close();
 
 /* Boas-vindas: abre junto com o programa; a caixinha (nela ou em Configurações) liga e desliga */
@@ -2649,13 +2678,20 @@ function rotuloLocalPasta() {
   if (E.local && E.local.fonte !== 'nome do arquivo') return E.local.rotulo + (E.local.fonte === 'gps' ? ' (GPS)' : '');
   return 'escolher';
 }
-async function abrirLocal() {
+let localFoto = null;  // foto cujo local está sendo escolhido (null = a pasta)
+async function abrirLocal(foto) {
+  localFoto = foto && foto.caminho ? foto : null;
   $('dlLocSel').innerHTML = seletorLocal('dl');
-  const atualL = E.local_manual ? E.local_manual.rotulo : (E.local && E.local.fonte !== 'nome do arquivo' ? E.local.rotulo : '');
+  const atualL = localFoto ? (localFoto.local_usado || {}).rotulo : E.local_manual ? E.local_manual.rotulo : (E.local && E.local.fonte !== 'nome do arquivo' ? E.local.rotulo : '');
   await iniciarSeletor('dl', atualL || ($('idUf') ? lerSeletor('id') : '') || C.ultimo_local || '');
-  $('dlgLocalTitulo').textContent = `Local: ${nomeDe(E.pasta)}`;
+  $('dlgLocalTitulo').textContent = localFoto ? 'Local desta foto' : `Local: ${nomeDe(E.pasta)}`;
+  $('dlgLocalAjuda').innerHTML = (localFoto
+    ? 'Escolha o estado e, se quiser, a cidade. Vale só para esta foto, mesmo que ela tenha GPS.'
+    : 'Escolha o estado e, se quiser, a cidade (digite para ver as sugestões). Vale para as fotos desta pasta que não têm GPS; as que têm GPS continuam com o local do GPS.')
+    + (gravarAuto && E.identificada ? ' A tag é gravada na hora' + (localFoto ? '.' : ', também nas fotos ainda não confirmadas.') : '');
   $('msgLocal').textContent = '';
-  $('dlgLocalTirar').hidden = !E.local_manual;
+  $('dlgLocalTirar').hidden = localFoto ? !localFoto.local_da_foto : !E.local_manual;
+  $('dlgLocalTirar').title = localFoto ? 'Volta a valer o GPS ou o local da pasta' : 'Volta a usar só o GPS (sem GPS: sem local)';
   $('dlgLocal').showModal();
   $('dlUf').focus();
   $('dlCid').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); salvarLocal(); } });
@@ -2664,8 +2700,9 @@ $('dlgLocalCancelar').onclick = () => $('dlgLocal').close();
 $('dlgLocalTirar').onclick = () => salvarLocal('');
 async function salvarLocal(forcado) {
   const texto = typeof forcado === 'string' ? forcado : lerSeletor('dl');
-  const r = await api('/api/local', { texto });
-  if (r.ok && texto) C.ultimo_local = texto;
+  const foto = localFoto;
+  const r = foto ? await api('/api/local_foto', { arquivo: foto.arquivo, texto }) : await api('/api/local', { texto });
+  if (r.ok && texto && !foto) C.ultimo_local = texto;
   if (!r.ok) { $('msgLocal').textContent = r.erro || 'Erro'; return; }
   if (!E.identificada) {  // pasta ainda sem identificar: o local fica guardado e vale na identificação
     E.local_manual = r.local_manual;
@@ -2676,12 +2713,14 @@ async function salvarLocal(forcado) {
   }
   E.local_manual = r.local_manual;
   const novo = new Map((r.fotos || []).map(x => [x.caminho, x]));
-  (E.todas || E.fotos).forEach(f => { const x = novo.get(f.caminho); if (x) f.local_usado = x.local_usado; });
+  (E.todas || E.fotos).forEach(f => { const x = novo.get(f.caminho); if (x) { f.local_usado = x.local_usado; f.local_da_foto = x.local_da_foto; } });
   E.pendentes_gravar = r.pendentes_gravar;
   E.fotos_sem_local = r.fotos_sem_local;
   $('dlgLocal').close();
   desenharCabecalho();
   mostrar();
+  if (foto) { autoGravar([foto.arquivo]); msg(texto ? 'Local da foto marcado.' : 'Local da foto tirado.', 'ok'); return; }
+  gravarTodas();
   msg(r.local_manual ? 'Local atualizado. Para as sugestões usarem a lista deste estado, use “Refazer a identificação” (botão direito na pasta).' : 'Local atualizado.', 'ok');
 }
 $('dlgLocalSalvar').onclick = () => salvarLocal();
@@ -2716,7 +2755,7 @@ async function mostrarTags() {
   $('tagsResumo').innerHTML = muda && r.pendente
     ? `<span style="color:var(--ambar)">mudam ao gravar${r.entram.length ? ' · +' + r.entram.length : ''}${r.saem.length ? ' · −' + r.saem.length : ''}</span>`
     : `<span>${r.ficam.length} na foto</span>`;
-  if (muda && r.pendente) h += '<div class="rot" style="margin-top:4px">+ entra e − sai no próximo “Gravar tags”.</div>';
+  if (muda && r.pendente) h += '<div class="rot" style="margin-top:4px">+ entra e − sai quando gravar.</div>';
   $('tagsLista').innerHTML = h;
 }
 
@@ -2736,37 +2775,43 @@ async function mostrarCamera(f) {
   $('info').title = $('info').textContent;
 }
 
-/* ---------- Gravar ao confirmar (interruptor no cabeçalho) ---------- */
-let gravarAuto = lerLS('bemtevi.gravarAuto', false);
-$('gravarAuto').checked = gravarAuto;
-$('gravarAuto').onchange = async e => {
-  gravarAuto = e.target.checked;
-  salvarLS('bemtevi.gravarAuto', gravarAuto);
-  if (gravarAuto) await avisar('Gravar ao confirmar: ligado',
-    `<p>Daqui para frente, cada confirmação, estrela ou desfazer (<kbd>Del</kbd>) já vai para o XMP da foto, na hora.</p>
-     <div class="antes-gravar"><b>Enquanto estiver ligado:</b><ol>
-       <li><b>Deixe a sincronização da nuvem pausada</b> (OneDrive, Google Drive, Dropbox…).</li>
-       <li><b>Deixe fechados os programas de fotos que usam a pasta.</b> <span>Se algum estiver aberto, a foto fica para gravar depois (botão “Gravar tags”).</span></li>
-     </ol></div>
-     ${E.pendentes_gravar ? `<p class="ajuda">As ${E.pendentes_gravar} foto(s) que já estavam esperando continuam no botão “Gravar tags”.</p>` : ''}`);
-  else msg('Gravar ao confirmar: desligado. As tags vão para o XMP só no botão “Gravar tags”.', 'ok');
-};
-let filaGravar = Promise.resolve();  // uma gravação por vez, na ordem
-function autoGravar(arquivos) {
+/* ---------- Gravação na hora (ave, estrela, local): ligada por padrão, desliga em Configurações ---------- */
+/* Enfileira as fotos no programa e segue: quem grava é o servidor, em segundo plano */
+async function autoGravar(arquivos) {
   if (!gravarAuto || !arquivos.length || !E.identificada) return;
-  filaGravar = filaGravar.then(async () => {
-    let r;
-    try { r = await api('/api/gravar', { arquivos, auto: true }); } catch { r = { ok: false, erro: 'O programa não respondeu.' }; }
-    if (r.pendentes_gravar != null) E.pendentes_gravar = r.pendentes_gravar;
-    const feitas = r.feitas || {};
-    (E.todas || E.fotos).forEach(f => { if (feitas[f.arquivo]) f.gravada = feitas[f.arquivo]; });
+  const por = new Map((E.todas || E.fotos).map(f => [f.arquivo, f.caminho]));
+  const caminhos = arquivos.map(a => por.get(a)).filter(Boolean);
+  if (!caminhos.length) return;
+  let r;
+  enviandoGrav += caminhos.length; nGravando += caminhos.length; desenharGravar();  // já aparece "Gravando…"
+  try { r = await api('/api/gravar_auto', { caminhos }); } catch { r = { ok: false }; }
+  enviandoGrav -= caminhos.length;
+  if (!r.ok) msg('Não gravei: ' + (r.erro || 'o programa não respondeu.'), 'erro');
+  nGravando = (r.fila || 0) + enviandoGrav; desenharGravar(); vigiarGravacao();
+}
+const gravarTodas = () => autoGravar((E.todas || E.fotos).map(f => f.arquivo));
+var timerGrav = null, gravDesde = 0, enviandoGrav = 0;
+function vigiarGravacao() { if (!timerGrav) timerGrav = setTimeout(verGravacao, 500); }
+async function verGravacao() {
+  timerGrav = null;
+  let r;
+  try { r = await api('/api/gravacao?desde=' + gravDesde); } catch { nGravando = 0; desenharGravar(); return; }
+  gravDesde = r.n; nGravando = r.fila + enviandoGrav;
+  const feitas = new Map(r.feitas.map(x => [x.caminho.toLowerCase(), x.gravada]));
+  (E.todas || E.fotos || []).forEach(f => { const g = f.caminho && feitas.get(f.caminho.toLowerCase()); if (g) f.gravada = g; });
+  if (E.pasta && (E.busca || mesma(r.pasta, E.pasta))) E.pendentes_gravar = r.pendentes_gravar;
+  const f = E.fotos && E.fotos[atual];
+  if (r.feitas.length && E.identificada && E.fotos.length && !mdAberta) {
     pintarFila();
     const sub = $('estadoFoto').querySelector('span.sub');  // "ainda não gravada no XMP" da foto na tela
-    if (sub && modo === 'uma' && E.fotos[atual] && feitas[E.fotos[atual].arquivo]) {
+    if (sub && modo === 'uma' && f && f.caminho && feitas.has(f.caminho.toLowerCase())) {
       sub.className = ''; sub.style.color = 'var(--verde)'; sub.textContent = 'tags gravadas no XMP';
     }
-    if (!r.ok) msg('Não gravei no XMP: ' + (r.erro || (r.erros || []).join('; ')) + ' Fica para o botão “Gravar tags”.', 'erro');
-  });
+    if (modo === 'uma' && vidAtual == null) desenharEstrelas();
+  }
+  desenharGravar();
+  if (r.erro) msg('Não gravei: ' + r.erro, 'erro');
+  if (nGravando) vigiarGravacao();
 }
 
 /* ---------- Gravar ---------- */
