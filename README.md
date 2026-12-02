@@ -67,7 +67,7 @@ do código, `Bem-te-vi.bat` abre a mesma tela no navegador, ou `pythonw janela.p
    (OneDrive, Google Drive…). Se um programa de fotos estiver aberto, nada é gravado: feche-o e clique
    em "⚠ não gravada(s)". Depois, no seu programa de fotos, peça para ler de novo os metadados da pasta.
 
-`F1` (ou o botão "?") mostra a ajuda com todas as teclas.
+`F1` (ou o botão "?") abre a ajuda; "Como usar" mostra o passo a passo e as teclas.
 
 ### Na tela
 

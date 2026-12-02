@@ -114,6 +114,7 @@ footer.recolhida .mini,footer.recolhida .legenda{display:none}
 .passos{list-style:none;padding:0;margin:14px 0;display:flex;flex-direction:column;gap:10px;text-align:left;max-width:460px}
 .passos li{display:flex;gap:12px;align-items:flex-start;background:var(--card);border:1px solid var(--borda);border-radius:10px;padding:12px 14px}
 .passos li span{flex-shrink:0;width:26px;height:26px;border-radius:50%;background:var(--verde);color:var(--verde-esc);font-weight:700;display:flex;align-items:center;justify-content:center}
+.sobre p{margin:0 0 8px}
 .sobre{margin-top:18px;padding-top:12px;border-top:1px solid var(--borda);font-size:12px;color:var(--sub);line-height:1.6}
 .barra-prog{height:8px;background:var(--card);border-radius:4px;overflow:hidden}
 .barra-prog div{height:100%;background:var(--verde);transition:width .4s}
@@ -333,7 +334,17 @@ dialog ul{padding-left:18px;line-height:1.6}
 dialog.ajuda-dlg{max-width:1100px;width:calc(100% - 48px);max-height:calc(100vh - 48px)}
 .ajuda-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:4px 24px;margin-top:8px}
 .ajuda-grade h3{margin:14px 0 2px;font-size:14px;color:var(--verde)}
-.ajuda-grade ul{margin:4px 0;font-size:13px;color:var(--txt2)}
+.ajuda-grade ul{margin:4px 0;padding-left:18px;font-size:13px;line-height:1.55;color:var(--txt2)}
+.ajuda-grade ul.cores{list-style:none;padding-left:0}
+.ajuda-grade .ponto{display:inline-block;margin-right:4px}
+.atalhos-tit{margin:18px 0 8px;padding-top:14px;border-top:1px solid var(--borda);font-size:14px;color:var(--verde)}
+.atalhos{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px 24px;font-size:13px;color:var(--txt2)}
+.link-ajuda{display:flex;align-items:center;gap:14px;width:100%;padding:14px 16px;text-align:left;font:inherit;font-size:15px;line-height:1.4;color:var(--txt);background:var(--card);border:1px solid var(--borda);border-radius:10px;cursor:pointer}
+.link-ajuda:hover{border-color:var(--verde)}
+.link-ajuda span:first-child{font-size:24px}
+.link-ajuda span:last-child{margin-left:auto;font-size:22px;color:var(--verde)}
+.link-ajuda b{color:var(--verde)}
+.link-ajuda small{color:var(--sub)}
 dialog label{display:flex;gap:8px;align-items:center;margin:10px 0}
 .cfg-grupo{border:1px solid var(--borda);border-radius:10px;padding:12px 14px}
 .cfg-opcoes{display:flex;gap:18px;flex-wrap:wrap}
@@ -354,7 +365,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     <button class="bt" id="btModo" type="button">Ver em grade (G)</button>
     <button class="bt" id="btGravar" type="button">Gravar tags</button>
     <button class="bt" id="btConfig" type="button" title="Configurações">⚙</button>
-    <button class="bt" id="btAjuda" type="button" title="Ajuda: como usar e atalhos (F1)">?</button>
+    <button class="bt" id="btAjuda" type="button" title="Ajuda (F1)">?</button>
   </header>
 
   <div class="corpo">
@@ -575,7 +586,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
   <p class="ajuda" style="text-align:center;margin:0 0 4px">Enquanto usa: feche outros programas de fotos e pause a sincronização da nuvem (OneDrive, Google Drive…).</p>
   <label style="justify-content:center;cursor:pointer"><input type="checkbox" id="bvSempre"> Mostrar esta tela sempre que o programa abrir</label>
   <div class="linha-bts">
-    <button class="bt" type="button" id="bvAjuda">? Ajuda</button>
+    <button class="bt" type="button" id="bvAjuda">📖 Como usar</button>
     <button class="bt" type="button" id="bvAdd">+ Adicionar pasta</button>
     <button class="bt bt-verde" type="button" id="bvFechar">Começar</button>
   </div>
@@ -603,68 +614,82 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
   <div class="linha-bts"><button class="bt bt-verde" type="button" id="cfgFechar">Fechar</button></div>
 </dialog>
 
-<dialog id="dlgAjuda" class="ajuda-dlg">
-  <div class="linha" style="justify-content:space-between"><h2 style="margin:0">Ajuda do Bem-te-vi</h2>
-    <button class="bt bt-peq" type="button" id="fecharAjuda">Fechar (Esc)</button></div>
+<dialog id="dlgAjuda" style="max-width:480px;width:calc(100% - 48px)">
+  <h2 style="margin:0">Ajuda</h2>
+  <div class="ajuda" style="margin:2px 0 14px"><b style="color:var(--txt)">Bem-te-vi: catálogo de fotos</b> · versão <span id="versao"></span></div>
+  <button class="link-ajuda" type="button" id="abrirTutorial"><span>📖</span><span><b>Como usar o Bem-te-vi</b><br><small>Passo a passo e atalhos do teclado</small></span><span>›</span></button>
+  <div class="sobre">
+    <p>Sugestões e dúvidas: <b style="color:var(--txt);user-select:all">bemtevireconhece@gmail.com</b></p>
+    <p>Tudo roda no seu computador: as fotos não saem dele.</p>
+    <p>Feito com BioCLIP 2 (MIT), YOLO11 da Ultralytics (AGPL-3.0) e ExifTool. Dados: GBIF.org, eBird.org (Cornell Lab of Ornithology) e IBGE. Lista completa em CREDITOS.md.</p>
+    <p>© 2026 <b style="color:var(--txt)">João Carlos Lopes Ferreira</b>, criador e mantenedor. Software livre, licença GNU AGPL-3.0 (arquivo LICENSE), <b>sem nenhuma garantia</b>. Pode usar, modificar e redistribuir, com o código aberto e a mesma licença.</p>
+  </div>
+  <div class="linha-bts"><button class="bt bt-verde" type="button" id="fecharAjuda">Fechar</button></div>
+</dialog>
+
+<dialog id="dlgTutorial" class="ajuda-dlg">
+  <div class="linha" style="justify-content:space-between"><h2 style="margin:0">Como usar o Bem-te-vi</h2>
+    <button class="bt bt-peq" type="button" id="fecharTutorial">Fechar (Esc)</button></div>
   <div class="ajuda-grade">
     <section><h3>Começar</h3><ul>
-      <li><b>+ Adicionar pasta</b> no menu da esquerda; clique numa pasta para abrir.</li>
-      <li>As fotos aparecem na hora. Clique em <b>Identificar</b> para receber as sugestões de espécie (dá para pausar).</li>
-      <li>Confirme as espécies: a ave, as estrelas e o local são <b>gravados na hora</b>, sem botão. Desfazer (<kbd>Del</kbd>) tira a tag nova e devolve a que a foto tinha antes.</li>
-      <li>Se um programa de fotos estiver aberto, a foto espera: feche-o e clique em <b>⚠ não gravada(s)</b>, no alto. Prefere revisar antes? Desligue em <b>⚙ Configurações</b> e use o botão <b>Gravar tags</b>.</li>
-      <li>Local: botão direito na pasta (vale para as fotos sem GPS; as subpastas herdam) ou na foto (só ela).</li>
-      <li>As fotos (RAW e JPG) nunca são alteradas: as tags vão para o arquivo <b>foto.xmp</b> ao lado.</li></ul></section>
-    <section><h3>Escolher e confirmar</h3><ul>
-      <li>Clique no nome para <b>escolher</b> (a etiqueta na foto muda); clique no <b>✓</b> para <b>confirmar</b>. O ✓ também está na etiqueta de cada ave na foto e nas miniaturas da grade.</li>
-      <li>⚠ = espécie que o modelo não separa de outra (ex.: inhapim × encontro); a outra aparece logo abaixo. 📚 = parecida com fotos que você já confirmou (o programa aprende com as suas confirmações).</li>
-      <li><kbd>1</kbd>–<kbd>3</kbd> sugestões · <kbd>5</kbd>–<kbd>7</kbd> espécies recentes · <kbd>4</kbd> digitar outra · <kbd>F</kbd> espécie de fora da lista</li>
-      <li><kbd>Enter</kbd> confirmar · <kbd>Shift</kbd>+<kbd>Enter</kbd> confirmar a sequência toda</li>
-      <li><kbd>0</kbd> sem ave · <kbd>N</kbd> ave, espécie desconhecida (as duas também estão na lista, abaixo das sugestões) · <kbd>Del</kbd> desfazer</li>
-      <li><kbd>?</kbd> 🚩 marca/desmarca “conferir depois” (não muda a resposta: dá para confirmar e marcar).</li></ul></section>
-    <section><h3>Navegar</h3><ul>
-      <li><kbd>←</kbd> <kbd>→</kbd> ou as setas sobre a foto · clique nas miniaturas do rodapé</li>
-      <li><kbd>G</kbd> alterna entre uma foto e a <b>grade</b></li>
-      <li><b>Vídeos</b> soltos na pasta aparecem entre as fotos, pela hora (▶): clique para tocar no lugar da foto. Com a busca ou um filtro ligado, eles somem. Todos os vídeos e áudios juntos: selo 🎞 no topo.</li>
-      <li>Na grade: clique = uma · <kbd>Ctrl</kbd>+clique acrescenta · <kbd>Shift</kbd>+clique intervalo · duplo clique abre</li></ul></section>
+      <li>Clique em <b>+ Adicionar pasta</b> e abra a pasta no menu.</li>
+      <li>Clique em <b>Identificar</b> para receber as sugestões.</li>
+      <li>Clique no <b>✓</b> da espécie certa para confirmar.</li></ul></section>
+    <section><h3>Confirmar</h3><ul>
+      <li>Clicar no nome só escolhe; o <b>✓</b> confirma.</li>
+      <li>⚠ = fácil de confundir com outra espécie.</li>
+      <li>📚 = parecida com fotos que você já confirmou.</li>
+      <li>🚩 = marcar para conferir depois.</li></ul></section>
+    <section><h3>Gravação</h3><ul>
+      <li>Ave, estrelas e local são gravados na hora, num arquivo <b>.xmp</b> ao lado da foto. A foto não muda.</li>
+      <li><b>⚠ não gravada(s)</b>: feche os outros programas de fotos e clique nele.</li>
+      <li>Para gravar só quando quiser: <b>⚙ Configurações</b>.</li></ul></section>
+    <section><h3>Local</h3><ul>
+      <li>Foto com GPS usa o GPS.</li>
+      <li>Sem GPS: botão direito na pasta → <b>📍 Local</b>. As subpastas sem local próprio herdam.</li>
+      <li>Para uma foto só: botão direito na foto.</li></ul></section>
     <section><h3>Várias aves na foto</h3><ul>
-      <li>Cada ave tem um quadrado; troque com <kbd>A</kbd>, clicando na etiqueta ou nos botões “Aves nesta foto”.</li>
-      <li>Botão direito na foto: <b>procurar aves de novo</b> (mais sensível) ou <b>incluir marcação</b> (arraste um quadrado sobre a ave).</li>
-      <li>Botão direito na foto também: <b>copiar a foto</b> (só a foto; cole com <kbd>Ctrl</kbd>+<kbd>V</kbd> numa pasta) e <b>abrir no Explorer</b>.</li>
-      <li>Botão direito sobre um quadrado: <b>apagar marcação</b> (a foto não vira “sem ave”; o botão direito traz de volta).</li></ul></section>
-    <section><h3>Estrelas</h3><ul>
-      <li><kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>5</kbd> dá estrelas · <kbd>Shift</kbd>+<kbd>0</kbd> tira · ou clique nas ★ (no painel ou na grade).</li>
-      <li>As estrelas que já existem (de outros programas ou da câmera) aparecem sozinhas.</li>
-      <li><b>🏷 Tags desta foto</b> (fim do painel da direita): o que já está na foto; em verde (+) o que entra e em vermelho (−) o que sai quando gravar.</li></ul></section>
-    <section><h3>Busca e filtros</h3><ul>
-      <li>Digite e tecle <kbd>Enter</kbd> para virar etiqueta; junte várias (a foto precisa ter todas). Ex.: <i>pardal</i> + <i>rolinha</i> + <i>Leandro Ferreira</i>.</li>
-      <li>Também: <i>Psittacidae</i> (família) · <i>beija-flor em Leandro Ferreira</i>.</li>
-      <li>Situação, <b>tipo de arquivo</b> (RAW, JPG; Vídeos e Áudios abrem só esses), estrelas (≥ = ≤), 2+ aves · <b>Nesta pasta</b> ou <b>Catálogo todo</b> · <kbd>Esc</kbd> no campo limpa.</li></ul></section>
-    <section><h3>Pastas (menu da esquerda)</h3><ul>
-      <li>Botão direito na pasta: <b>atualizar</b> (lê a pasta de novo, como o F5), identificar, identificar só as fotos novas, refazer a identificação (com o local da pasta, que dá para mudar ali mesmo), <b>renomear fotos</b> (data_hora + seu texto ou nome da ave + marca da câmera, com prévia), separar áudio e vídeo, abrir no Explorer, tirar do menu.</li>
-      <li>Local: com GPS, vale o GPS; sem GPS, escolha estado e cidade (antes de identificar, ou com o botão direito na pasta → 📍 Local). As subpastas herdam o local, menos as que têm o seu próprio.</li>
-      <li><b>⧉</b> ao lado da pasta: ver juntas as fotos das subpastas.</li>
-      <li>Campo no topo: buscar pasta pelo nome.</li></ul></section>
-    <section><h3>Mais espaço</h3><ul>
-      <li>Menu de pastas: <b>«</b> · barra de busca: <b>▴</b> (volta pelo “🔍 Busca”) · painel da direita: <b>»</b> · miniaturas: <b>▾</b>.</li>
-      <li>Com o painel recolhido, o teclado continua funcionando.</li></ul></section>
-    <section><h3>Cores das bolinhas</h3><ul>
-      <li><span class="ponto" style="display:inline-block;background:#7fd4a8"></span> confirmada ·
-        <span class="ponto" style="display:inline-block;background:#7aa7e0"></span> sem ave ·
-        <span class="ponto" style="display:inline-block;background:#f0c27a"></span> precisa confirmar ·
-        <span class="ponto" style="display:inline-block;background:#e8eaec"></span> espécie desconhecida ·
-        <span class="ponto" style="display:inline-block;background:#4a4f55"></span> pendente</li></ul></section>
+      <li>Clique no quadrado de cada ave para trocar.</li>
+      <li>Faltou uma ave? Botão direito na foto: <b>procurar de novo</b> ou <b>incluir marcação</b>.</li>
+      <li>Quadrado errado? Botão direito nele: <b>apagar marcação</b>.</li></ul></section>
+    <section><h3>Busca</h3><ul>
+      <li>Digite a ave, a família ou o local e tecle <kbd>Enter</kbd>.</li>
+      <li>Várias palavras: a foto precisa ter todas.</li>
+      <li>Filtre também por situação, tipo de arquivo, estrelas e 2+ aves.</li></ul></section>
+    <section><h3>Pastas</h3><ul>
+      <li>Botão direito na pasta: identificar, local, renomear e mais.</li>
+      <li><b>⧉</b> mostra junto as fotos das subpastas.</li>
+      <li>Vídeos aparecem entre as fotos (▶). Todos juntos: 🎞, no alto.</li></ul></section>
+    <section><h3>Tela</h3><ul>
+      <li>Esconda partes da tela com <b>«</b> <b>»</b> <b>▴</b> <b>▾</b>.</li>
+      <li><b>🏷 Tags desta foto</b>, à direita: o que está gravado nela.</li>
+      <li>Na grade: <kbd>Ctrl</kbd> ou <kbd>Shift</kbd> + clique seleciona várias.</li></ul></section>
+    <section><h3>Cores das bolinhas</h3><ul class="cores">
+      <li><span class="ponto" style="background:#7fd4a8"></span> confirmada</li>
+      <li><span class="ponto" style="background:#7aa7e0"></span> sem ave</li>
+      <li><span class="ponto" style="background:#e8eaec"></span> espécie desconhecida</li>
+      <li><span class="ponto" style="background:#f0c27a"></span> precisa confirmar</li>
+      <li><span class="ponto" style="background:#4a4f55"></span> pendente</li></ul></section>
   </div>
-  <div class="sobre">
-    <b style="color:var(--txt)">Bem-te-vi: catálogo de fotos</b> · versão <span id="versao"></span><br>
-    Sugere a espécie das aves nas suas fotos, você confirma, e as tags vão para o XMP, o padrão que os programas de fotos leem.
-    Tudo roda no seu computador; as fotos não saem dele. RAW nunca é alterado.<br>
-    Feito com: BioCLIP 2 (identificação, licença MIT) · YOLO11 da Ultralytics (detecção, AGPL-3.0) · ExifTool (metadados).
-    Dados: ocorrências de aves do GBIF.org · nomes em português e classificação do eBird.org (Cornell Lab of Ornithology) ·
-    municípios e mapa do IBGE. Lista completa em CREDITOS.md.<br>
-    Sugestões e dúvidas: <b style="color:var(--txt);user-select:all">bemtevireconhece@gmail.com</b><br>
-    Criado e mantido por <b style="color:var(--txt)">João Carlos Lopes Ferreira</b>.<br>
-    © 2026 João Carlos Lopes Ferreira. Software livre sob a licença GNU AGPL-3.0 (arquivo LICENSE), <b>sem nenhuma garantia</b>.
-    Você pode usar, estudar, modificar e redistribuir, mantendo o código aberto sob a mesma licença.
+  <h3 class="atalhos-tit">Atalhos do teclado</h3>
+  <div class="atalhos">
+    <div><kbd>Enter</kbd> confirmar</div>
+    <div><kbd>Shift</kbd> <kbd>Enter</kbd> confirmar a sequência</div>
+    <div><kbd>Del</kbd> desfazer</div>
+    <div><kbd>1</kbd>–<kbd>3</kbd> sugestões</div>
+    <div><kbd>4</kbd> digitar a espécie</div>
+    <div><kbd>5</kbd>–<kbd>7</kbd> recentes</div>
+    <div><kbd>F</kbd> espécie fora da lista</div>
+    <div><kbd>0</kbd> sem ave</div>
+    <div><kbd>N</kbd> espécie desconhecida</div>
+    <div><kbd>A</kbd> trocar de ave</div>
+    <div><kbd>?</kbd> conferir depois</div>
+    <div><kbd>Shift</kbd> <kbd>1</kbd>–<kbd>5</kbd> estrelas</div>
+    <div><kbd>Shift</kbd> <kbd>0</kbd> tirar estrelas</div>
+    <div><kbd>←</kbd> <kbd>→</kbd> mudar de foto</div>
+    <div><kbd>G</kbd> grade</div>
+    <div><kbd>F5</kbd> atualizar</div>
+    <div><kbd>F1</kbd> ajuda</div>
   </div>
 </dialog>
 
@@ -2609,13 +2634,15 @@ function boasVindasAoAbrir() {
 $('bvSempre').addEventListener('change', e => salvarLS('bemtevi.boasVindas', e.target.checked));
 $('cfgBoasVindas').addEventListener('change', e => salvarLS('bemtevi.boasVindas', e.target.checked));
 $('bvFechar').onclick = () => $('dlgBoasVindas').close();
-$('bvAjuda').onclick = () => { $('dlgBoasVindas').close(); $('btAjuda').click(); };
+$('bvAjuda').onclick = () => { $('dlgTutorial').showModal(); };
 $('bvAdd').onclick = () => { $('dlgBoasVindas').close(); $('btAddRaiz').click(); };
 
 /* Ajuda: botão "?" ou F1 */
 $('btAjuda').onclick = () => { $('versao').textContent = (C && C.versao) || ''; $('dlgAjuda').showModal(); };
 $('fecharAjuda').onclick = () => $('dlgAjuda').close();
-document.addEventListener('keydown', e => { if (e.key === 'F1') { e.preventDefault(); if (!$('dlgAjuda').open) $('btAjuda').click(); } });
+$('abrirTutorial').onclick = () => $('dlgTutorial').showModal();  // por cima: fechar volta para a Ajuda
+$('fecharTutorial').onclick = () => $('dlgTutorial').close();
+document.addEventListener('keydown', e => { if (e.key === 'F1') { e.preventDefault(); if (!$('dlgAjuda').open && !$('dlgTutorial').open) $('btAjuda').click(); } });
 
 document.addEventListener('keydown', e => {
   if (document.querySelector('dialog[open]') || e.ctrlKey || e.altKey || e.metaKey) return;
