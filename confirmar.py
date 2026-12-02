@@ -233,7 +233,7 @@ def criterios(d: dict) -> dict:
 # Desligado, o 2º sidecar (foto.CR3.xmp), depois de juntado ao foto.xmp, vai para a Lixeira.
 FAZER_BACKUP = False
 # Versão única: aparece no título da janela, no cabeçalho, na Ajuda e no nome do instalador (montar.ps1 lê daqui).
-VERSAO = "0.9 Beta 1"
+VERSAO = "0.9 Beta 2"
 
 
 def ler_json(arq: Path, padrao):
