@@ -100,6 +100,7 @@ da pasta do programa. Nas pastas de fotos só entra o `foto.xmp`.
 
 - **Local**: o GPS da foto (vira município pelo mapa do IBGE, no próprio computador); sem GPS,
   o estado e a cidade que você escolhe na tela (botão direito na pasta → "📍 Local").
+  As subpastas herdam esse local, menos as que têm um local próprio.
 - **Lista de espécies esperadas do estado** (registros públicos do GBIF, que inclui eBird e
   iNaturalist; espécies com 5+ registros). Se o modelo não achar nada nela, usa a lista do
   Brasil; se ainda não achar, mostra "fora do esperado". Se o modelo estiver muito seguro

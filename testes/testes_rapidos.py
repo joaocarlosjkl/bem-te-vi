@@ -346,6 +346,78 @@ def local_marcado_grava_sem_confirmar_e_nao_mexe_na_ave(d):
     assert sorted(hs(x(a))) == sorted(["Aves", "Aves|Passeriformes", "Pessoas|Ana"]) and not hs(x(b)), (hs(x(a)), hs(x(b)))
 
 
+def subpasta_de_teste(d: Path, rel: str, nomes: list[str], local=None, gps=None):
+    """Subpasta identificada de mentira dentro de d/fotos."""
+    pasta = d / "fotos" / rel
+    pasta.mkdir(parents=True, exist_ok=True)
+    area = C.catalogo.pasta_dados(pasta)
+    assert str(d) in str(area), "o teste não pode usar o catálogo de verdade"
+    area.mkdir(parents=True)
+    lista = [{"arquivo": n, "caminho": str(raw_falso(pasta, n)), "aves": [{"caixa": [0, 0, 9, 9], "sugestoes": []}],
+              "local_foto": (gps or {}).get(n)} for n in nomes]
+    (area / "resultados.json").write_text(json.dumps({"pasta": str(pasta), "fotos": lista, "local": local}), encoding="utf-8")
+    return str(pasta)
+
+
+@teste
+@com_catalogo_temporario
+def subpastas_herdam_o_local(d):
+    ab = lambda c: C.Pasta(c, TAX)
+    gps = {"uf": "SP", "uf_nome": "São Paulo", "municipio": "Campinas", "rotulo": "Campinas - SP"}
+    ouro = {"uf": "MG", "uf_nome": "Minas Gerais", "municipio": "Ouro Preto", "rotulo": "Ouro Preto - MG", "fonte": "digitado"}
+    dia1 = subpasta_de_teste(d, "Dia 1", ["a.CR3", "g.CR3"], gps={"g.CR3": gps})
+    neta = subpasta_de_teste(d, "Dia 1/Tarde", ["t.CR3"])
+    propria = subpasta_de_teste(d, "Própria", ["p.CR3"])
+    filha = subpasta_de_teste(d, "Própria/Filha", ["f.CR3"])
+    antiga = subpasta_de_teste(d, "Antiga", ["v.CR3"], local=ouro)  # escolhido só na identificação
+    refeita = subpasta_de_teste(d, "Refeita", ["r.CR3"], local={**ouro, "fonte": "herdado"})
+    ab(propria).definir_local({"texto": "Belo Horizonte MG"})
+    app = C.Catalogo.__new__(C.Catalogo)
+    app.tax, app.config, app._salvar = TAX, {}, lambda: None
+    app.atual = ab(str(d / "fotos"))  # a pasta de cima não tem fotos nem identificação
+    rot = lambda c: {f["arquivo"]: (f["local_usado"] or {}).get("rotulo") for f in ab(c).estado()["fotos"]}
+    assert rot(refeita) == {"r.CR3": None}, "herança que não existe mais não vale"
+
+    v = app.definir_local({"texto": "Leandro Ferreira MG", "previa": True})
+    assert (v["fotos"], v["pastas"], v["proprias"]) == (3, 3, 2) and rot(dia1)["a.CR3"] is None, v
+    r = app.definir_local({"texto": "Leandro Ferreira MG"})
+    nomes = lambda cs: sorted(Path(c).name for c in cs)
+    assert r["ok"] and nomes(r["herdaram"]) == ["a.CR3", "r.CR3", "t.CR3"], r["herdaram"]
+    LF, BH = "Leandro Ferreira - MG", "Belo Horizonte - MG"
+    assert rot(dia1) == {"a.CR3": LF, "g.CR3": "Campinas - SP"} and rot(neta) == {"t.CR3": LF}
+    assert rot(propria) == {"p.CR3": BH} and rot(filha) == {"f.CR3": BH}, "herda da mais próxima"
+    assert rot(antiga) == {"v.CR3": "Ouro Preto - MG"} and rot(refeita) == {"r.CR3": LF}
+    assert sorted(ab(dia1).estado()["local_por_gravar"]) == ["a.CR3"]
+    for c in (dia1, neta, refeita):
+        ab(c)._gravar(None)
+    xt = Path(neta) / "t.xmp"
+    assert sorted(hs(xt)) == sorted(LOCAL) and not (Path(dia1) / "g.xmp").exists()
+
+    p = ab(dia1)  # escolher o mesmo local na subpasta: continua herdando
+    p.definir_local({"texto": "Leandro Ferreira MG"})
+    assert not p.arq_local.exists() and p.local_manual["herdado_de"] == str(d / "fotos")
+    p.definir_local({"texto": "Campinas SP"})  # local próprio; a neta passa a herdar dela
+    assert rot(neta) == {"t.CR3": "Campinas - SP"}
+    p.definir_local({"texto": ""})  # tirou o próprio: volta a herdar
+    assert rot(dia1)["a.CR3"] == LF and rot(neta) == {"t.CR3": LF} and not ab(neta)._a_gravar()
+    ab(antiga).definir_local({"texto": ""})
+    assert rot(antiga) == {"v.CR3": LF}, "tirou o da identificação: herda"
+    ab(antiga)._gravar(None)
+
+    # com as subpastas juntas na tela (⧉): marca na pasta de cima e as outras herdam
+    app.atual = C.Visao(str(d / "fotos"), TAX)
+    r = app.definir_local({"texto": "Campinas SP"})
+    usados = {f["arquivo"]: f["local_usado"]["rotulo"] for f in r["fotos"]}
+    assert usados[str(Path("Própria/p.CR3"))] == BH and usados[str(Path("Dia 1/a.CR3"))] == "Campinas - SP", usados
+    app.definir_local({"texto": "Leandro Ferreira MG"})
+    app.atual = ab(str(d / "fotos"))
+    v = app.definir_local({"texto": "", "previa": True})
+    r = app.definir_local({"texto": ""})
+    assert nomes(r["herdaram"]) == ["a.CR3", "r.CR3", "t.CR3", "v.CR3"] and v["fotos"] == 4, (v, r["herdaram"])
+    ab(neta)._gravar(None)
+    assert not hs(xt) and rot(propria) == {"p.CR3": BH}, hs(xt)
+
+
 @teste
 @com_catalogo_temporario
 def estrela_nao_apaga_o_local_ja_gravado(d):

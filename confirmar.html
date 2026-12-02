@@ -612,7 +612,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <li>As fotos aparecem na hora. Clique em <b>Identificar</b> para receber as sugestões de espécie (dá para pausar).</li>
       <li>Confirme as espécies: a ave, as estrelas e o local são <b>gravados na hora</b>, sem botão. Desfazer (<kbd>Del</kbd>) tira a tag nova e devolve a que a foto tinha antes.</li>
       <li>Se um programa de fotos estiver aberto, a foto espera: feche-o e clique em <b>⚠ não gravada(s)</b>, no alto. Prefere revisar antes? Desligue em <b>⚙ Configurações</b> e use o botão <b>Gravar tags</b>.</li>
-      <li>Local: botão direito na pasta (vale para as fotos sem GPS) ou na foto (só ela).</li>
+      <li>Local: botão direito na pasta (vale para as fotos sem GPS; as subpastas herdam) ou na foto (só ela).</li>
       <li>As fotos (RAW e JPG) nunca são alteradas: as tags vão para o arquivo <b>foto.xmp</b> ao lado.</li></ul></section>
     <section><h3>Escolher e confirmar</h3><ul>
       <li>Clique no nome para <b>escolher</b> (a etiqueta na foto muda); clique no <b>✓</b> para <b>confirmar</b>. O ✓ também está na etiqueta de cada ave na foto e nas miniaturas da grade.</li>
@@ -641,7 +641,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <li>Situação, <b>tipo de arquivo</b> (RAW, JPG; Vídeos e Áudios abrem só esses), estrelas (≥ = ≤), 2+ aves · <b>Nesta pasta</b> ou <b>Catálogo todo</b> · <kbd>Esc</kbd> no campo limpa.</li></ul></section>
     <section><h3>Pastas (menu da esquerda)</h3><ul>
       <li>Botão direito na pasta: <b>atualizar</b> (lê a pasta de novo, como o F5), identificar, identificar só as fotos novas, refazer a identificação (com o local da pasta, que dá para mudar ali mesmo), <b>renomear fotos</b> (data_hora + seu texto ou nome da ave + marca da câmera, com prévia), separar áudio e vídeo, abrir no Explorer, tirar do menu.</li>
-      <li>Local: com GPS, vale o GPS; sem GPS, escolha estado e cidade (antes de identificar, ou com o botão direito na pasta → 📍 Local).</li>
+      <li>Local: com GPS, vale o GPS; sem GPS, escolha estado e cidade (antes de identificar, ou com o botão direito na pasta → 📍 Local). As subpastas herdam o local, menos as que têm o seu próprio.</li>
       <li><b>⧉</b> ao lado da pasta: ver juntas as fotos das subpastas.</li>
       <li>Campo no topo: buscar pasta pelo nome.</li></ul></section>
     <section><h3>Mais espaço</h3><ul>
@@ -684,7 +684,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
 const $ = id => document.getElementById(id);
 const COR = { confirmada: '#7fd4a8', precisa_confirmar: '#f0c27a', nao_identificado: '#e8eaec', sem_ave: '#7aa7e0' };
 const ROTULO = { sem_ave: 'Sem ave', nao_identificado: 'Espécie desconhecida', precisa_confirmar: 'Precisa confirmar' };
-const FONTE = { gps: 'pelo GPS da foto', 'nome do arquivo': 'pelo nome dos arquivos', digitado: 'escolhido por você' };
+const FONTE = { gps: 'pelo GPS da foto', 'nome do arquivo': 'pelo nome dos arquivos', digitado: 'escolhido por você', herdado: 'herdado da pasta de cima' };
 let E = null, atual = 0, escolha = null, resultadosBusca = [], ativoBusca = -1;
 let modo = 'uma', sel = new Set(), ultimoClique = null, usarSeq = true, gradeFeita = false;
 let OPS = [], REC = [], buscadas = [];  // buscadas: espécies achadas pela busca (vão para "Recentes")
@@ -1041,7 +1041,7 @@ $('arvore').addEventListener('contextmenu', async e => {
     itens.push(['atualizar', E.novas ? `📥 Identificar só as ${E.novas} foto(s) nova(s)${fila}` : '📥 Identificar fotos novas (nenhuma)', ocupada || !E.novas]);
     itens.push(['tudo', `♻️ Refazer a identificação…${fila}`, ocupada]);
   }
-  if (!E.busca && (nf || E.identificada)) itens.push(['local', `📍 Local: ${rotuloLocalPasta()}…`, false]);
+  if (!E.busca && (nf || E.identificada || E.tem_sub)) itens.push(['local', `📍 Local: ${rotuloLocalPasta()}…`, false]);
   if (nf) itens.push(['renomear', '✏️ Renomear fotos…', rodando && jobAqui()]);
   if (nMidias()) itens.push(['tocar', `▶️ Ver / ouvir ${rotuloMidias()}`, false]);
   if (nMidias()) itens.push(['midias', `🎞 Separar áudio e vídeo (${nMidias()})`, false]);
@@ -1230,11 +1230,15 @@ function desenharVazio() {
     <div class="msg erro" id="msgId">${falhou ? 'A última tentativa deu erro:' : ''}</div>
     ${falhou ? `<div class="log">${esc((j.ultimas || []).join('\n'))}</div>` : ''}`;
   if (posFila) return;
-  iniciarSeletor('id', localAntes);
+  localHerdadoNoSeletor = null;
+  iniciarSeletor('id', localAntes).then(() => {  // herdado e não mudado na tela: a pasta continua herdando
+    if ((E.local_manual || {}).herdado_de && localAntes === E.local_manual.rotulo) localHerdadoNoSeletor = lerSeletor('id');
+  });
   $('btIdentificar').onclick = async () => {
     const local = lerSeletor('id');
-    if (local) {  // o local escolhido fica marcado na pasta (a tag é gravada depois de identificar)
-      const rl = await api('/api/local', { texto: local });
+    if (local && local !== localHerdadoNoSeletor) {  // o local escolhido fica marcado na pasta (a tag é gravada depois de identificar)
+      const rl = await enviarLocal(local);
+      if (rl.cancelado) return;
       if (!rl.ok) { $('msgId').textContent = rl.erro || 'Erro'; return; }
       E.local_manual = rl.local_manual;
     }
@@ -1482,7 +1486,8 @@ async function refazerIdentificacao() {
   if (!await resp) return;
   const local = lerSeletor('rf');
   if (local !== inicial) {  // mudou o local: guarda como local da pasta (como o 📍 Local do botão direito)
-    const rl = await api('/api/local', { texto: local });
+    const rl = await enviarLocal(local);
+    if (rl.cancelado) return;
     if (!rl.ok) { avisar('Local não reconhecido', emHtml(rl.erro || 'Erro')); return; }
     if (local) C.ultimo_local = local;
     E.local_manual = rl.local_manual;
@@ -2060,7 +2065,7 @@ function painel() {
   else if (!L) { $('local').textContent = 'Não informado'; $('localFonte').textContent = 'Sem tag de local'; }
   else {
     $('local').textContent = L.municipio ? L.rotulo : (L.uf_nome || L.rotulo);
-    $('localFonte').textContent = FONTE[L.fonte] || 'detectado';
+    $('localFonte').textContent = L.herdado_de ? `herdado de “${nomeDe(L.herdado_de)}”` : FONTE[L.fonte] || 'detectado';
     $('localFonte').title = `Tag: ${(L.tags || []).slice(-1)[0] || ''}`.replaceAll('|', ' › ') + '\n' + $('candidatas').textContent;
   }
 
@@ -2674,24 +2679,40 @@ const lerSeletor = p => { const uf = $(p + 'Uf').value, c = $(p + 'Cid').value.t
 
 /* Local da pasta (botão direito na pasta → 📍 Local): estado + cidade, editável; vazio = tira */
 function rotuloLocalPasta() {
-  if (E.local_manual) return E.local_manual.rotulo;
-  if (E.local && E.local.fonte !== 'nome do arquivo') return E.local.rotulo + (E.local.fonte === 'gps' ? ' (GPS)' : '');
+  if (E.local_manual) return E.local_manual.rotulo + (E.local_manual.herdado_de ? ` (herdado de ${nomeDe(E.local_manual.herdado_de)})` : '');
+  if (localDaIdentificacao()) return E.local.rotulo + (E.local.fonte === 'gps' ? ' (GPS)' : '');
   return 'escolher';
+}
+/* Local que veio da identificação e ainda vale (herdado que não existe mais ou já tirado, não) */
+const localDaIdentificacao = () => E.local && (E.local.fonte === 'gps' || (E.local.fonte === 'digitado' && E.local_proprio)) ? E.local : null;
+var localHerdadoNoSeletor = null;
+/* Marca o local da pasta; as subpastas herdam (se isso mexe em fotos delas, pergunta antes) */
+async function enviarLocal(texto) {
+  const p = await api('/api/local', { texto, previa: true });
+  if (!p.ok) return p;
+  if (p.fotos && !await perguntar('As subpastas também mudam', `<p>${texto ? 'Este local vale também para as subpastas.' : 'As subpastas que herdam este local também mudam.'}
+      São <b>${p.fotos} foto(s)</b> em <b>${p.pastas} subpasta(s)</b>${gravarAuto ? ', e a tag delas muda agora' : ''}.</p>`
+      + (p.proprias ? `<p>${p.proprias} subpasta(s) com local próprio ficam como estão.</p>` : ''), texto ? 'Aplicar' : 'Tirar')) return { ok: false, cancelado: true };
+  const r = await api('/api/local', { texto });
+  if (r.ok && gravarAuto && r.herdaram.length) enviarGravacao(r.herdaram);
+  return r;
 }
 let localFoto = null;  // foto cujo local está sendo escolhido (null = a pasta)
 async function abrirLocal(foto) {
   localFoto = foto && foto.caminho ? foto : null;
   $('dlLocSel').innerHTML = seletorLocal('dl');
-  const atualL = localFoto ? (localFoto.local_usado || {}).rotulo : E.local_manual ? E.local_manual.rotulo : (E.local && E.local.fonte !== 'nome do arquivo' ? E.local.rotulo : '');
+  const atualL = localFoto ? (localFoto.local_usado || {}).rotulo : E.local_manual ? E.local_manual.rotulo : (localDaIdentificacao() || {}).rotulo || '';
   await iniciarSeletor('dl', atualL || ($('idUf') ? lerSeletor('id') : '') || C.ultimo_local || '');
   $('dlgLocalTitulo').textContent = localFoto ? 'Local desta foto' : `Local: ${nomeDe(E.pasta)}`;
   $('dlgLocalAjuda').innerHTML = (localFoto
     ? 'Escolha o estado e, se quiser, a cidade. Vale só para esta foto, mesmo que ela tenha GPS.'
-    : 'Escolha o estado e, se quiser, a cidade (digite para ver as sugestões). Vale para as fotos desta pasta que não têm GPS; as que têm GPS continuam com o local do GPS.')
+    : 'Escolha o estado e, se quiser, a cidade (digite para ver as sugestões). Vale para as fotos desta pasta que não têm GPS; as que têm GPS continuam com o local do GPS. <b>As subpastas herdam</b>, menos as que têm local próprio.')
     + (gravarAuto && E.identificada ? ' A tag é gravada na hora' + (localFoto ? '.' : ', também nas fotos ainda não confirmadas.') : '');
   $('msgLocal').textContent = '';
-  $('dlgLocalTirar').hidden = localFoto ? !localFoto.local_da_foto : !E.local_manual;
-  $('dlgLocalTirar').title = localFoto ? 'Volta a valer o GPS ou o local da pasta' : 'Volta a usar só o GPS (sem GPS: sem local)';
+  const herda = (E.local_manual || {}).herdado_de;
+  if (!localFoto && herda) $('dlgLocalAjuda').innerHTML = `Agora herda o local da pasta <b>${esc(nomeDe(herda))}</b>. Escolha outro se esta for diferente. ` + $('dlgLocalAjuda').innerHTML;
+  $('dlgLocalTirar').hidden = localFoto ? !localFoto.local_da_foto : !(E.local_manual ? !herda : E.local_proprio);
+  $('dlgLocalTirar').title = localFoto ? 'Volta a valer o GPS ou o local da pasta' : 'Volta a valer o GPS ou o local da pasta de cima (sem eles: sem local)';
   $('dlgLocal').showModal();
   $('dlUf').focus();
   $('dlCid').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); salvarLocal(); } });
@@ -2701,17 +2722,19 @@ $('dlgLocalTirar').onclick = () => salvarLocal('');
 async function salvarLocal(forcado) {
   const texto = typeof forcado === 'string' ? forcado : lerSeletor('dl');
   const foto = localFoto;
-  const r = foto ? await api('/api/local_foto', { arquivo: foto.arquivo, texto }) : await api('/api/local', { texto });
+  const r = foto ? await api('/api/local_foto', { arquivo: foto.arquivo, texto }) : await enviarLocal(texto);
+  if (r.cancelado) return;
   if (r.ok && texto && !foto) C.ultimo_local = texto;
   if (!r.ok) { $('msgLocal').textContent = r.erro || 'Erro'; return; }
   if (!E.identificada) {  // pasta ainda sem identificar: o local fica guardado e vale na identificação
     E.local_manual = r.local_manual;
     $('dlgLocal').close();
-    if ($('idUf')) iniciarSeletor('id', texto);
-    msg(texto ? `Local guardado: ${r.local_manual.rotulo}. Vale quando a pasta for identificada.` : 'Local tirado.', 'ok');
+    localHerdadoNoSeletor = null;
+    if ($('idUf')) iniciarSeletor('id', (r.local_manual || {}).rotulo || '');
+    msg(texto ? `Local guardado: ${r.local_manual.rotulo}. ` + (E.fotos_no_disco ? 'Vale quando a pasta for identificada; as subpastas herdam.' : 'As subpastas herdam.') : 'Local tirado.', 'ok');
     return;
   }
-  E.local_manual = r.local_manual;
+  E.local_manual = r.local_manual; E.local_proprio = r.local_proprio;
   const novo = new Map((r.fotos || []).map(x => [x.caminho, x]));
   (E.todas || E.fotos).forEach(f => { const x = novo.get(f.caminho); if (x) { f.local_usado = x.local_usado; f.local_da_foto = x.local_da_foto; } });
   E.pendentes_gravar = r.pendentes_gravar;
@@ -2781,7 +2804,9 @@ async function autoGravar(arquivos) {
   if (!gravarAuto || !arquivos.length || !E.identificada) return;
   const por = new Map((E.todas || E.fotos).map(f => [f.arquivo, f.caminho]));
   const caminhos = arquivos.map(a => por.get(a)).filter(Boolean);
-  if (!caminhos.length) return;
+  if (caminhos.length) await enviarGravacao(caminhos);
+}
+async function enviarGravacao(caminhos) {
   let r;
   enviandoGrav += caminhos.length; nGravando += caminhos.length; desenharGravar();  // já aparece "Gravando…"
   try { r = await api('/api/gravar_auto', { caminhos }); } catch { r = { ok: false }; }

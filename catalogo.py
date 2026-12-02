@@ -63,6 +63,18 @@ def pasta_dados(pasta: str | Path) -> Path:
     return PASTA_CATALOGO / "pastas" / f"{nome}_{cod}"
 
 
+def local_herdado(pasta: str) -> tuple[dict | None, bool]:
+    """Local que a pasta herda da pasta de cima mais próxima que tenha um, e se alguém mandou tirar
+    o local em alguma pasta no caminho (aí, sem outro local, as tags de local saem)."""
+    tirado = False
+    for cima in Path(normalizar(pasta)).parents:
+        j = _ler_json(pasta_dados(cima) / "local_manual.json", {}) or {}
+        if j.get("uf"):
+            return dict(j, herdado_de=str(cima)), tirado
+        tirado = tirado or bool(j.get("tirado"))
+    return None, tirado
+
+
 def eh_foto(nome: str) -> bool:
     return os.path.splitext(nome)[1].lower() in EXT_FOTOS
 

@@ -351,9 +351,7 @@ class Pasta:
         self.estrelas = ler_json(self.arq_est, {})
         # Local digitado na tela (vale para as fotos sem GPS)
         self.arq_local = self.saida / "local_manual.json"
-        local = ler_json(self.arq_local, None)
-        self.local_tirado = bool(local and local.get("tirado"))  # "Tirar o local": as tags de local saem
-        self.local_manual = None if self.local_tirado else local
+        self.ler_local()
         # Local marcado numa foto só (vale mais que o GPS e que o da pasta): {caminho: local ou {"tirado": true}}
         self.arq_locais = self.saida / "locais_fotos.json"
         self.locais_fotos = ler_json(self.arq_locais, {})
@@ -377,6 +375,22 @@ class Pasta:
     def identificada(self) -> bool:
         return bool(self.resultados)
 
+    def ler_local(self):
+        """Local da pasta: o marcado nela; sem ele (e sem local escolhido na identificação), o herdado
+        da pasta de cima ("herdado_de" diz de qual)."""
+        local = ler_json(self.arq_local, None) or {}
+        self.tirado_aqui = self.local_tirado = bool(local.get("tirado"))  # "Tirar o local": as tags de local saem
+        self.local_manual = None if self.tirado_aqui or not local else local
+        if not self.local_proprio():
+            self.local_manual, tirado = catalogo.local_herdado(self.pasta)
+            self.local_tirado = (self.local_tirado or tirado) and not self.local_manual
+
+    def local_proprio(self) -> bool:
+        """A pasta tem local só dela (não herda)?"""
+        if self.local_manual and not self.local_manual.get("herdado_de"):
+            return True
+        return (self.local_pasta() or {}).get("fonte") == "digitado" and not self.tirado_aqui
+
     # Decisões e gravações ficam guardadas pelo caminho completo da foto
     # (assim pastas diferentes com arquivos de mesmo nome não se misturam).
 
@@ -392,7 +406,11 @@ class Pasta:
         desta = self.locais_fotos.get(caminho) or {}
         if desta.get("uf"):
             return desta
-        return f.get("local_foto") or self.local_manual or self.local_pasta()
+        if f.get("local_foto") or self.local_manual:
+            return f.get("local_foto") or self.local_manual
+        loc = self.local_pasta()  # o da identificação; herdado ou já tirado não vale mais
+        fonte = (loc or {}).get("fonte")
+        return None if fonte == "herdado" or (fonte == "digitado" and self.tirado_aqui) else loc
 
     def local_marcado(self, caminho: str) -> bool:
         """A pessoa marcou o local desta foto (nela ou na pasta)? Aí a tag de local é gravada mesmo
@@ -435,8 +453,10 @@ class Pasta:
         a_gravar = self._a_gravar()
         # local marcado antes de identificar (ou fotos novas): a tela manda gravar ao abrir
         por_local = [self.por_caminho[c]["arquivo"] for c, _, tags, _ in a_gravar
-                     if tags and not self._decidida(c) and self.local_marcado(c)]
+                     if tags and self.local_marcado(c)
+                     and (not self._decidida(c) or (self.local_manual or {}).get("herdado_de"))]
         return {"pasta": self.pasta, "identificada": True, "local": self.local_pasta(), "fotos_sem_local": sem_local,
+                "local_proprio": self.local_proprio(),
                 "tem_sub": tem_subpastas(self.pasta),
                 "gerado_em": self.resultados.get("gerado_em"),
                 "local_manual": self.local_manual, "sequencias": self.resultados.get("sequencias", {}),
@@ -658,17 +678,23 @@ class Pasta:
 
         texto = (d.get("texto") or "").strip()
         if not texto:
-            self.local_manual, self.local_tirado = None, True
             with TRAVA:
                 salvar_json(self.arq_local, {"tirado": True})
         else:
             local = resolver_local(texto)
             if not local:
                 return {"ok": False, "erro": "Não reconheci o local. Ex.: Leandro Ferreira, Leandro Ferreira MG, MG."}
-            self.local_manual, self.local_tirado = dict(local, marcado=True), False
-            with TRAVA:
-                salvar_json(self.arq_local, self.local_manual)
+            h = self.local_manual or {}  # igual ao herdado: continua herdando
+            if not (h.get("herdado_de") and h.get("marcado") and h.get("rotulo") == local["rotulo"]):
+                with TRAVA:
+                    salvar_json(self.arq_local, dict(local, marcado=True))
+        self.ler_local()
         return {"ok": True, **self.estado()}
+
+    def por_gravar_do_local(self, tirando: bool) -> list[str]:
+        """Fotos cuja tag de local muda com o local que vale agora (marcado aqui ou herdado)."""
+        return [c for c, _, tags, _ in self._a_gravar()
+                if tags is not None and (tirando or self._decidida(c) or self.local_marcado(c))]
 
     def definir_local_foto(self, d: dict):
         """Local de uma foto só ("" = tira: volta a valer o GPS ou o local da pasta)."""
@@ -954,12 +980,13 @@ class Visao:
 
         # Lê os .xmp de todas as subpastas numa chamada só (depois cada uma acha o seu já lido)
         ler_xmp_varios([x for _, p in self.itens for xs in p.candidatos_xmp().values() for x in xs])
-        fotos, seqs, locais, datas = [], {}, set(), []
+        fotos, seqs, locais, datas, por_local = [], {}, set(), [], []
         for i, (rel, p) in enumerate(self.itens):
             est = p.estado()
             fotos += [self._pref(i, rel, p, f) for f in est["fotos"] if self.so is None or f["caminho"] in self.so]
             for g, s in est.get("sequencias", {}).items():
                 seqs[f"{i}:{g}"] = dict(s, fotos=[self._nome(rel, x) for x in s["fotos"]])
+            por_local += [] if self.busca else [self._nome(rel, a) for a in est["local_por_gravar"]]
             locais.add((est.get("local") or {}).get("rotulo"))
             datas.append(est.get("gerado_em") or "")
         fotos.sort(key=lambda f: (f.get("data") is None, f.get("data") or "", f["arquivo"]))
@@ -970,7 +997,9 @@ class Visao:
         return {"pasta": self.pasta, "identificada": True, "subpastas": not self.busca, "busca": self.busca,
                 "tem_sub": not self.busca,
                 "n_pastas": len(self.itens), "nao_identificadas": self.nao_identificadas,
-                "local": local, "gerado_em": max(datas), "local_manual": None, "sequencias": seqs,
+                "local": local, "gerado_em": max(datas), "sequencias": seqs, "local_por_gravar": por_local,
+                "local_manual": None if self.busca else self.raiz.local_manual,
+                "local_proprio": not self.busca and self.raiz.local_proprio(),
                 "midias": catalogo.midias_da_pasta(self.pasta),
                 "fotos_no_disco": sum(len(catalogo.fotos_da_pasta(p.pasta)) for _, p in self.itens),
                 "novas": r_est.get("novas", 0), "fotos": fotos, "pendentes_gravar": self._pendentes()}
@@ -1025,10 +1054,11 @@ class Visao:
         return {"ok": True, **self.estado()}
 
     def definir_local(self, d: dict):
+        r = self.raiz.definir_local(d)  # as subpastas herdam
+        if not r.get("ok"):
+            return r
         for _, p in self.itens:
-            r = p.definir_local(d)
-            if not r.get("ok"):
-                return r
+            p.ler_local()
         return {"ok": True, **self.estado()}
 
     def verificar(self):
@@ -1186,6 +1216,53 @@ class Catalogo:
         with GRAVANDO:
             pass
 
+    def definir_local(self, d: dict):
+        """Local da pasta aberta; as subpastas sem local próprio herdam. "previa": só conta o que muda
+        nelas. "herdaram": as fotos das subpastas que têm tag a gravar."""
+        from localidade import resolver_local
+
+        a = self.atual
+        if not a or (isinstance(a, Visao) and a.busca):
+            return {"ok": False, "erro": "Abra uma pasta antes."}
+        texto = (d.get("texto") or "").strip()
+        local = resolver_local(texto) if texto else None
+        if texto and not local:
+            return {"ok": False, "erro": "Não reconheci o local. Ex.: Leandro Ferreira, Leandro Ferreira MG, MG."}
+        local = dict(local, marcado=True, herdado_de=a.pasta) if local else catalogo.local_herdado(a.pasta)[0]
+        if d.get("previa"):
+            caminhos, pastas, proprias = self._herdeiras(a.pasta, local, not texto)
+            return {"ok": True, "fotos": len(caminhos), "pastas": pastas, "proprias": proprias}
+        self.lembrar_local(texto)
+        r = a.definir_local(d)
+        if r.get("ok"):
+            r["herdaram"] = self._herdeiras(a.pasta, local, not texto)[0]
+        return r
+
+    def _herdeiras(self, base: str, local: dict | None, tirando: bool):
+        """(fotos a gravar nas subpastas que herdam o local de `base`, quantas subpastas são essas,
+        quantas ficam de fora por terem local próprio)."""
+        caminhos, pastas, proprias = [], 0, 0
+        for d, subs, _ in os.walk(base):
+            subs[:] = sorted(s for s in subs if not s.startswith(".") and s.lower() not in catalogo.IGNORAR)
+            if d == base:
+                continue
+            area = catalogo.pasta_dados(d)
+            identificada = (area / "resultados.json").exists()
+            if not identificada and not (area / "local_manual.json").exists():
+                continue
+            p = Pasta(d, self.tax)
+            if p.local_manual and not p.local_manual.get("herdado_de"):
+                proprias += 1
+                subs[:] = []  # as de baixo herdam desta
+            elif p.local_proprio():  # local escolhido só na identificação
+                proprias += 1
+            elif identificada:
+                p.local_manual, p.local_tirado = local, tirando and not local
+                novas = p.por_gravar_do_local(tirando)
+                caminhos += novas
+                pastas += bool(novas)
+        return caminhos, pastas, proprias
+
     def lembrar_local(self, texto: str):
         """O último local escolhido vem preenchido na próxima pasta."""
         if texto and texto != self.config.get("ultimo_local"):
@@ -1311,18 +1388,21 @@ class Catalogo:
             return {"ok": False, "erro": f"Pasta não encontrada: {pasta}"}
         local = (d.get("local") or "").strip()
         if not local and not d.get("so") and not d.get("novas"):  # local escolhido no botão direito (pasta ainda sem identificar)
-            lm = ler_json(catalogo.pasta_dados(pasta) / "local_manual.json", None)
-            local = (lm or {}).get("rotulo") or ""
+            local = (Pasta(pasta, self.tax).local_manual or {}).get("rotulo") or ""
+        herdado = False
         if local:
             from localidade import resolver_local
 
             if not resolver_local(local):
                 return {"ok": False, "erro": "Não reconheci o local. Ex.: Leandro Ferreira, Leandro Ferreira MG, MG."}
-            self.lembrar_local(local)
+            lm = Pasta(pasta, self.tax).local_manual or {}
+            herdado = bool(lm.get("herdado_de")) and lm.get("rotulo") == resolver_local(local)["rotulo"]
+            if not herdado:
+                self.lembrar_local(local)
         cmd = [sys.executable, "-u", "-W", "ignore", str(AQUI / "identificar.py"), pasta,
                "--sem-perguntas", "--controle"]
         if local:
-            cmd += ["--local", local]
+            cmd += ["--local", local] + (["--local-herdado"] if herdado else [])
         so = d.get("so")  # só uma foto (botão direito > procurar aves de novo), mais sensível
         if so and os.path.dirname(so):  # foto de subpasta (com "Incluir subpastas"): roda na subpasta
             pasta, so = os.path.join(pasta, os.path.dirname(so)), os.path.basename(so)
@@ -1603,7 +1683,7 @@ def criar_handler(app: Catalogo):
                     "/api/gravar": lambda: self._pasta().gravar(d),
                     "/api/gravar_auto": lambda: app.gravar_auto(d),
                     "/api/local_foto": lambda: self._pasta().definir_local_foto(d),
-                    "/api/local": lambda: (app.lembrar_local((d.get("texto") or "").strip()), self._pasta().definir_local(d))[1],
+                    "/api/local": lambda: app.definir_local(d),
                     "/api/estrelas": lambda: self._pasta().definir_estrelas(d),
                     "/api/ave_manual": lambda: self._pasta().ave_manual(d),
                     "/api/conferir": lambda: self._pasta().marcar_conferir(d),

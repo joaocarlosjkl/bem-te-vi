@@ -196,7 +196,7 @@ def escolher_local(args, fotos: list[Path], locais_gps: list[dict]) -> dict | No
 
     if args.estado:
         return resolver_local(args.estado) or sys.exit(f"Estado desconhecido: {args.estado}")
-    if args.local is None and locais_gps and len(locais_gps) >= len(fotos) / 2:
+    if (args.local is None or args.local_herdado) and locais_gps and len(locais_gps) >= len(fotos) / 2:
         rot, _ = Counter(l["rotulo"] for l in locais_gps).most_common(1)[0]
         local = next(l for l in locais_gps if l["rotulo"] == rot)
         print(f"Localidade pelo GPS das fotos: {local['rotulo']} ({len(locais_gps)} de {len(fotos)} fotos com GPS)")
@@ -216,7 +216,7 @@ def escolher_local(args, fotos: list[Path], locais_gps: list[dict]) -> dict | No
         local = resolver_local(texto)
         if not local:
             sys.exit(f"Localidade não reconhecida: {texto}")
-        return local
+        return dict(local, fonte="herdado") if args.local_herdado else local
     # O local não é deduzido do nome dos arquivos ou das pastas: dá muito engano
     # (ex.: "Serra Sagrada" viraria o município de Serra-ES). Sem GPS e sem local escolhido: lista do Brasil.
     print("Sem GPS e sem local escolhido: usando a lista do Brasil. Escolha o local na tela para melhorar.")
@@ -285,6 +285,8 @@ def main():
                     help="confiança mínima para contar uma 2ª, 3ª... ave na mesma foto")
     ap.add_argument("--yolo", default="yolo11x.pt", help="modelo YOLO (yolo11n.pt é mais rápido)")
     ap.add_argument("--local", help='localidade: cidade ou estado (ex.: "Leandro Ferreira", "MG")')
+    ap.add_argument("--local-herdado", action="store_true",
+                    help="o --local veio da pasta de cima (a maioria das fotos com GPS vale mais)")
     ap.add_argument("--estado", help="sigla do estado (ex.: MG); atalho para --local")
     ap.add_argument("--min-registros", type=int, default=5,
                     help="registros mínimos no GBIF para a espécie entrar numa lista (padrão: 5)")
