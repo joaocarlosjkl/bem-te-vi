@@ -601,7 +601,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <li>Também: <i>Psittacidae</i> (família) · <i>beija-flor em Leandro Ferreira</i>.</li>
       <li>Situação, estrelas (≥ = ≤), 2+ aves · <b>Nesta pasta</b> ou <b>Catálogo todo</b> · <kbd>Esc</kbd> no campo limpa.</li></ul></section>
     <section><h3>Pastas (menu da esquerda)</h3><ul>
-      <li>Botão direito na pasta: <b>atualizar</b> (lê a pasta de novo, como o F5), identificar, identificar só as fotos novas, identificar tudo de novo, <b>renomear fotos</b> (data_hora + seu texto + marca da câmera, com prévia), separar áudio e vídeo, abrir no Explorer, tirar do menu.</li>
+      <li>Botão direito na pasta: <b>atualizar</b> (lê a pasta de novo, como o F5), identificar, identificar só as fotos novas, refazer a identificação (com o local da pasta, que dá para mudar ali mesmo), <b>renomear fotos</b> (data_hora + seu texto + marca da câmera, com prévia), separar áudio e vídeo, abrir no Explorer, tirar do menu.</li>
       <li>Local: com GPS, vale o GPS; sem GPS, escolha estado e cidade (antes de identificar, ou com o botão direito na pasta → 📍 Local).</li>
       <li><b>⧉</b> ao lado da pasta: ver juntas as fotos das subpastas.</li>
       <li>Campo no topo: buscar pasta pelo nome.</li></ul></section>
@@ -974,7 +974,7 @@ $('arvore').addEventListener('contextmenu', async e => {
   if (!E.identificada && nf) itens.push(['identificar', `🔍 Identificar as ${nf} fotos${fila}`, ocupada]);
   if (E.identificada) {
     itens.push(['atualizar', E.novas ? `📥 Identificar só as ${E.novas} foto(s) nova(s)${fila}` : '📥 Identificar fotos novas (nenhuma)', ocupada || !E.novas]);
-    itens.push(['tudo', `♻️ Identificar tudo de novo${fila}`, ocupada]);
+    itens.push(['tudo', `♻️ Refazer a identificação…${fila}`, ocupada]);
   }
   if (!E.busca && (nf || E.identificada)) itens.push(['local', `📍 Local: ${rotuloLocalPasta()}…`, false]);
   if (nf) itens.push(['renomear', '✏️ Renomear fotos…', rodando && jobAqui()]);
@@ -998,7 +998,7 @@ $('menuPasta').addEventListener('click', async e => {
   if (a === 'identificar') { const bt = $('btIdentificar'); if (bt) bt.click(); }
   else if (a === 'recarregar') atualizarTela();
   else if (a === 'atualizar') atualizarPasta();
-  else if (a === 'tudo') identificarTudoDeNovo();
+  else if (a === 'tudo') refazerIdentificacao();
   else if (a === 'midias') separarMidias();
   else if (a === 'renomear') abrirRenomear();
   else if (a === 'local') abrirLocal();
@@ -1378,17 +1378,35 @@ async function atualizarPasta() {
   if (!r.ok) { avisar('Não deu para atualizar', emHtml(r.erro || 'Erro')); return; }
   aposIdentificar(r); desenharCabecalho();
 }
-async function identificarTudoDeNovo() {
-  // Local para refazer: o escolhido em "alterar" ou o que já estava escolhido na pasta
+async function refazerIdentificacao() {
+  // Local: já vem o que estava escolhido na pasta; dá para mudar aqui mesmo
   const L = E.local, manter = E.local_manual ? E.local_manual.rotulo : (L && L.fonte === 'digitado' ? L.rotulo : '');
   const novas = (E.fotos_no_disco || 0) - E.fotos.length;
   const texto = (novas > 0 ? `• Inclui ${novas} foto(s) que entraram na pasta depois.\n` : '') +
     `• As decisões já feitas (confirmadas, sem ave…) são mantidas.\n` +
     `• As sugestões e as sequências são refeitas.\n` +
-    `• Local: ${manter ? manter + ' (o escolhido antes)' : 'pelo GPS das fotos; sem GPS, lista do Brasil todo (escolha antes no botão direito → 📍 Local, se quiser)'}.\n` +
     `\nLeva cerca de 1,5 s por foto; dá para pausar no menu à esquerda. Enquanto isso, pode continuar confirmando.`;
-  if (!await perguntar(`Identificar de novo as ${E.fotos_no_disco} fotos?`, emHtml(texto), 'Identificar')) return;
-  const r = await api('/api/identificar', { caminho: E.pasta, local: manter });
+  const html = `<b style="color:var(--txt)">📍 Local das fotos</b>` + seletorLocal('rf') +
+    `<div class="ajuda" style="margin:4px 0 12px">Vale para as fotos sem GPS (as com GPS usam o GPS). Sem estado: lista de espécies do Brasil todo.</div>` +
+    emHtml(texto);
+  const resp = perguntar(`Refazer a identificação das ${E.fotos_no_disco} fotos?`, html, 'Refazer');
+  await iniciarSeletor('rf', manter);
+  const inicial = lerSeletor('rf');
+  $('rfCid').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('pgOk').click(); } });
+  if (!await resp) return;
+  const local = lerSeletor('rf');
+  if (local !== inicial) {  // mudou o local: guarda como local da pasta (como o 📍 Local do botão direito)
+    const rl = await api('/api/local', { texto: local });
+    if (!rl.ok) { avisar('Local não reconhecido', emHtml(rl.erro || 'Erro')); return; }
+    if (local) C.ultimo_local = local;
+    E.local_manual = rl.local_manual;
+    const novo = new Map((rl.fotos || []).map(x => [x.caminho, x]));
+    (E.todas || E.fotos).forEach(f => { const x = novo.get(f.caminho); if (x) f.local_usado = x.local_usado; });
+    E.pendentes_gravar = rl.pendentes_gravar;
+    E.fotos_sem_local = rl.fotos_sem_local;
+    desenharCabecalho(); mostrar();
+  }
+  const r = await api('/api/identificar', { caminho: E.pasta, local });
   if (!r.ok) { msg(r.erro || 'Erro', 'erro'); return; }
   aposIdentificar(r); desenharCabecalho();
 }
@@ -2569,7 +2587,7 @@ async function salvarLocal(forcado) {
   $('dlgLocal').close();
   desenharCabecalho();
   mostrar();
-  msg(r.local_manual ? 'Local atualizado. Para as sugestões usarem a lista deste estado, use “Identificar tudo de novo” (botão direito na pasta).' : 'Local atualizado.', 'ok');
+  msg(r.local_manual ? 'Local atualizado. Para as sugestões usarem a lista deste estado, use “Refazer a identificação” (botão direito na pasta).' : 'Local atualizado.', 'ok');
 }
 $('dlgLocalSalvar').onclick = () => salvarLocal();
 
