@@ -559,6 +559,25 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
   </div>
 </dialog>
 
+<dialog id="dlgBoasVindas">
+  <div class="boas-vindas" style="margin-top:0">
+    <div class="logo" title="Logo provisório">🐦</div>
+    <h1>Bem-te-vi</h1>
+    <p class="sub" style="margin:0">catálogo de fotos de aves · <span id="bvVersao"></span></p>
+    <ol class="passos">
+      <li><span>1</span><div><b>Adicione uma pasta</b> de fotos no menu à esquerda.</div></li>
+      <li><span>2</span><div><b>Identifique</b>: o programa procura as aves e sugere a espécie de cada uma.</div></li>
+      <li><span>3</span><div><b>Confirme</b> com o <b>✓</b> e clique em <b>Gravar tags</b>: a espécie fica gravada junto de cada foto.</div></li>
+    </ol>
+  </div>
+  <label style="justify-content:center;cursor:pointer"><input type="checkbox" id="bvSempre"> Mostrar esta tela sempre que o programa abrir</label>
+  <div class="linha-bts">
+    <button class="bt" type="button" id="bvAjuda">? Ajuda</button>
+    <button class="bt" type="button" id="bvAdd">+ Adicionar pasta</button>
+    <button class="bt bt-verde" type="button" id="bvFechar">Começar</button>
+  </div>
+</dialog>
+
 <dialog id="dlgConfig">
   <h2>Configurações</h2>
   <div class="cfg-grupo">
@@ -568,6 +587,10 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <label><input type="radio" name="tema" value="claro"> Claro</label>
       <label><input type="radio" name="tema" value="sistema"> Igual ao Windows</label>
     </div>
+  </div>
+  <div class="cfg-grupo" style="margin-top:12px">
+    <b>Ao abrir o programa</b>
+    <div class="cfg-opcoes"><label><input type="checkbox" id="cfgBoasVindas"> Mostrar a tela de boas-vindas</label></div>
   </div>
   <div class="linha-bts"><button class="bt bt-verde" type="button" id="cfgFechar">Fechar</button></div>
 </dialog>
@@ -1138,23 +1161,18 @@ function desenharVazio() {
   if (mdAberta) return;  // vendo os vídeos/áudios: não redesenha por baixo
   const v = $('vazio'), j = JOB;
   v.hidden = false;
-  if (!E.pasta) {  // boas-vindas
+  if (!E.pasta) {  // nenhuma pasta aberta
     v.className = 'vazio'; v.dataset.pasta = '';
     const tem = C && C.raizes && C.raizes.length;
     v.innerHTML = `<div class="boas-vindas">
       <div class="logo" title="Logo provisório">🐦</div>
-      <h1>Bem-te-vi</h1><p class="sub">catálogo de fotos de aves</p>
-      <ol class="passos">
-        <li><span>1</span><div><b>Adicione uma pasta</b> de fotos ${tem ? '(já tem pastas no menu à esquerda)' : 'no botão abaixo'}.</div></li>
-        <li><span>2</span><div><b>Identifique</b>: o programa procura as aves e sugere a espécie de cada uma.</div></li>
-        <li><span>3</span><div><b>Confirme</b> com o <b>✓</b> e clique em <b>Gravar tags</b>: a espécie fica gravada junto de cada foto.</div></li>
-      </ol>
+      <p class="sub">${tem ? 'Clique numa pasta no menu à esquerda para começar.' : 'Adicione uma pasta de fotos para começar.'}</p>
       <div class="linha" style="justify-content:center">
-        ${tem ? '<span class="sub">Clique numa pasta no menu à esquerda para começar.</span>' : '<button class="bt bt-verde" type="button" id="bvAdd">+ Adicionar pasta de fotos</button>'}
-        <button class="bt" type="button" id="bvAjuda">? Ajuda</button>
+        ${tem ? '' : '<button class="bt bt-verde" type="button" id="vzAdd">+ Adicionar pasta de fotos</button>'}
+        <button class="bt" type="button" id="vzComo">Como começar</button>
       </div></div>`;
-    if ($('bvAdd')) $('bvAdd').onclick = () => $('btAddRaiz').click();
-    $('bvAjuda').onclick = () => $('btAjuda').click();
+    if ($('vzAdd')) $('vzAdd').onclick = () => $('btAddRaiz').click();
+    $('vzComo').onclick = abrirBoasVindas;
     return;
   }
   const arqs = E.arquivos || [];
@@ -1543,6 +1561,7 @@ async function inicio() {
   C = await api('/api/catalogo');
   $('versaoCab').textContent = C.versao || '';
   document.title = `Bem-te-vi ${C.versao || ''}`.trim();
+  boasVindasAoAbrir();
   JOB = C.job;
   fimVisto = Math.max(0, ...((JOB && JOB.fim) || []).map(x => x.n));  // as que terminaram antes de abrir a tela não contam
   // Abre na árvore o caminho até a última pasta usada
@@ -2515,10 +2534,31 @@ window.addEventListener('pywebviewready', aplicarTema);
 aplicarTema();
 $('btConfig').onclick = () => {
   for (const r of document.querySelectorAll('#cfgTema input')) r.checked = r.value === tema;
+  $('cfgBoasVindas').checked = querBoasVindas();
   $('dlgConfig').showModal();
 };
 $('cfgTema').addEventListener('change', e => { tema = e.target.value; salvarLS('bemtevi.tema', tema); aplicarTema(); });
 $('cfgFechar').onclick = () => $('dlgConfig').close();
+
+/* Boas-vindas: abre junto com o programa; a caixinha (nela ou em Configurações) liga e desliga */
+function querBoasVindas() { return lerLS('bemtevi.boasVindas', true); }
+function abrirBoasVindas() {
+  $('bvVersao').textContent = 'versão ' + ((C && C.versao) || '');
+  $('bvSempre').checked = querBoasVindas();
+  if (!$('dlgBoasVindas').open) $('dlgBoasVindas').showModal();
+  $('bvFechar').focus();
+}
+/* Só ao abrir o programa: recarregar a página (Ctrl+F5) não mostra de novo */
+function boasVindasAoAbrir() {
+  let vista = false;
+  try { vista = !!sessionStorage.getItem('bemtevi.bvVista'); sessionStorage.setItem('bemtevi.bvVista', '1'); } catch {}
+  if (!vista && querBoasVindas()) abrirBoasVindas();
+}
+$('bvSempre').addEventListener('change', e => salvarLS('bemtevi.boasVindas', e.target.checked));
+$('cfgBoasVindas').addEventListener('change', e => salvarLS('bemtevi.boasVindas', e.target.checked));
+$('bvFechar').onclick = () => $('dlgBoasVindas').close();
+$('bvAjuda').onclick = () => { $('dlgBoasVindas').close(); $('btAjuda').click(); };
+$('bvAdd').onclick = () => { $('dlgBoasVindas').close(); $('btAddRaiz').click(); };
 
 /* Ajuda: botão "?" ou F1 */
 $('btAjuda').onclick = () => { $('versao').textContent = (C && C.versao) || ''; $('dlgAjuda').showModal(); };
