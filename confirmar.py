@@ -178,6 +178,11 @@ def especies_da_foto(f: dict, so_confirmadas: bool) -> list[dict]:
 
 def casa_busca(f: dict, c: dict) -> bool:
     """A foto (como sai de Pasta.estado) passa pelos critérios da busca?"""
+    tipo = c.get("tipo")  # tipo de arquivo: "raw" ou "jpg" (JPG inclui PNG e TIFF)
+    if tipo:
+        ext = os.path.splitext(f.get("caminho") or "")[1].lower()
+        if ext not in (catalogo.EXT_RAW if tipo == "raw" else catalogo.EXT_JPG):
+            return False
     decidida = bool(f.get("decisao"))
     if (c["situacao"] == "confirmadas" and not decidida) or (c["situacao"] == "pendentes" and decidida):
         return False
@@ -211,7 +216,7 @@ def criterios(d: dict) -> dict:
     est = d.get("estrelas")
     return {"termos": termos, "local": local, "situacao": d.get("situacao") or "",
             "estrelas": int(est) if est not in (None, "") else None, "op": d.get("op") or ">=",
-            "varias": bool(d.get("varias"))}
+            "varias": bool(d.get("varias")), "tipo": d.get("tipo") if d.get("tipo") in ("raw", "jpg") else ""}
 # Cópia do .xmp (e do JPG) antes de alterar. Desligado por padrão.
 # Desligado, o 2º sidecar (foto.CR3.xmp), depois de juntado ao foto.xmp, vai para a Lixeira.
 FAZER_BACKUP = False

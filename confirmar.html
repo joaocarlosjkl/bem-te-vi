@@ -381,6 +381,10 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     <select class="campo campo-peq" id="bSit" title="Situação">
       <option value="">Todas</option><option value="confirmadas">Confirmadas</option><option value="pendentes">Pendentes</option>
     </select>
+    <select class="campo campo-peq" id="bTipo" title="Tipo de arquivo (JPG inclui também PNG e TIFF)">
+      <option value="">Todos os tipos</option><option value="raw">RAW</option><option value="jpg">JPG</option>
+      <option value="video">Vídeos</option><option value="audio">Áudios</option>
+    </select>
     <span class="grupo-est" title="Estrelas">
       <select class="campo campo-peq" id="bOp"><option value=">=">≥</option><option value="=">=</option><option value="<=">≤</option></select>
       <select class="campo campo-peq" id="bEst"><option value="">★ qualquer</option><option value="0">sem estrela</option>
@@ -599,7 +603,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     <section><h3>Busca e filtros</h3><ul>
       <li>Digite e tecle <kbd>Enter</kbd> para virar etiqueta; junte várias (a foto precisa ter todas). Ex.: <i>pardal</i> + <i>rolinha</i> + <i>Leandro Ferreira</i>.</li>
       <li>Também: <i>Psittacidae</i> (família) · <i>beija-flor em Leandro Ferreira</i>.</li>
-      <li>Situação, estrelas (≥ = ≤), 2+ aves · <b>Nesta pasta</b> ou <b>Catálogo todo</b> · <kbd>Esc</kbd> no campo limpa.</li></ul></section>
+      <li>Situação, <b>tipo de arquivo</b> (RAW, JPG; Vídeos e Áudios abrem só esses), estrelas (≥ = ≤), 2+ aves · <b>Nesta pasta</b> ou <b>Catálogo todo</b> · <kbd>Esc</kbd> no campo limpa.</li></ul></section>
     <section><h3>Pastas (menu da esquerda)</h3><ul>
       <li>Botão direito na pasta: <b>atualizar</b> (lê a pasta de novo, como o F5), identificar, identificar só as fotos novas, refazer a identificação (com o local da pasta, que dá para mudar ali mesmo), <b>renomear fotos</b> (data_hora + seu texto + marca da câmera, com prévia), separar áudio e vídeo, abrir no Explorer, tirar do menu.</li>
       <li>Local: com GPS, vale o GPS; sem GPS, escolha estado e cidade (antes de identificar, ou com o botão direito na pasta → 📍 Local).</li>
@@ -700,6 +704,7 @@ function salvarLS(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } ca
 
 async function carregar(semFiltro) {
   fecharMidias();  // estava vendo os vídeos: volta (outra pasta ou "← Fotos")
+  if (tipoMidia()) { $('bTipo').value = ''; marcarBotaoBusca(); }  // o filtro Vídeos/Áudios vale só enquanto a vista está aberta
   E = await api('/api/estado');
   E.sequencias = E.sequencias || {};
   E.fotos = E.fotos || [];
@@ -731,11 +736,26 @@ async function carregar(semFiltro) {
 }
 
 /* ---------- Busca e filtros ---------- */
-let escopo = 'pasta', timerB = null, buscando = false;
+let escopo = 'pasta', timerB = null, buscando = false, tipoMudou = false;
 let ETQ = [];  // etiquetas da busca: {rotulo, valor} — todas precisam bater
 const critB = () => ({ texto: $('bTexto').value.trim(), etiquetas: ETQ.map(e => e.valor), situacao: $('bSit').value,
-  op: $('bOp').value, estrelas: $('bEst').value, varias: $('bVarias').checked });
-const temCrit = c => !!(c.texto || c.etiquetas.length || c.situacao || c.estrelas !== '' || c.varias);
+  op: $('bOp').value, estrelas: $('bEst').value, varias: $('bVarias').checked, tipo: tipoFoto() });
+const temCrit = c => !!(c.texto || c.etiquetas.length || c.situacao || c.estrelas !== '' || c.varias || c.tipo);
+/* Tipo de arquivo: RAW/JPG filtram as fotos; Vídeos/Áudios abrem a vista de vídeos e áudios só com esse tipo */
+const tipoFoto = () => ['raw', 'jpg'].includes($('bTipo').value) ? $('bTipo').value : '';
+const tipoMidia = () => ['video', 'audio'].includes($('bTipo').value) ? $('bTipo').value : '';
+$('bTipo').addEventListener('change', async () => {
+  const t = $('bTipo').value;
+  if (tipoMidia()) {
+    if (!E || !E.pasta || E.busca) { $('bTipo').value = ''; msg('Vídeos e áudios: abra uma pasta (a busca no catálogo é só de fotos).', 'erro'); buscar(); return; }
+    await abrirMidias(undefined, t);
+    marcarBotaoBusca(); $('bLimpar').hidden = !mdAberta && !temCrit(critB());
+    return;
+  }
+  if (mdAberta) { await carregar(true); $('bTipo').value = t; }  // saindo de Vídeos/Áudios: volta às fotos
+  tipoMudou = true;
+  buscar();
+});
 
 function desenharEtq() {
   $('bEtq').innerHTML = ETQ.map((e, i) => `<span class="etq" title="${esc(e.valor)}">${esc(e.rotulo)}<button type="button" data-x="${i}" title="Tirar">×</button></span>`).join('');
@@ -788,6 +808,7 @@ function filtrarPasta(caminhos) {
 }
 
 async function buscar() {
+  const mudouTipo = tipoMudou; tipoMudou = false;
   const c = critB(), ativa = temCrit(c);
   $('btSoPend').classList.toggle('on', c.situacao === 'pendentes');
   $('btSoPend').textContent = c.situacao === 'pendentes' ? '✓ Só pendentes' : 'Só pendentes';
@@ -815,9 +836,13 @@ async function buscar() {
       if (!E || !E.identificada) { $('bInfo').textContent = 'Abra uma pasta já identificada, ou busque no “Catálogo todo”.'; return; }
       const r = await api('/api/buscar_fotos', { ...c, escopo });
       if (!r.ok) { $('bInfo').textContent = r.erro || 'Erro'; return; }
-      if (!r.total && c.situacao === 'pendentes' && !c.texto && !c.etiquetas.length && c.estrelas === '' && !c.varias) {
+      if (!r.total && c.situacao === 'pendentes' && !c.texto && !c.etiquetas.length && c.estrelas === '' && !c.varias && !c.tipo) {
         $('bSit').value = ''; buscando = false; buscar();
         msg('Nenhuma foto pendente nesta pasta: todas já foram decididas.', 'ok'); return;
+      }
+      if (!r.total && mudouTipo && c.tipo) {  // escolheu RAW/JPG e não há nenhum: avisa e volta para "Todos os tipos"
+        $('bTipo').value = ''; buscando = false; buscar();
+        msg(`Nenhuma foto ${c.tipo.toUpperCase()} ${temCrit({ ...c, tipo: '' }) ? 'com estes filtros ' : ''}nesta pasta.`, 'erro'); return;
       }
       if (!r.total) {  // nada bate: se já havia um filtro, ele fica (ex.: ainda digitando a próxima palavra)
         if (E.todas) { $('bInfo').textContent = 'Nada bate com tudo isso; mantendo o resultado anterior.'; return; }
@@ -839,6 +864,8 @@ async function voltarDaBusca(redesenhar = true) {
 function limparBusca() {
   ETQ = []; desenharEtq(); fecharSug();
   $('bTexto').value = ''; $('bSit').value = ''; $('bEst').value = ''; $('bOp').value = '>='; $('bVarias').checked = false;
+  if (tipoMidia()) { $('bTipo').value = ''; carregar(true).then(buscar); return; }
+  $('bTipo').value = '';
   buscar();
 }
 $('bTexto').addEventListener('input', () => {
@@ -1023,7 +1050,7 @@ function recolher(qual, sim) {
 }
 /* Botão "🔍 Busca" do cabeçalho (com a barra recolhida): verde quando há filtro ligado */
 function marcarBotaoBusca() {
-  const ativo = temCrit(critB()) || !!(E && E.busca);
+  const ativo = temCrit(critB()) || !!tipoMidia() || !!(E && E.busca);
   $('abrirBusca').classList.toggle('com-filtro', ativo);
   $('abrirBusca').textContent = ativo ? '🔍 Busca (filtro ativo)' : '🔍 Busca';
 }
@@ -1229,15 +1256,21 @@ const tamanhoTxt = b => b >= 1 << 30 ? (b / (1 << 30)).toFixed(1) + ' GB' : b >=
 const duracaoTxt = s => s == null ? '' : `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 const miniMidia = m => m.tipo === 'video' ? `/api/mini_midia?nome=${encodeURIComponent(m.nome)}` : '';
 /* Abre a vista de vídeos/áudios da pasta aberta. `sozinha`: a pasta não tem fotos (sem botão "← Fotos") */
-async function abrirMidias(sozinha) {
+async function abrirMidias(sozinha, tipo) {
   if (typeof sozinha !== 'boolean') sozinha = !((E.arquivos || []).length || (E.fotos || []).length);
   MIDIAS = await api('/api/midias');
-  if (!Array.isArray(MIDIAS) || !MIDIAS.length) { msg('Nenhum vídeo ou áudio direto nesta pasta.', 'erro'); return; }
+  if (Array.isArray(MIDIAS) && tipo) MIDIAS = MIDIAS.filter(m => m.tipo === tipo);  // filtro "Tipo" da barra de busca
+  if (!Array.isArray(MIDIAS) || !MIDIAS.length) {
+    msg(tipo ? `Nenhum ${tipo === 'video' ? 'vídeo' : 'áudio'} direto nesta pasta.` : 'Nenhum vídeo ou áudio direto nesta pasta.', 'erro');
+    if (tipo) { $('bTipo').value = ''; marcarBotaoBusca(); }
+    return;
+  }
+  if (!tipo && tipoMidia()) $('bTipo').value = '';  // 🎞 abre tudo: o filtro de tipo sai
   mdAberta = true; mdAtual = 0;
   ['principal', 'vazio', 'fila', 'btModo', 'btGravar', 'contador'].forEach(id => $(id).hidden = true);
   $('vistaMidia').hidden = false;
   $('mdVoltar').hidden = !!sozinha;
-  $('mdTitulo').textContent = `🎞 ${rotuloMidias() || MIDIAS.length + ' arquivo(s)'}`;
+  $('mdTitulo').textContent = tipo ? `🎞 ${MIDIAS.length} ${tipo === 'video' ? 'vídeo(s)' : 'áudio(s)'}` : `🎞 ${rotuloMidias() || MIDIAS.length + ' arquivo(s)'}`;
   $('mdGrade').innerHTML = MIDIAS.map((m, i) => `<button type="button" class="tile md-tile ${m.tipo}" data-md="${i}" title="${esc(m.nome)}">
       <div class="md-img" ${m.tipo === 'video' ? `data-src="${esc(miniMidia(m))}"` : ''}>${m.tipo === 'audio' ? '🎵' : ''}${m.duracao != null ? `<span class="md-dur">${duracaoTxt(m.duracao)}</span>` : ''}</div>
       <div class="md-nome">${esc(m.nome)}</div></button>`).join('');

@@ -274,6 +274,9 @@ def busca_varios_termos_local_e_estrelas(d):
     pend = foto(decisao=False, sug={"cientifico": PARDAL[0], "nome": PARDAL[1], "familia": PARDAL[2], "ordem": PARDAL[3]})
     assert C.casa_busca(pend, c(texto="pardal")) and not C.casa_busca(pend, c(texto="pardal", situacao="confirmadas"))
     assert C.casa_busca(pend, c(situacao="pendentes")) and not C.casa_busca(duas, c(situacao="pendentes"))
+    raw, jpg = dict(so_pardal, caminho="C:/x/a.CR3"), dict(so_pardal, caminho="C:/x/b.JPG")  # tipo de arquivo
+    assert C.casa_busca(raw, c(tipo="raw")) and not C.casa_busca(jpg, c(tipo="raw"))
+    assert C.casa_busca(jpg, c(tipo="jpg")) and not C.casa_busca(raw, c(tipo="jpg")) and C.casa_busca(raw, c(tipo="video"))
 
 
 # ---------------------------------------------------------------- execução

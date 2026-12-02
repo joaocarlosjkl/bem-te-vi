@@ -80,8 +80,8 @@ do código, `Bem-te-vi.bat` abre a mesma tela no navegador, ou `pythonw janela.p
   dentro da foto) e grava nos campos de estrelas mais usados.
 - **Sem ave** (`0`), **ave, espécie desconhecida** (`N`), **🚩 conferir depois** (`?`).
 - **Busca e filtros**: `tuim`, `Psittacidae`, `pardal e rolinha` (as duas na mesma foto),
-  `beija-flor em Leandro Ferreira` (espécie + local), estrelas ≥ = ≤, "2+ aves"; nesta pasta
-  ou no catálogo todo.
+  `beija-flor em Leandro Ferreira` (espécie + local), tipo de arquivo (RAW, JPG, vídeos, áudios),
+  estrelas ≥ = ≤, "2+ aves"; nesta pasta ou no catálogo todo.
 - **Incluir subpastas** (⧉ no menu): mostra juntas as fotos da pasta e das subpastas.
 - **Vídeos e áudios**: os vídeos da pasta aparecem entre as fotos, pela hora, e tocam no lugar da
   foto; o selo 🎞 abre todos os vídeos e áudios juntos (um por vez ou grade), tocados dentro do programa.
