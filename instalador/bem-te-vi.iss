@@ -3,16 +3,19 @@
 ; das fontes oficiais pelo preparar.py, logo depois de copiar os arquivos.
 ; Montar: powershell -File instalador\montar.ps1   (prepara build\app e chama o ISCC)
 
-#define Versao "0.9"
+; A versão vem do confirmar.py (VERSAO): o montar.ps1 passa /DVersao e /DVersaoArq
+#ifndef Versao
+  #error Monte pelo instalador\montar.ps1 (ele passa a versão)
+#endif
 
 [Setup]
 AppId={{9960B6FC-1D33-4016-88EF-72520AD8895C}
 AppName=Bem-te-vi
 AppVersion={#Versao}
-AppVerName=Bem-te-vi {#Versao} (teste)
+AppVerName=Bem-te-vi {#Versao}
 AppPublisher=João Carlos Lopes Ferreira
 AppCopyright=© 2026 João Carlos Lopes Ferreira
-UninstallDisplayName=Bem-te-vi: catálogo de fotos
+UninstallDisplayName=Bem-te-vi {#Versao}: catálogo de fotos
 ; Instala só para o usuário: não pede administrador e a pasta do programa pode ser gravada
 ; (o catálogo, os modelos e as listas ficam dentro dela).
 PrivilegesRequired=lowest
@@ -21,7 +24,7 @@ DefaultGroupName=Bem-te-vi
 DisableProgramGroupPage=yes
 LicenseFile=..\LICENSE
 OutputDir=..\build
-OutputBaseFilename=Bem-te-vi-{#Versao}-instalador
+OutputBaseFilename=Bem-te-vi-{#VersaoArq}-instalador
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern

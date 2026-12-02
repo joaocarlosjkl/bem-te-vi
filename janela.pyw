@@ -16,7 +16,6 @@ from pathlib import Path
 
 AQUI = Path(__file__).parent
 PORTA = 8766  # diferente da versão de desenvolvimento (Bem-te-vi.bat usa 8765)
-TITULO = "Bem-te-vi: catálogo de fotos"
 
 os.chdir(AQUI)
 sys.path.insert(0, str(AQUI))
@@ -38,12 +37,13 @@ def main():
     preparar_se_preciso()
     import confirmar
 
+    titulo = f"Bem-te-vi {confirmar.VERSAO}: catálogo de fotos"
     srv = confirmar.iniciar_servidor(PORTA)
     if srv is None:
         import ctypes
 
         ctypes.windll.user32.MessageBoxW(0, "Outro programa está usando a porta do Bem-te-vi. Reinicie o computador e tente de novo.",
-                                         TITULO, 0x10)
+                                         titulo, 0x10)
         return
     url = f"http://127.0.0.1:{PORTA}/"
     try:
@@ -68,7 +68,7 @@ def main():
             barra["escura"] = bool(escura)
             barra_escura()
 
-    janela = webview.create_window(TITULO, url, width=1440, height=900, min_size=(1000, 640), maximized=True,
+    janela = webview.create_window(titulo, url, width=1440, height=900, min_size=(1000, 640), maximized=True,
                                    background_color="#16181b", text_select=True, js_api=Api())
 
     def atender():
@@ -84,7 +84,7 @@ def main():
         app = srv.app
         rodando = (app.job and app.job.get("rodando")) or app.fila
         if rodando and not janela.create_confirmation_dialog(
-                TITULO, "Há uma identificação em andamento. Se fechar, ela para (dá para continuar depois).\n\nFechar mesmo assim?"):
+                titulo, "Há uma identificação em andamento. Se fechar, ela para (dá para continuar depois).\n\nFechar mesmo assim?"):
             return False
         return True
 

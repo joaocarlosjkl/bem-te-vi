@@ -131,7 +131,9 @@ dialog.fg[open]{display:flex}
 dialog.fg img{flex:1;min-height:0;width:100%;object-fit:contain;background:var(--fundo);border-radius:8px}
 .log{font-family:Consolas,monospace;font-size:11px;color:var(--fraco);white-space:pre-wrap;max-height:170px;overflow:auto;background:var(--fundo);border-radius:6px;padding:8px}
 header{display:flex;flex-wrap:wrap;align-items:center;gap:16px;padding:14px 24px;border-bottom:1px solid var(--borda)}
-.titulo{font-weight:600;font-size:16px}
+.titulo{font-weight:600;font-size:16px;white-space:nowrap}
+.versao-cab{font-weight:600;font-size:11px;margin-left:6px;padding:2px 7px;border-radius:999px;color:var(--ambar-txt);background:var(--ambar-bg)}
+.versao-cab:empty{display:none}
 .pasta{color:var(--txt);font-weight:500;flex:1 1 120px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sub{color:var(--sub)}
 .bt{background:var(--btn);border:1px solid var(--borda2);border-radius:8px;padding:10px 14px;font-size:14px}
@@ -345,7 +347,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
 <body>
 <div class="app">
   <header>
-    <div class="titulo">Bem-te-vi: catálogo de fotos</div>
+    <div class="titulo">Bem-te-vi: catálogo de fotos <span class="versao-cab" id="versaoCab" title="Versão do programa"></span></div>
     <div class="pasta" id="pasta"></div>
     <div class="sub" id="contador"></div>
     <span class="selos" id="selos"></span>
@@ -1539,6 +1541,8 @@ function vigiarJob() {
 
 async function inicio() {
   C = await api('/api/catalogo');
+  $('versaoCab').textContent = C.versao || '';
+  document.title = `Bem-te-vi ${C.versao || ''}`.trim();
   JOB = C.job;
   fimVisto = Math.max(0, ...((JOB && JOB.fim) || []).map(x => x.n));  // as que terminaram antes de abrir a tela não contam
   // Abre na árvore o caminho até a última pasta usada

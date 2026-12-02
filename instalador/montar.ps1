@@ -46,6 +46,11 @@ Write-Host '3/4 ExifTool'
 Copy-Item $exiftool (Join-Path $app 'exiftool') -Recurse
 
 Write-Host '4/4 Instalador (Inno Setup)'
-& $iscc /Q (Join-Path $PSScriptRoot 'bem-te-vi.iss')
+# A versão (ex.: "0.9 Beta 1") vem do confirmar.py; no nome do arquivo vira "0.9-beta1"
+$py = [IO.File]::ReadAllText((Join-Path $raiz 'confirmar.py'))
+if ($py -notmatch '(?m)^VERSAO = "([^"]+)"') { throw 'VERSAO não encontrada no confirmar.py' }
+$versao = $Matches[1]
+$versaoArq = $versao.ToLower() -replace ' beta ', '-beta' -replace '\s+', '-'
+& $iscc /Q "/DVersao=$versao" "/DVersaoArq=$versaoArq" (Join-Path $PSScriptRoot 'bem-te-vi.iss')
 if ($LASTEXITCODE) { throw "ISCC falhou ($LASTEXITCODE)" }
 Get-ChildItem $build -Filter '*.exe' | ForEach-Object { '{0}  {1:N1} MB' -f $_.Name, ($_.Length / 1MB) }
