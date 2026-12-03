@@ -53,7 +53,7 @@ Name: "{group}\Desinstalar o Bem-te-vi"; Filename: "{uninstallexe}"
 Name: "{userdesktop}\Bem-te-vi"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\janela.pyw"""; WorkingDir: "{app}"; IconFilename: "{app}\bem-te-vi.ico"; AppUserModelID: "BemTeVi.CatalogoDeFotos"; Tasks: atalho
 
 [Run]
-Filename: "{app}\python\python.exe"; Parameters: """{app}\preparar.py"""; WorkingDir: "{app}"; StatusMsg: "Baixando bibliotecas e modelos (veja a janela preta)..."; Flags: waituntilterminated
+Filename: "{app}\python\python.exe"; Parameters: """{app}\preparar.py"""; WorkingDir: "{app}"; StatusMsg: "Baixando o que falta. Pode demorar: acompanhe pela outra janela que abriu."; Flags: waituntilterminated
 Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\janela.pyw"""; WorkingDir: "{app}"; Description: "Abrir o Bem-te-vi"; Flags: postinstall nowait skipifsilent
 
 [Code]

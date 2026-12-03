@@ -28,7 +28,7 @@ standard XMP tags. Runs locally on Windows. Interface in Portuguese.*
 Baixe e rode o `Bem-te-vi-0.9-beta2-instalador.exe` (~36 MB). Ele não pede senha de administrador
 e instala só para o seu usuário. Já vem com o Python e o ExifTool.
 
-Logo depois de copiar os arquivos, uma janela preta baixa o resto, das fontes oficiais (uns
+Logo depois de copiar os arquivos, uma segunda janela baixa o resto, das fontes oficiais (uns
 2,5 GB, uma vez só): as bibliotecas (PyTorch etc.), os modelos YOLO11 e BioCLIP 2, as listas de
 espécies do GBIF, os nomes do eBird e o mapa de municípios do IBGE. Se faltar o runtime do
 Visual C++ no Windows, ele é baixado do site da Microsoft (o Windows pede permissão). Depois
