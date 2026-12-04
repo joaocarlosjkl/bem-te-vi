@@ -88,8 +88,10 @@ begin
     '•  Você pode usar, copiar, modificar e redistribuir.' + #13#10 +
     '•  Se redistribuir, mantenha a mesma licença e ofereça o código-fonte.' + #13#10 +
     '•  Ele é oferecido sem nenhuma garantia.' + #13#10 +
-    '•  Suas fotos não saem do seu computador.' + #13#10 + #13#10 +
-    '© 2026 João Carlos Lopes Ferreira. Licença GNU AGPL-3.0: o texto completo, em inglês, está abaixo e no arquivo LICENSE, na pasta do programa.';
+    '•  Suas fotos não saem do seu computador.' + #13#10 +
+    '•  A instalação baixa cerca de 2,5 GB (uma vez só): deixe a internet ligada até o fim.' + #13#10 +
+    '•  Depois de instalado, o programa funciona sem internet (offline).' + #13#10 + #13#10 +
+    '© 2026 João Carlos Lopes Ferreira. Abaixo está o texto oficial da licença (GNU AGPL-3.0), que é em inglês; ele também fica no arquivo LICENSE, na pasta do programa.';
   Resumo.AdjustHeight();
 
   WizardForm.LicenseMemo.Top := Resumo.Top + Resumo.Height + ScaleY(10);
