@@ -474,6 +474,92 @@ def fila_de_gravacao(d):
     assert len(app.gravacao(0)["feitas"]) >= 12
 
 
+def catalogo_de_teste(p):
+    import threading
+
+    app = C.Catalogo.__new__(C.Catalogo)
+    app.tax, app.atual, app.grav_trava, app.job = TAX, p, threading.Lock(), None
+    app.grav_fila, app.grav_agora, app.grav_rodando, app.grav_feitas, app.grav_n, app.grav_erro = {}, [], False, [], 0, None
+    return app
+
+
+@teste
+@com_catalogo_temporario
+def deletar_para_descartadas(d):
+    p = pasta_de_teste(d, ["a.CR3", "b.CR3", "b.JPG", "c.CR3"])
+    pasta, app = Path(p.pasta), catalogo_de_teste(p)
+    cam = lambda n: str(pasta / n)
+    for n in ("a.xmp", "a.CR3.xmp", "b.xmp", "c.xmp"):
+        (pasta / n).write_text("x " + n, encoding="utf-8")
+    antes = sha(pasta / "a.CR3")
+    p.decidir(dict(JOAO, arquivos=["a.CR3", "b.JPG"]))
+    p.gravadas = {cam("b.JPG"): {"tags": ["Aves"]}, cam("b.CR3"): {"tags": ["Aves"]}}
+    C.salvar_json(p.arq_grav, p.gravadas)
+    app.grav_fila = {(p.pasta, cam("a.CR3")): None, (p.pasta, cam("c.CR3")): None}
+
+    C.programa_de_fotos_aberto = lambda: True  # programa de fotos aberto: não deleta
+    assert not app.deletar({"caminhos": [cam("a.CR3")], "destino": "descartadas"})["ok"] and (pasta / "a.CR3").exists()
+    C.programa_de_fotos_aberto = lambda: False
+    fora = raw_falso(d, "fora.CR3")  # foto que não está na tela: não deleta
+    assert not app.deletar({"caminhos": [str(fora)], "destino": "descartadas"})["ok"] and fora.exists()
+
+    r = app.deletar({"caminhos": [cam("a.CR3"), cam("b.CR3")], "destino": "descartadas"})
+    desc = pasta / "Descartadas"
+    assert r["ok"] and len(r["feitas"]) == 2 and not r["erros"], r
+    assert sorted(x.name for x in desc.iterdir()) == ["a.CR3", "a.CR3.xmp", "a.xmp", "b.CR3", "b.xmp"]
+    assert sha(desc / "a.CR3") == antes and (desc / "b.xmp").read_text(encoding="utf-8") == "x b.xmp"
+    assert sorted(x.name for x in pasta.iterdir() if x.is_file()) == ["b.JPG", "c.CR3", "c.xmp"]
+    assert r["sem_xmp"] == [cam("b.JPG")] and cam("b.JPG") not in C.ler_json(p.arq_grav, {})  # a outra do par
+    assert [k[1] for k in app.grav_fila] == [cam("c.CR3")]
+    for q in (p, C.Pasta(p.pasta, TAX)):  # some da tela, também ao reabrir
+        e = q.estado()
+        assert [f["arquivo"] for f in e["fotos"]] == ["b.JPG", "c.CR3"] and e["novas"] == 0
+    assert C.catalogo._resumo(p.pasta)["decididas"] == 1 and not C.catalogo._resumo(p.pasta)["pode_juntar"]
+    assert not C.tem_subpastas(p.pasta)  # Descartadas não entra no ⧉
+
+    raw_falso(pasta, "a.CR3").write_bytes(b"outra")  # mesmo nome: nada é substituído
+    (pasta / "a.xmp").write_text("novo", encoding="utf-8")
+    app.atual = p = C.Pasta(p.pasta, TAX)
+    assert p.estado()["fotos"][0]["decisao"]["nome"] == JOAO["nome"], "voltou para a pasta: volta com a decisão"
+    r = app.deletar({"caminhos": [cam("a.CR3")], "destino": "descartadas"})
+    assert r["feitas"] and sha(desc / "a.CR3") == antes and (desc / "a_2.CR3").read_bytes() == b"outra"
+    assert (desc / "a_2.xmp").read_text(encoding="utf-8") == "novo" and (desc / "a.xmp").read_text(encoding="utf-8") == "x a.xmp"
+
+    with open(cam("c.CR3"), "rb"):  # arquivo em uso: fica tudo no lugar
+        r = app.deletar({"caminhos": [cam("c.CR3")], "destino": "descartadas"})
+    assert not r["feitas"] and len(r["erros"]) == 1 and (pasta / "c.CR3").exists() and (pasta / "c.xmp").exists()
+
+
+@teste
+@com_catalogo_temporario
+def deletar_para_lixeira(d):
+    import descartar
+    import taxonomia
+
+    p = pasta_de_teste(d, ["a.CR3", "b.CR3", "ç ã.CR3"])
+    pasta, app = Path(p.pasta), catalogo_de_teste(p)
+    (pasta / "a.xmp").write_text("x", encoding="utf-8")
+    cs = [str(pasta / n) for n in ("a.CR3", "ç ã.CR3")]
+    tinha = descartar.tem_lixeira
+    try:
+        descartar.tem_lixeira = lambda x: False  # disco sem Lixeira: não apaga
+        r = app.deletar({"caminhos": cs, "destino": "lixeira"})
+        assert not r["feitas"] and len(r["erros"]) == 2 and (pasta / "a.CR3").exists() and (pasta / "a.xmp").exists()
+    finally:
+        descartar.tem_lixeira = tinha
+    real, enviados = descartar.para_lixeira, []
+    descartar.para_lixeira = lambda xs: enviados.append([x.name for x in xs]) or [x for x in xs if x.name == "ç ã.CR3"]
+    try:  # uma não foi: o .xmp dela também não vai
+        (pasta / "ç ã.xmp").write_text("x", encoding="utf-8")
+        r = descartar.deletar([Path(c) for c in cs], "lixeira")
+        assert enviados == [["a.CR3", "ç ã.CR3"], ["ç ã.CR3"], ["a.xmp"]] and [f.name for f in r["feitas"]] == ["a.CR3"] and len(r["erros"]) == 1
+    finally:
+        descartar.para_lixeira = real
+    if taxonomia.tem_lixeira(pasta):  # de verdade, com arquivos criados aqui
+        r = app.deletar({"caminhos": cs, "destino": "lixeira"})
+        assert len(r["feitas"]) == 2 and sorted(x.name for x in pasta.iterdir()) == ["b.CR3"], r
+
+
 @teste
 def programas_abertos_lidos_do_windows(d):
     nomes = C.processos_abertos()

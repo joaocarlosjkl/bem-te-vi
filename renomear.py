@@ -87,6 +87,8 @@ def planejar(pasta: str, texto: str, aves: dict[str, str] | None = None) -> dict
     itens, usados, por_segundo = [], set(), {}
     antigos = {f.name.lower() for _, _, g, _, _ in ordem for f in g}  # só as que vão mudar de nome
     parados = {Path(x["arquivo"]).stem.lower() for x in pulados}  # o foto.xmp delas não pode ser pisado
+    # nome de foto deletada fica reservado: o que sabemos dela está guardado por esse nome
+    parados |= {Path(c).stem.lower() for c in catalogo.fotos_fora(catalogo.pasta_dados(pasta))}
     for data, _, g, marca, pedaco in ordem:
         base = data.strftime("%Y%m%d_%H%M%S")
         n = por_segundo.get(base, 0)

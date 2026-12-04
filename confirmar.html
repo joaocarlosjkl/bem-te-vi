@@ -534,7 +534,10 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
   <button type="button" data-acao="local">📍 Local desta foto…</button>
   <button type="button" data-acao="copiar">📋 Copiar a foto</button>
   <button type="button" data-acao="explorer">📂 Abrir no Explorer</button>
+  <hr class="sep-menu">
+  <button type="button" data-acao="deletar">🗑 Deletar foto</button>
 </div>
+<div class="menu-ctx" id="menuDel" hidden><button type="button" id="menuDelBt"></button></div>
 
 <dialog id="dlgFoto" class="fg">
   <div class="linha">
@@ -608,6 +611,15 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     <div class="ajuda" style="margin-top:6px">Desligado: nada é gravado até você clicar em “Gravar tags”, no alto da tela.</div>
   </div>
   <div class="cfg-grupo" style="margin-top:12px">
+    <b>Ao deletar fotos</b>
+    <div class="cfg-opcoes" id="cfgDel">
+      <label><input type="radio" name="delDestino" value="descartadas"> Mover para a pasta “Descartadas”</label>
+      <label><input type="radio" name="delDestino" value="lixeira"> Mover para a Lixeira</label>
+    </div>
+    <div class="cfg-opcoes"><label><input type="checkbox" id="cfgDelPerguntar"> Perguntar antes de deletar</label></div>
+    <div class="ajuda" style="margin-top:6px">A pasta “Descartadas” é criada dentro da pasta da foto. O arquivo .xmp vai junto.</div>
+  </div>
+  <div class="cfg-grupo" style="margin-top:12px">
     <b>Ao abrir o programa</b>
     <div class="cfg-opcoes"><label><input type="checkbox" id="cfgBoasVindas"> Mostrar a tela de boas-vindas</label></div>
   </div>
@@ -664,6 +676,10 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <li>Esconda partes da tela com <b>«</b> <b>»</b> <b>▴</b> <b>▾</b>.</li>
       <li><b>🏷 Tags desta foto</b>, à direita: o que está gravado nela.</li>
       <li>Na grade: <kbd>Ctrl</kbd> ou <kbd>Shift</kbd> + clique seleciona várias.</li></ul></section>
+    <section><h3>Deletar fotos</h3><ul>
+      <li>Botão direito na foto → <b>🗑 Deletar</b>, ou a tecla <kbd>Del</kbd>.</li>
+      <li>Com várias selecionadas na grade, deleta todas.</li>
+      <li>Vão para a pasta “Descartadas” ou para a Lixeira: escolha em <b>⚙ Configurações</b>.</li></ul></section>
     <section><h3>Cores das bolinhas</h3><ul class="cores">
       <li><span class="ponto" style="background:#7fd4a8"></span> confirmada</li>
       <li><span class="ponto" style="background:#7aa7e0"></span> sem ave</li>
@@ -675,7 +691,8 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
   <div class="atalhos">
     <div><kbd>Enter</kbd> confirmar</div>
     <div><kbd>Shift</kbd> <kbd>Enter</kbd> confirmar a sequência</div>
-    <div><kbd>Del</kbd> desfazer</div>
+    <div><kbd>Ctrl</kbd> <kbd>Z</kbd> desfazer a confirmação</div>
+    <div><kbd>Del</kbd> deletar a foto</div>
     <div><kbd>1</kbd>–<kbd>3</kbd> sugestões</div>
     <div><kbd>4</kbd> digitar a espécie</div>
     <div><kbd>5</kbd>–<kbd>7</kbd> recentes</div>
@@ -991,7 +1008,7 @@ function htmlNo(n, raiz) {
   return `<div class="no${raiz ? ' raiz' : ''}${C.atual && mesma(C.atual, n.caminho) ? ' ativo' : ''}" data-c="${esc(n.caminho)}" title="${esc(n.caminho)}">
     <button type="button" class="seta" data-seta tabindex="-1">${n.tem_sub ? (ab ? '▾' : '▸') : ''}</button>
     <span class="nome">${esc(n.nome)}</span>${cont}
-    ${n.tem_sub ? `<button type="button" class="sub-tog${comSub.has(n.caminho) ? ' on' : ''}" data-sub
+    ${n.pode_juntar ? `<button type="button" class="sub-tog${comSub.has(n.caminho) ? ' on' : ''}" data-sub
       title="${comSub.has(n.caminho) ? 'Subpastas incluídas: clique para ver só esta pasta' : 'Incluir as fotos das subpastas (ver todas juntas)'}">⧉</button>` : ''}</div>` +
     (ab ? `<div class="filhos">${filhos.get(n.caminho).map(f => htmlNo(f, false)).join('')}</div>` : '');
 }
@@ -1559,6 +1576,13 @@ $('fgFechar').onclick = () => $('dlgFoto').close();
 $('dlgFoto').addEventListener('keydown', e => {
   if (e.key === 'ArrowLeft') { verFoto(fgI - 1); e.preventDefault(); }
   else if (e.key === 'ArrowRight') { verFoto(fgI + 1); e.preventDefault(); }
+  else if (e.key === 'Delete' && !e.repeat) {  // deleta e mostra a seguinte
+    const a = E.arquivos[fgI], i = fgI;
+    deletarFotos([{ arquivo: a, caminho: caminhoGaleria(a) }]).then(ok => {
+      if (!ok || !$('dlgFoto').open) return;
+      if ((E.arquivos || []).length) verFoto(Math.min(i, E.arquivos.length - 1)); else $('dlgFoto').close();
+    });
+  }
 });
 
 /* ---------- Fila de identificação: uma pasta por vez; as outras esperam a vez ---------- */
@@ -1983,6 +2007,7 @@ $('menuCtx').addEventListener('click', async e => {
   }
   if (b.dataset.acao === 'restaurar') { apagarQuadrado(true); return; }
   if (b.dataset.acao === 'local') { abrirLocal(E.fotos[atual]); return; }
+  if (b.dataset.acao === 'deletar') { deletarFotos([E.fotos[atual]]); return; }
   if (b.dataset.acao === 'copiar' || b.dataset.acao === 'explorer') {
     const f = E.fotos[atual];
     const copiar = b.dataset.acao === 'copiar';
@@ -1998,6 +2023,99 @@ $('menuCtx').addEventListener('click', async e => {
   aposIdentificar(r); desenharCabecalho();
   if (!r.na_fila) msg('Procurando aves nesta foto (uns 15 segundos)…', 'ok');
 });
+
+/* ---------- Deletar fotos: botão direito (foto, grade, galeria) ou Del. Destino e pergunta: ⚙ Configurações ---------- */
+function delDestino() { return lerLS('bemtevi.delDestino', 'descartadas') === 'lixeira' ? 'lixeira' : 'descartadas'; }
+function delPerguntar() { return lerLS('bemtevi.delPerguntar', true); }
+const naDescartadas = c => /[\\/]descartadas[\\/][^\\/]+$/i.test(c);
+const caminhoGaleria = a => E.pasta.replace(/[\\/]+$/, '') + '\\' + a;  // pasta ainda não identificada
+let deletando = false;
+/* fotos: [{caminho, arquivo}]. Devolve true se saiu alguma */
+async function deletarFotos(fotos) {
+  if (deletando || !fotos.length) return false;
+  deletando = true;
+  try {
+    const n = fotos.length, jaLa = fotos.some(f => naDescartadas(f.caminho)), lixo = jaLa || delDestino() === 'lixeira';
+    const onde = lixo ? 'a <b>Lixeira</b>' : 'a pasta <b>“Descartadas”</b>';
+    // quem deleta de dentro de "Descartadas" manda para a Lixeira: aí sempre pergunta
+    if ((jaLa || delPerguntar()) && !await perguntar(n > 1 ? `Deletar ${n} fotos?` : 'Deletar esta foto?',
+      `<p style="margin:0">${n > 1 ? `As <b>${n}</b> fotos vão` : `<b>${esc(nomeDe(fotos[0].caminho))}</b> vai`} para ${onde}, com o arquivo .xmp.</p>`, 'Deletar')) return false;
+    if (n > 1) msg('Deletando…');
+    const pasta = E.pasta;
+    let r;
+    try { r = await api('/api/deletar', { caminhos: fotos.map(f => f.caminho), destino: lixo ? 'lixeira' : 'descartadas' }); }
+    catch { r = { ok: false, erro: 'O programa não respondeu.' }; }
+    if (!r.ok) { msg(r.erro || 'Erro', 'erro'); return false; }
+    if (E.pasta === pasta) tirarDeletadas(r);
+    if (r.feitas.length) {  // contagem e a pasta Descartadas no menu
+      const aberta = C.atual;
+      await recarregarArvore();
+      C.atual = aberta; desenharArvore();
+    }
+    const k = r.feitas.length, para = lixo ? 'a Lixeira' : 'a pasta “Descartadas”';
+    if (r.erros.length) msg(`${k ? `${k} foto(s) deletada(s). ` : ''}${r.erros.length > 1 ? `${r.erros.length} com erro. ` : ''}${r.erros[0]}`, 'erro');
+    else msg(k > 1 ? `${k} fotos foram para ${para}.` : `A foto foi para ${para}.`, 'ok');
+    return k > 0;
+  } finally { deletando = false; }
+}
+/* As deletadas saem da tela, sem reabrir a pasta */
+function tirarDeletadas(r) {
+  const fora = new Set(r.feitas), semXmp = new Set(r.sem_xmp);
+  if (!fora.size) return;
+  if (!E.identificada) {
+    E.arquivos = (E.arquivos || []).filter(a => !fora.has(caminhoGaleria(a)));
+    E.fotos_no_disco = E.arquivos.length;
+    $('vazio').dataset.pasta = '';
+    const t = $('vazio').scrollTop; desenharVazio(); $('vazio').scrollTop = t;
+    return;
+  }
+  const fica = f => !fora.has(f.caminho), primeira = E.fotos.findIndex(f => fora.has(f.caminho));
+  const atualF = E.fotos[atual];
+  const resto = E.fotos.filter(fica);
+  if (E.todas) E.todas = E.todas.filter(fica);
+  E.fotos = resto;
+  const todas = E.todas || E.fotos;
+  todas.forEach(f => { if (semXmp.has(f.caminho)) f.gravada = null; });  // a outra do par RAW + JPG
+  const nomes = new Set(todas.map(f => f.arquivo));
+  Object.values(E.sequencias).forEach(s => s.fotos = s.fotos.filter(a => nomes.has(a)));
+  E.fotos_no_disco = Math.max(0, (E.fotos_no_disco || 0) - fora.size);
+  E.fotos_sem_local = todas.filter(f => !f.local_usado).length;
+  E.pendentes_gravar = r.pendentes_gravar;
+  sel.clear(); ultimoClique = null; gradeFeita = false; $('mosaico').innerHTML = ''; fotoDaAve = -1;
+  if (!resto.length) {  // não sobrou nenhuma na tela
+    if (E.todas && E.todas.length || E.busca) limparBusca(); else carregar(true);
+    return;
+  }
+  const i = resto.indexOf(atualF);
+  atual = i >= 0 ? i : Math.min(Math.max(primeira, 0), resto.length - 1);  // foi a da tela: fica a seguinte
+  if (E.todas) $('bInfo').textContent = `${resto.length} de ${E.todas.length} foto(s)`;
+  montarFila(); trocarModo(modo); desenharCabecalho();
+}
+/* Botão direito na grade (as selecionadas, se a clicada for uma delas) e na galeria */
+let delAlvos = [];
+function abrirMenuDel(e, fotos) {
+  e.preventDefault();
+  delAlvos = fotos;
+  $('menuDelBt').textContent = fotos.length > 1 ? `🗑 Deletar ${fotos.length} fotos` : '🗑 Deletar foto';
+  const m = $('menuDel');
+  m.hidden = false;
+  m.style.left = Math.min(e.clientX, innerWidth - m.offsetWidth - 8) + 'px';
+  m.style.top = Math.min(e.clientY, innerHeight - m.offsetHeight - 8) + 'px';
+}
+$('mosaico').addEventListener('contextmenu', e => {
+  const t = e.target.closest('.tile');
+  if (!t) return;
+  const i = +t.dataset.i;
+  if (!sel.has(i)) { sel.clear(); if (!E.fotos[i].erro) sel.add(i); ultimoClique = i; mostrar(); }
+  abrirMenuDel(e, sel.has(i) ? [...sel].sort((a, b) => a - b).map(k => E.fotos[k]) : [E.fotos[i]]);
+});
+$('vazio').addEventListener('contextmenu', e => {
+  const g = e.target.closest('.gfoto');
+  if (g) { const a = E.arquivos[+g.dataset.i]; abrirMenuDel(e, [{ arquivo: a, caminho: caminhoGaleria(a) }]); }
+});
+$('menuDelBt').onclick = () => { $('menuDel').hidden = true; deletarFotos(delAlvos); };
+document.addEventListener('click', e => { if (!e.target.closest('#menuDel')) $('menuDel').hidden = true; });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('menuDel').hidden = true; $('menuCtx').hidden = true; } });
 
 /* Desenhar o quadrado: arraste sobre a ave; Esc cancela */
 let desenhando = null;
@@ -2300,8 +2418,8 @@ function marcarEscolha() {
   $('btSeq').disabled = !escolha;
   $('btConferir').disabled = !n;
   $('ajuda').innerHTML = modo === 'uma'
-    ? '<kbd>1</kbd>–<kbd>3</kbd> escolher · <kbd>5</kbd>–<kbd>9</kbd> recentes · <kbd>4</kbd> digitar outra · <kbd>Enter</kbd> confirmar · <kbd>Shift</kbd>+<kbd>Enter</kbd> confirmar a sequência · <kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>5</kbd> estrelas · <kbd>0</kbd> sem ave · <kbd>N</kbd> espécie desconhecida · <kbd>?</kbd> conferir depois · <kbd>←</kbd> <kbd>→</kbd> anterior/próxima · <kbd>A</kbd> outra ave da foto · <kbd>Del</kbd> desfazer · <kbd>G</kbd> grade'
-    : '<kbd>1</kbd>–<kbd>3</kbd> escolher · <kbd>5</kbd>–<kbd>9</kbd> recentes · <kbd>4</kbd> digitar outra · <kbd>Enter</kbd> confirmar as selecionadas · <kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>5</kbd> estrelas · <kbd>0</kbd> sem ave · <kbd>N</kbd> espécie desconhecida · <kbd>?</kbd> conferir depois · <kbd>Del</kbd> desfazer · <kbd>Esc</kbd> limpar seleção · <kbd>G</kbd> uma foto';
+    ? '<kbd>1</kbd>–<kbd>3</kbd> escolher · <kbd>5</kbd>–<kbd>9</kbd> recentes · <kbd>4</kbd> digitar outra · <kbd>Enter</kbd> confirmar · <kbd>Shift</kbd>+<kbd>Enter</kbd> confirmar a sequência · <kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>5</kbd> estrelas · <kbd>0</kbd> sem ave · <kbd>N</kbd> espécie desconhecida · <kbd>?</kbd> conferir depois · <kbd>←</kbd> <kbd>→</kbd> anterior/próxima · <kbd>A</kbd> outra ave da foto · <kbd>Ctrl</kbd>+<kbd>Z</kbd> desfazer · <kbd>Del</kbd> deletar · <kbd>G</kbd> grade'
+    : '<kbd>1</kbd>–<kbd>3</kbd> escolher · <kbd>5</kbd>–<kbd>9</kbd> recentes · <kbd>4</kbd> digitar outra · <kbd>Enter</kbd> confirmar as selecionadas · <kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>5</kbd> estrelas · <kbd>0</kbd> sem ave · <kbd>N</kbd> espécie desconhecida · <kbd>?</kbd> conferir depois · <kbd>Ctrl</kbd>+<kbd>Z</kbd> desfazer · <kbd>Del</kbd> deletar · <kbd>Esc</kbd> limpar seleção · <kbd>G</kbd> uma foto';
 }
 
 /* "Só pendentes" ligado: foto decidida sai da tela na hora (fica a próxima pendente). true = tirou alguma */
@@ -2611,10 +2729,14 @@ $('btConfig').onclick = () => {
   for (const r of document.querySelectorAll('#cfgTema input')) r.checked = r.value === tema;
   $('cfgBoasVindas').checked = querBoasVindas();
   $('cfgGravar').checked = gravarAuto;
+  for (const r of document.querySelectorAll('#cfgDel input')) r.checked = r.value === delDestino();
+  $('cfgDelPerguntar').checked = delPerguntar();
   $('dlgConfig').showModal();
 };
 $('cfgTema').addEventListener('change', e => { tema = e.target.value; salvarLS('bemtevi.tema', tema); aplicarTema(); });
 $('cfgGravar').addEventListener('change', e => { gravarAuto = e.target.checked; salvarLS('bemtevi.gravarSozinho', gravarAuto); desenharGravar(); });
+$('cfgDel').addEventListener('change', e => salvarLS('bemtevi.delDestino', e.target.value));
+$('cfgDelPerguntar').addEventListener('change', e => salvarLS('bemtevi.delPerguntar', e.target.checked));
 $('cfgFechar').onclick = () => $('dlgConfig').close();
 
 /* Boas-vindas: abre junto com o programa; a caixinha (nela ou em Configurações) liga e desliga */
@@ -2644,10 +2766,20 @@ $('abrirTutorial').onclick = () => $('dlgTutorial').showModal();  // por cima: f
 $('fecharTutorial').onclick = () => $('dlgTutorial').close();
 document.addEventListener('keydown', e => { if (e.key === 'F1') { e.preventDefault(); if (!$('dlgAjuda').open && !$('dlgTutorial').open) $('btAjuda').click(); } });
 
+/* Ctrl+Z: desfaz a confirmação da foto (ou das selecionadas) */
+function desfazerDecisao() {
+  if (outraAve()) { if (decAve(E.fotos[atual], aveAtual)) decidir('limpar'); return; }
+  const al = alvos().filter(i => E.fotos[i].decisao);
+  if (al.length) decidir('limpar', al);
+}
 document.addEventListener('keydown', e => {
-  if (document.querySelector('dialog[open]') || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (document.querySelector('dialog[open]') || e.altKey || e.metaKey) return;
   if ($('principal').hidden) return;
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  if (e.ctrlKey) {
+    if (e.code === 'KeyZ' && !e.shiftKey && !e.repeat && !(modo === 'uma' && vidAtual != null)) { desfazerDecisao(); e.preventDefault(); }
+    return;
+  }
   if (modo === 'uma' && vidAtual != null) {  // vendo um vídeo: só navegar (nada de decidir)
     if (e.target.tagName === 'VIDEO') return;  // com o vídeo em foco, setas e espaço são do vídeo
     if (e.key === 'ArrowRight') { passo(1); e.preventDefault(); }
@@ -2664,7 +2796,6 @@ document.addEventListener('keydown', e => {
   else if (k === '4') { $('busca').focus(); e.preventDefault(); }
   else if (k === 'Enter' && e.shiftKey && modo === 'uma') { if (escolha) decidir('confirmada', outraAve() ? undefined : alvosSeq()); e.preventDefault(); }
   else if ((k === 'a' || k === 'A') && modo === 'uma') { const n = avesDe(E.fotos[atual]).length; if (n > 1) trocarAve(aveAtual % n + 1); }
-  else if (k === 'Delete' && outraAve()) { if (decAve(E.fotos[atual], aveAtual)) decidir('limpar'); }
   else if (k === 'Enter') { decidir(padraoSemAve && !escolha && modo === 'uma' ? 'sem_ave' : 'confirmada'); e.preventDefault(); }
   else if (k === '0') { decidir('sem_ave'); e.preventDefault(); }
   else if (k === 'n' || k === 'N') decidir('nao_identificado');
@@ -2673,7 +2804,7 @@ document.addEventListener('keydown', e => {
   else if (k === 'Escape' && modo === 'grade') { sel.clear(); mostrar(); }
   else if (k === 'ArrowRight' && modo === 'uma') { passo(1); e.preventDefault(); }
   else if (k === 'ArrowLeft' && modo === 'uma') { passo(-1); e.preventDefault(); }
-  else if (k === 'Delete' && alvos().some(i => E.fotos[i].decisao)) decidir('limpar', alvos().filter(i => E.fotos[i].decisao));
+  else if (k === 'Delete') { if (!e.repeat) deletarFotos(alvos().map(i => E.fotos[i])); e.preventDefault(); }
 });
 
 /* ---------- Local ---------- */

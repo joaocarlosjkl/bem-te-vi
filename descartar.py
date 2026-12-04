@@ -1,0 +1,104 @@
+"""
+Bem-te-vi: deletar fotos (só quando a pessoa manda).
+
+Dois destinos, escolhidos em ⚙ Configurações:
+- "descartadas": move para a subpasta "Descartadas", criada na pasta onde a foto está;
+- "lixeira": manda para a Lixeira do Windows. Disco sem Lixeira: recusa, nada é apagado de vez.
+
+Vão junto os .xmp da foto (foto.xmp e foto.CR3.xmp). Outra foto com o mesmo nome (par RAW + JPG) fica.
+Nada é sobrescrito: se já houver um arquivo com o mesmo nome em "Descartadas", este ganha _2, _3...
+O que o Bem-te-vi sabe da foto (ave, estrelas...) fica guardado: se ela voltar, volta tudo.
+"""
+
+import os
+import time
+from pathlib import Path
+
+import catalogo
+from taxonomia import para_lixeira, tem_lixeira
+
+
+def na_descartadas(foto: Path) -> bool:
+    return foto.parent.name.lower() == catalogo.PASTA_DESCARTADAS.lower()
+
+
+def acompanham(foto: Path) -> list[Path]:
+    """Os .xmp da foto: foto.xmp e foto.CR3.xmp."""
+    return [x for x in (foto.with_suffix(".xmp"), foto.with_name(foto.name + ".xmp")) if x.is_file()]
+
+
+def _insistir(acao, tentativas: int = 6):
+    """A foto pode estar em uso por um instante (ex.: a tela lendo a miniatura): espera e tenta de novo."""
+    for i in range(tentativas):
+        try:
+            return acao()
+        except PermissionError:
+            if i == tentativas - 1:
+                raise
+            time.sleep(0.3)
+
+
+def _para_descartadas(foto: Path, junto: list[Path]) -> None:
+    destino = foto.parent / catalogo.PASTA_DESCARTADAS
+    criada = not destino.exists()
+    destino.mkdir(exist_ok=True)
+    todos, n = [foto, *junto], 1
+    while True:  # mesmo número para a foto e os .xmp dela
+        novos = [destino / (foto.stem + (f"_{n}" if n > 1 else "") + x.name[len(foto.stem):]) for x in todos]
+        if not any(y.exists() for y in novos):
+            break
+        n += 1
+    feitos = []
+    try:
+        for x, y in zip(todos, novos):
+            _insistir(lambda: os.rename(x, y))  # no Windows, falha se o destino existir: nunca sobrescreve
+            feitos.append((x, y))
+    except OSError:
+        for x, y in reversed(feitos):  # ou vai tudo, ou fica tudo
+            _insistir(lambda: os.rename(y, x))
+        if criada:
+            try:
+                destino.rmdir()
+            except OSError:
+                pass
+        raise
+
+
+def deletar(fotos: list[Path], destino: str) -> dict:
+    """{"feitas": [fotos que saíram], "erros": [textos], "sem_xmp": [fotos que ficaram sem o .xmp]}."""
+    feitas, erros, xmps, lixo = [], [], [], []
+    for foto in fotos:
+        junto = acompanham(foto)
+        if destino == "lixeira" or na_descartadas(foto):  # já estava em Descartadas: vai para a Lixeira
+            if tem_lixeira(foto.parent):
+                lixo.append((foto, junto))
+            else:
+                erros.append(f"{foto.name}: este disco não tem Lixeira, então não deletei.")
+            continue
+        try:
+            _para_descartadas(foto, junto)
+        except OSError:
+            erros.append(f"{foto.name}: não consegui mover (o arquivo pode estar aberto em outro programa).")
+            continue
+        feitas.append(foto)
+        xmps += junto
+    if lixo:
+        sobraram = para_lixeira([f for f, _ in lixo])  # as fotos; depois, só os .xmp das que foram
+        if sobraram:  # em uso por um instante: mais uma tentativa
+            time.sleep(1)
+            sobraram = para_lixeira(sobraram)
+        foram = [(f, j) for f, j in lixo if f not in sobraram]
+        erros += [f"{f.name}: não consegui mandar para a Lixeira." for f in sobraram]
+        junto = list(dict.fromkeys(x for _, j in foram for x in j if x.exists()))
+        ficou = para_lixeira(junto) if junto else []
+        erros += [f"{x.name}: a foto foi, mas este arquivo não." for x in ficou]
+        feitas += [f for f, _ in foram]
+        xmps += [x for x in junto if x not in ficou]
+    # Par RAW + JPG: a outra foto ficou, mas sem o foto.xmp que era das duas
+    sem_xmp = []
+    for x in xmps:
+        if x.suffix.lower() == ".xmp" and not catalogo.eh_foto(x.stem):
+            for nome in catalogo.fotos_da_pasta(str(x.parent)):
+                if os.path.splitext(nome)[0].lower() == x.stem.lower():
+                    sem_xmp.append(x.parent / nome)
+    return {"feitas": feitas, "erros": erros, "sem_xmp": sem_xmp}

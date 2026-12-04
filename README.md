@@ -92,9 +92,13 @@ do código, `Bem-te-vi.bat` abre a mesma tela no navegador, ou `pythonw janela.p
   `20260328_131640_leandro_ferreira_Canon.CR3`, com prévia. No lugar do texto pode ir o nome
   popular da ave confirmada (até 15 letras): `20260328_131640_João-de-barro_Canon.CR3`.
   Os XMP vão junto.
+- **Deletar fotos**: botão direito na foto ou `Del`; na grade, todas as selecionadas. Vão, com o `.xmp`,
+  para a subpasta `Descartadas` ou para a Lixeira do Windows (escolha em ⚙ Configurações, onde também dá
+  para desligar a pergunta). `Ctrl+Z` desfaz uma confirmação.
 
 Os arquivos de trabalho (prévias, recortes, sugestões, decisões) ficam em `catalogo/`, dentro
-da pasta do programa. Nas pastas de fotos só entra o `foto.xmp`.
+da pasta do programa. Nas pastas de fotos só entra o `foto.xmp`
+(e a subpasta `Descartadas`, se você deletar fotos).
 
 ## Como a espécie é escolhida
 

@@ -54,7 +54,7 @@ def gabarito() -> list[dict]:
         nomes = {f["caminho"]: f["arquivo"] for f in res["fotos"]}
         itens = []
         for c, d in dec.items():
-            if c not in nomes:
+            if c not in nomes or not os.path.exists(c):  # foto deletada
                 continue
             if d.get("status") == "confirmada":
                 itens.append({"arquivo": nomes[c], "ave": 1, "certo": d["cientifico"]})
@@ -62,7 +62,7 @@ def gabarito() -> list[dict]:
                 itens.append({"arquivo": nomes[c], "ave": 1, "certo": "SEM_AVE"})
         for c, ex in extras.items():
             for k, d in ex.items():
-                if c in nomes and k.isdigit() and d.get("status") == "confirmada":
+                if c in nomes and os.path.exists(c) and k.isdigit() and d.get("status") == "confirmada":
                     itens.append({"arquivo": nomes[c], "ave": int(k), "certo": d["cientifico"]})
         if itens:
             # Local como o programa usa hoje: o escolhido pelo usuário ("alterar") ou o da identificação,

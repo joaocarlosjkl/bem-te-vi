@@ -28,6 +28,9 @@ EXT_AUDIO = {".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg", ".wma", ".amr", ".
 PASTA_VIDEO, PASTA_AUDIO = "Vídeos", "Áudios"
 # Pastas que não aparecem na árvore
 IGNORAR = {"backup_xmp", "$recycle.bin", "system volume information"}
+# Subpasta das fotos deletadas: aparece na árvore, mas não entra no ⧉ (subpastas juntas) nem na busca no catálogo
+PASTA_DESCARTADAS = "Descartadas"
+NAO_JUNTAR = IGNORAR | {PASTA_DESCARTADAS.lower()}
 
 
 def _ler_json(arq: Path, padrao):
@@ -79,9 +82,14 @@ def eh_foto(nome: str) -> bool:
     return os.path.splitext(nome)[1].lower() in EXT_FOTOS
 
 
+def fotos_fora(dados: Path) -> set[str]:
+    """Caminhos das fotos deletadas pela tela que continuam fora da pasta (se a foto volta, deixa de contar)."""
+    return {c for c in _ler_json(dados / "descartadas.json", {}) if not os.path.exists(c)}
+
+
 def _resumo(caminho: str) -> dict:
     """Informações de uma pasta para a árvore: fotos, subpastas, se já foi identificada e quantas decididas."""
-    fotos, tem_sub = 0, False
+    fotos, tem_sub, pode_juntar = 0, False, False
     try:
         with os.scandir(caminho) as it:
             for e in it:
@@ -89,6 +97,7 @@ def _resumo(caminho: str) -> dict:
                     if e.is_dir(follow_symlinks=False):
                         if not e.name.startswith(".") and e.name.lower() not in IGNORAR:
                             tem_sub = True
+                            pode_juntar = pode_juntar or e.name.lower() not in NAO_JUNTAR
                     elif eh_foto(e.name):
                         fotos += 1
                 except OSError:
@@ -98,9 +107,9 @@ def _resumo(caminho: str) -> dict:
         acessivel = False
     dados = pasta_dados(caminho)
     identificada = (dados / "resultados.json").exists()
-    decididas = len(_ler_json(dados / "confirmacoes.json", {})) if identificada else 0
+    decididas = len(_ler_json(dados / "confirmacoes.json", {}).keys() - fotos_fora(dados)) if identificada else 0
     return {"caminho": normalizar(caminho), "nome": Path(caminho).name or caminho, "fotos": fotos,
-            "tem_sub": tem_sub, "identificada": identificada, "decididas": decididas, "acessivel": acessivel}
+            "tem_sub": tem_sub, "pode_juntar": pode_juntar, "identificada": identificada, "decididas": decididas, "acessivel": acessivel}
 
 
 def fotos_da_pasta(caminho: str) -> list[str]:

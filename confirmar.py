@@ -359,6 +359,8 @@ class Pasta:
         self.arq_antes = self.saida / "aves_antes.json"
         self.aves_antes = ler_json(self.arq_antes, {})
         self.por_caminho = {f["caminho"]: f for f in (self.resultados or {}).get("fotos", [])}
+        self.arq_fora = self.saida / "descartadas.json"
+        self.tirar(catalogo.fotos_fora(self.saida))
         self.prioridade = set()
         local = (self.resultados or {}).get("local")
         try:
@@ -374,6 +376,34 @@ class Pasta:
     @property
     def identificada(self) -> bool:
         return bool(self.resultados)
+
+    def tirar(self, caminhos: set):
+        """Fotos deletadas somem da tela (só na memória: o que sabemos delas continua guardado)."""
+        if not self.resultados or not caminhos:
+            return
+        fotos = [f for f in self.resultados["fotos"] if f["caminho"] not in caminhos]
+        nomes = {f["arquivo"] for f in fotos}
+        seqs = {g: dict(s, fotos=[a for a in s.get("fotos", []) if a in nomes])
+                for g, s in (self.resultados.get("sequencias") or {}).items()}
+        self.resultados = dict(self.resultados, fotos=fotos, sequencias=seqs)
+        self.por_caminho = {f["caminho"]: f for f in fotos}
+
+    def deletar(self, caminhos: list[str], destino: str) -> dict:
+        """Deleta fotos desta pasta (chamar com GRAVANDO preso: nada pode estar sendo gravado)."""
+        import descartar
+
+        r = descartar.deletar([Path(c) for c in caminhos], destino)
+        feitas, sem_xmp = [str(f) for f in r["feitas"]], [str(f) for f in r["sem_xmp"]]
+        if self.identificada:
+            with TRAVA:
+                fora = ler_json(self.arq_fora, {})
+                fora.update({c: datetime.now().isoformat(timespec="seconds") for c in feitas})
+                salvar_json(self.arq_fora, fora)
+                self.gravadas = ler_json(self.arq_grav, {})
+                if any(self.gravadas.pop(c, None) for c in sem_xmp):  # a outra do par ficou sem .xmp: não está mais gravada
+                    salvar_json(self.arq_grav, self.gravadas)
+            self.tirar(set(feitas))
+        return {"feitas": feitas, "erros": r["erros"], "sem_xmp": sem_xmp}
 
     def ler_local(self):
         """Local da pasta: o marcado nela; sem ele (e sem local escolhido na identificação), o herdado
@@ -896,7 +926,7 @@ def tem_subpastas(caminho: str) -> bool:
     try:
         with os.scandir(caminho) as it:
             return any(e.is_dir(follow_symlinks=False) and not e.name.startswith(".")
-                       and e.name.lower() not in catalogo.IGNORAR for e in it)
+                       and e.name.lower() not in catalogo.NAO_JUNTAR for e in it)
     except OSError:
         return False
 
@@ -927,7 +957,7 @@ class Visao:
         self.pasta = catalogo.normalizar(pasta)
         self.raiz = Pasta(self.pasta, tax)
         for d, subs, arqs in os.walk(self.pasta):
-            subs[:] = sorted(s for s in subs if not s.startswith(".") and s.lower() not in catalogo.IGNORAR)
+            subs[:] = sorted(s for s in subs if not s.startswith(".") and s.lower() not in catalogo.NAO_JUNTAR)
             rel = os.path.relpath(d, self.pasta)
             rel = "" if rel == "." else rel
             if (catalogo.pasta_dados(d) / "resultados.json").exists():
@@ -1243,7 +1273,7 @@ class Catalogo:
         quantas ficam de fora por terem local próprio)."""
         caminhos, pastas, proprias = [], 0, 0
         for d, subs, _ in os.walk(base):
-            subs[:] = sorted(s for s in subs if not s.startswith(".") and s.lower() not in catalogo.IGNORAR)
+            subs[:] = sorted(s for s in subs if not s.startswith(".") and s.lower() not in catalogo.NAO_JUNTAR)
             if d == base:
                 continue
             area = catalogo.pasta_dados(d)
@@ -1322,6 +1352,8 @@ class Catalogo:
             vistos, pastas = set(), []
             for arq in sorted((catalogo.PASTA_CATALOGO / "pastas").glob("*/resultados.json")):
                 p = catalogo._ler_json(arq, {}).get("pasta")
+                if p and catalogo.PASTA_DESCARTADAS.lower() in (x.lower() for x in Path(p).parts):
+                    continue
                 if p and os.path.isdir(p) and p.lower() not in vistos:
                     vistos.add(p.lower())
                     pastas.append((p, Pasta(p, self.tax)))
@@ -1371,6 +1403,42 @@ class Catalogo:
         if a and (a.pasta.lower() == caminho.lower() or isinstance(a, Visao)):
             self.atual = a.recarregar() if isinstance(a, Visao) else Pasta(a.pasta, self.tax)
         return r
+
+    def deletar(self, d: dict):
+        """Deleta fotos da tela: para a subpasta "Descartadas" ou para a Lixeira (ver descartar.py)."""
+        destino = d.get("destino")
+        if destino not in ("descartadas", "lixeira"):
+            raise ValueError("destino inválido")
+        a = self.atual
+        if not a:
+            return {"ok": False, "erro": "Nenhuma pasta aberta."}
+        donos = [a] if not isinstance(a, Visao) else [p for _, p in a.itens] + ([] if a.itens else [a.raiz])
+        grupos = {}
+        for c in dict.fromkeys(d.get("caminhos") or []):
+            dono = next((p for p in donos if c in p.por_caminho
+                         or (not p.identificada and os.path.dirname(c).lower() == p.pasta.lower()
+                             and os.path.basename(c) in catalogo.fotos_da_pasta(p.pasta))), None)
+            if dono is None:
+                return {"ok": False, "erro": "Foto desconhecida. Aperte F5 para atualizar a tela."}
+            if not os.path.isfile(c):
+                return {"ok": False, "erro": f"{os.path.basename(c)} não está mais na pasta. Aperte F5 para atualizar a tela."}
+            grupos.setdefault(id(dono), (dono, []))[1].append(c)
+        if programa_de_fotos_aberto():
+            return {"ok": False, "erro": "Feche os programas de fotos que usam esta pasta (catalogadores, editores) antes de deletar."}
+        for p, _ in grupos.values():
+            if self.job and self.job["rodando"] and self.job["pasta"].lower() == p.pasta.lower():
+                return {"ok": False, "erro": "Esta pasta está sendo identificada. Espere terminar."}
+        tudo = {c for _, cs in grupos.values() for c in cs}
+        with self.grav_trava:  # as que esperavam a vez de gravar saem da fila
+            for k in [k for k in self.grav_fila if k[1] in tudo]:
+                del self.grav_fila[k]
+        out = {"feitas": [], "erros": [], "sem_xmp": []}
+        with GRAVANDO:  # se uma gravação está no meio, espera ela acabar
+            for p, cs in grupos.values():
+                for k, v in p.deletar(cs, destino).items():
+                    out[k] += v
+        pend = a._pendentes() if isinstance(a, Visao) else len(a._a_gravar())
+        return {"ok": True, **out, "pendentes_gravar": pend}
 
     def abrir_explorer(self, d: dict):
         caminho = catalogo.normalizar(d.get("caminho") or "")
@@ -1693,6 +1761,7 @@ def criar_handler(app: Catalogo):
                     "/api/explorer": lambda: app.abrir_explorer(d),
                     "/api/buscar_fotos": lambda: app.buscar(d),
                     "/api/renomear": lambda: app.renomear(d),
+                    "/api/deletar": lambda: app.deletar(d),
                     "/api/copiar_foto": lambda: self._copiar_foto(self._foto_da_tela(d.get("caminho") or "")),
                     "/api/foto_no_explorer": lambda: (mostrar_no_explorer(self._foto_da_tela(d.get("caminho") or "")),
                                                       {"ok": True})[1],
