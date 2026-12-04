@@ -298,3 +298,78 @@ def escolher_pasta_windows() -> str:
     r = subprocess.run([sys.executable, "-c", codigo], capture_output=True, text=True, encoding="utf-8", errors="replace")
     escolhida = (r.stdout or "").strip()
     return normalizar(escolhida) if escolhida else ""
+
+
+# ---------- Renomear / mover pastas: o catálogo acompanha o caminho novo ----------
+NOME_PROIBIDO = re.compile(r'[\\/:*?"<>|]')
+
+
+def trocar_prefixo(s: str, velho: str, novo: str) -> str:
+    """Troca o começo do caminho `s` de `velho` para `novo` (sem diferença de maiúsculas; se o
+    texto estava todo em minúsculas, como nos índices, o novo também fica)."""
+    if not isinstance(s, str):
+        return s
+    sl, vl = s.lower(), velho.lower()
+    if sl != vl and not sl.startswith(vl.rstrip("\\") + "\\"):
+        return s
+    base = novo.lower() if s[:len(velho)] == vl and velho != vl else novo
+    return base + s[len(velho):]
+
+
+def _trocar_em(obj, velho: str, novo: str):
+    if isinstance(obj, dict):
+        return {trocar_prefixo(k, velho, novo): _trocar_em(v, velho, novo) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_trocar_em(x, velho, novo) for x in obj]
+    return trocar_prefixo(obj, velho, novo)
+
+
+def _reescrever(arq: Path, velho: str, novo: str):
+    """Troca os caminhos dentro de um .json ou .jsonl (só se algo mudar)."""
+    texto = arq.read_text(encoding="utf-8-sig")
+    if velho.lower() not in texto.lower().replace("\\\\", "\\"):
+        return
+    if arq.suffix == ".jsonl":
+        linhas = [json.dumps(_trocar_em(json.loads(l), velho, novo), ensure_ascii=False) if l.strip() else l
+                  for l in texto.splitlines()]
+        saida = "\n".join(linhas) + ("\n" if texto.endswith("\n") else "")
+    else:
+        saida = json.dumps(_trocar_em(json.loads(texto), velho, novo), ensure_ascii=False, indent=1)
+    tmp = arq.with_suffix(arq.suffix + ".tmp")
+    tmp.write_text(saida, encoding="utf-8")
+    tmp.replace(arq)
+
+
+def migrar_dados(velho: str, novo: str) -> int:
+    """Depois de a pasta `velho` virar `novo` no disco (renomeada ou movida): leva junto o que o
+    Bem-te-vi sabe dela e das subpastas (áreas de dados com o nome novo e caminhos trocados dentro),
+    a configuração (raízes, última pasta) e o índice dos .xmp. Devolve quantas áreas foram levadas."""
+    velho, novo = normalizar(velho), normalizar(novo)
+    n = 0
+    for raiz, dirs, _ in os.walk(novo):
+        dirs[:] = [x for x in dirs if not x.startswith(".") and x.lower() not in IGNORAR]
+        antes = velho + raiz[len(novo):]
+        de, para = pasta_dados(antes), pasta_dados(raiz)
+        if not de.is_dir():
+            continue
+        for arq in list(de.glob("*.json")) + list(de.glob("*.jsonl")):
+            _reescrever(arq, velho, novo)
+        if de != para:
+            if para.exists():  # sobra de uma pasta que já esteve nesse caminho: guardada de lado, sem apagar
+                import time
+                para.rename(para.with_name(f"{para.name}_antiga_{time.strftime('%Y%m%d_%H%M%S')}"))
+            de.rename(para)
+        elif de.name != para.name:  # só mudou maiúscula/minúscula
+            de.rename(para)
+        n += 1
+    c = ler_config()
+    c["raizes"] = [trocar_prefixo(r, velho, novo) for r in c["raizes"]]
+    c["ultima"] = trocar_prefixo(c["ultima"], velho, novo) if c.get("ultima") else c.get("ultima")
+    salvar_config(c)
+    cache = PASTA_CATALOGO / "cache_xmp.json"
+    if cache.exists():
+        try:
+            _reescrever(cache, velho, novo)
+        except (OSError, json.JSONDecodeError):
+            cache.unlink(missing_ok=True)  # é só um atalho: some e se refaz
+    return n

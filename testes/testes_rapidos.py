@@ -10,6 +10,7 @@ Uso:  python testes\\testes_rapidos.py
 """
 
 import hashlib
+import os
 import json
 import shutil
 import sys
@@ -625,6 +626,68 @@ def busca_varios_termos_local_e_estrelas(d):
     raw, jpg = dict(so_pardal, caminho="C:/x/a.CR3"), dict(so_pardal, caminho="C:/x/b.JPG")  # tipo de arquivo
     assert C.casa_busca(raw, c(tipo="raw")) and not C.casa_busca(jpg, c(tipo="raw"))
     assert C.casa_busca(jpg, c(tipo="jpg")) and not C.casa_busca(raw, c(tipo="jpg")) and C.casa_busca(raw, c(tipo="video"))
+
+
+@teste
+def renomear_e_mover_pasta_leva_o_catalogo(d):
+    """Pasta renomeada/movida: área de dados (dela e das subpastas) com o nome novo, caminhos trocados
+    dentro dos .json (até em minúsculas), raízes e última pasta; pasta "Velha2" (mesmo começo) intacta."""
+    import catalogo as K
+    antes = K.PASTA_CATALOGO, K.ARQ_CONFIG
+    K.PASTA_CATALOGO, K.ARQ_CONFIG = d / "cat", d / "cat" / "config.json"
+    try:
+        assert K.NOME_PROIBIDO.search("a\\b") and K.NOME_PROIBIDO.search("a/b") and not K.NOME_PROIBIDO.search("Dia 1")
+        fotos = d / "fotos"
+        velha, sub, outra = fotos / "Velha", fotos / "Velha" / "Dia 1", fotos / "Velha2"
+        for p in (sub, outra):
+            p.mkdir(parents=True)
+        V, S, O = (K.normalizar(str(p)) for p in (velha, sub, outra))
+        for pasta, nome in ((V, "a.CR3"), (S, "b.CR3"), (O, "c.CR3")):
+            area = K.pasta_dados(pasta)
+            area.mkdir(parents=True)
+            foto = pasta + "\\" + nome
+            (area / "confirmacoes.json").write_text(json.dumps({foto: {"status": "confirmada"}}), encoding="utf-8")
+            (area / "dentro_das_fotos.json").write_text(json.dumps({foto.lower(): {"estrelas": 1}}), encoding="utf-8")
+            (area / "resultados.json").write_text(json.dumps({"fotos": [{"caminho": foto, "previa": "previas/x.jpg"}]}), encoding="utf-8")
+        K.salvar_config({"raizes": [K.normalizar(str(fotos))], "ultima": S})
+        nova = K.normalizar(str(fotos / "Nova"))
+        os.rename(V, nova)
+        assert K.migrar_dados(V, nova) == 2
+        N, NS = nova, nova + "\\Dia 1"
+        assert not K.pasta_dados(V).exists() and not K.pasta_dados(S).exists()
+        conf = json.loads((K.pasta_dados(NS) / "confirmacoes.json").read_text(encoding="utf-8"))
+        assert list(conf) == [NS + "\\b.CR3"], conf
+        dentro = json.loads((K.pasta_dados(N) / "dentro_das_fotos.json").read_text(encoding="utf-8"))
+        assert list(dentro) == [(N + "\\a.CR3").lower()], dentro
+        res = json.loads((K.pasta_dados(N) / "resultados.json").read_text(encoding="utf-8"))
+        assert res["fotos"][0] == {"caminho": N + "\\a.CR3", "previa": "previas/x.jpg"}
+        assert K.ler_config()["ultima"] == NS
+        intacta = json.loads((K.pasta_dados(O) / "confirmacoes.json").read_text(encoding="utf-8"))
+        assert list(intacta) == [O + "\\c.CR3"]  # "Velha2" começa igual, mas é outra pasta
+        # mover para dentro de outra pasta (mesmo disco)
+        destino = K.normalizar(str(outra / "Nova"))
+        os.rename(N, destino)
+        assert K.migrar_dados(N, destino) == 2
+        conf = json.loads((K.pasta_dados(destino + "\\Dia 1") / "confirmacoes.json").read_text(encoding="utf-8"))
+        assert list(conf) == [destino + "\\Dia 1\\b.CR3"]
+    finally:
+        K.PASTA_CATALOGO, K.ARQ_CONFIG = antes
+
+
+@teste
+def restaurar_de_descartadas(d):
+    """Foto deletada para "Descartadas" volta com o .xmp; nome ocupado na pasta de cima vira _2 (nada sobrescrito)."""
+    import descartar
+    f = raw_falso(d, "foto.CR3")
+    (d / "foto.xmp").write_text("x", encoding="utf-8")
+    assert descartar.deletar([f], "descartadas")["feitas"] == [f]
+    la = d / "Descartadas" / "foto.CR3"
+    assert la.exists() and (d / "Descartadas" / "foto.xmp").exists()
+    f.write_bytes(b"outra")  # outra foto com o mesmo nome apareceu
+    r = descartar.restaurar([la])
+    assert r["feitas"] == [la] and not r["erros"]
+    assert (d / "foto_2.CR3").exists() and (d / "foto_2.xmp").exists() and f.read_bytes() == b"outra"
+    assert descartar.restaurar([d / "foto.CR3"])["erros"]  # fora de Descartadas: recusa
 
 
 # ---------------------------------------------------------------- execução

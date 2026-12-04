@@ -154,7 +154,16 @@ main{display:flex;flex-wrap:wrap;gap:24px;padding:24px;flex:1}
 /* Setas sobre a foto para navegar */
 .nav-foto{position:absolute;top:50%;transform:translateY(-50%);z-index:4;width:44px;height:72px;border:0;border-radius:10px;background:rgba(14,16,17,.45);color:#fff;font-size:40px;line-height:1;opacity:.55;transition:opacity .15s}
 .nav-foto:hover{opacity:1;background:rgba(14,16,17,.7)}
-.nav-foto.esq{left:10px}.nav-foto.dir{right:10px}
+.nav-foto.esq{left:10px}
+.bt-quadros{position:absolute;top:10px;left:10px;z-index:4;width:32px;height:32px;border:0;border-radius:8px;background:rgba(14,16,17,.45);color:#fff;font-size:17px;line-height:1;opacity:.6}
+.bt-quadros:hover{opacity:1;background:rgba(14,16,17,.7)}
+.bt-quadros.off{opacity:.9;color:var(--ambar)}
+.sem-quadros #caixas{display:none}
+#previaGrande{position:absolute;max-width:none;max-height:none;pointer-events:none;transform-origin:0 0}
+#previa{transform-origin:0 0}
+.quadro.com-zoom{cursor:grab}
+.quadro.com-zoom.arrastando{cursor:grabbing}
+.zoom-nivel{position:absolute;bottom:10px;left:10px;z-index:4;background:rgba(14,16,17,.6);color:#fff;font-size:12px;padding:3px 8px;border-radius:6px;pointer-events:none}.nav-foto.dir{right:10px}
 /* Menu do botão direito e modo de desenhar o quadrado */
 .menu-ctx{position:fixed;z-index:60;background:var(--card);border:1px solid var(--borda2);border-radius:8px;padding:4px;display:flex;flex-direction:column;box-shadow:0 6px 24px rgba(0,0,0,.5)}
 .menu-ctx button{background:none;border:0;text-align:left;padding:9px 12px;border-radius:6px;font-size:13px}
@@ -203,6 +212,8 @@ aside{flex:1 1 300px;min-width:0;max-width:400px;display:flex;flex-direction:col
 .bt-flag:hover{color:var(--txt)}
 .bt-flag.on{color:var(--ambar);border-color:var(--ambar);background:var(--ambar-bg)}
 .tile .flag{position:absolute;top:6px;left:32px;font-size:13px}
+.tile .amp-t{position:absolute;top:4px;right:24px;font-size:12px;opacity:.9}
+.caixa .ampulheta{font-style:normal;font-size:11px;opacity:.85}
 .mini.conferir::before{content:"🚩";position:absolute;top:1px;left:3px;font-size:11px}
 .decisoes .bt.escolhido{background:var(--verde);color:var(--verde-esc);border-color:var(--verde);font-weight:600}
 .sug .ok:hover{background:var(--verde);color:var(--verde-esc);border-color:var(--verde)}
@@ -401,7 +412,6 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <select class="campo campo-peq" id="bEst"><option value="">★ qualquer</option><option value="0">sem estrela</option>
         <option value="1">★</option><option value="2">★★</option><option value="3">★★★</option><option value="4">★★★★</option><option value="5">★★★★★</option></select>
     </span>
-    <label class="sub" style="display:flex;gap:5px;align-items:center;white-space:nowrap"><input type="checkbox" id="bVarias"> 2+ aves</label>
     <span class="seg" id="bEscopo"><button type="button" data-esc="pasta" class="on">Nesta pasta</button><button type="button" data-esc="catalogo">Catálogo todo</button></span>
     <button class="bt bt-peq" type="button" id="bLimpar" hidden>✕ Limpar</button>
     <span class="sub" id="bInfo"></span>
@@ -433,7 +443,9 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     <section class="foto" id="vistaUma">
       <div class="quadro" id="quadro">
         <img id="previa" alt="Foto">
+        <img id="previaGrande" alt="" hidden>
         <div id="caixas"></div>
+        <button type="button" class="bt-quadros" id="btQuadros" title="Esconder as marcações das aves (H)">▢</button>
         <button type="button" class="nav-foto esq" id="navAnt" title="Foto anterior (←)">‹</button>
         <button type="button" class="nav-foto dir" id="navProx" title="Próxima foto (→)">›</button>
         <div id="desenho" hidden><div class="caixa outra" id="desenhoCx" hidden></div></div>
@@ -532,12 +544,14 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
   <button type="button" data-acao="restaurar" id="menuRestaurar" hidden></button>
   <hr class="sep-menu">
   <button type="button" data-acao="local">📍 Local desta foto…</button>
-  <button type="button" data-acao="copiar">📋 Copiar a foto</button>
+  <button type="button" data-acao="copiar" id="menuCopiar">📋 Copiar a foto (arquivo original)</button>
+  <button type="button" data-acao="copiar_jpg" id="menuCopiarJpg">🖼 Copiar como JPG</button>
   <button type="button" data-acao="explorer">📂 Abrir no Explorer</button>
   <hr class="sep-menu">
+  <button type="button" data-acao="restaurar_foto" id="menuRestFoto" hidden>↩ Restaurar (volta para a pasta de cima)</button>
   <button type="button" data-acao="deletar">🗑 Deletar foto</button>
 </div>
-<div class="menu-ctx" id="menuDel" hidden><button type="button" id="menuDelBt"></button></div>
+<div class="menu-ctx" id="menuDel" hidden><button type="button" id="menuRestBt" hidden></button><button type="button" id="menuDelBt"></button></div>
 
 <dialog id="dlgFoto" class="fg">
   <div class="linha">
@@ -611,6 +625,11 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     <div class="ajuda" style="margin-top:6px">Desligado: nada é gravado até você clicar em “Gravar tags”, no alto da tela.</div>
   </div>
   <div class="cfg-grupo" style="margin-top:12px">
+    <b>Ao confirmar</b>
+    <div class="cfg-opcoes"><label><input type="checkbox" id="cfgAvancar"> Ir para a próxima foto pendente</label></div>
+    <div class="ajuda" style="margin-top:6px">Desligado: fica na mesma foto. Com “Só pendentes” ligado, a foto confirmada sai da lista e aparece a próxima.</div>
+  </div>
+  <div class="cfg-grupo" style="margin-top:12px">
     <b>Ao deletar fotos</b>
     <div class="cfg-opcoes" id="cfgDel">
       <label><input type="radio" name="delDestino" value="descartadas"> Mover para a pasta “Descartadas”</label>
@@ -667,7 +686,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     <section><h3>Busca</h3><ul>
       <li>Digite a ave, a família ou o local e tecle <kbd>Enter</kbd>.</li>
       <li>Várias palavras: a foto precisa ter todas.</li>
-      <li>Filtre também por situação, tipo de arquivo, estrelas e 2+ aves.</li></ul></section>
+      <li>Filtre também por situação, tipo de arquivo e estrelas.</li></ul></section>
     <section><h3>Pastas</h3><ul>
       <li>Botão direito na pasta: identificar, local, renomear e mais.</li>
       <li><b>⧉</b> mostra junto as fotos das subpastas.</li>
@@ -700,11 +719,13 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     <div><kbd>0</kbd> sem ave</div>
     <div><kbd>N</kbd> espécie desconhecida</div>
     <div><kbd>A</kbd> trocar de ave</div>
+    <div><kbd>H</kbd> esconder as marcações</div>
     <div><kbd>?</kbd> conferir depois</div>
     <div><kbd>Shift</kbd> <kbd>1</kbd>–<kbd>5</kbd> estrelas</div>
     <div><kbd>Shift</kbd> <kbd>0</kbd> tirar estrelas</div>
     <div><kbd>←</kbd> <kbd>→</kbd> mudar de foto</div>
     <div><kbd>G</kbd> grade</div>
+    <div>Roda do mouse: zoom na foto</div>
     <div><kbd>F5</kbd> atualizar</div>
     <div><kbd>F1</kbd> ajuda</div>
   </div>
@@ -802,6 +823,7 @@ async function carregar(semFiltro) {
   montarFila();
   trocarModo(modo);
   buscarEstrelasExistentes();
+  porGravar = new Set(); agendarPorGravar(50);
   desenharGravar();
   if (nGravando) vigiarGravacao();
   if ((E.local_por_gravar || []).length) autoGravar(E.local_por_gravar);  // local marcado antes de identificar
@@ -816,10 +838,11 @@ async function carregar(semFiltro) {
 
 /* ---------- Busca e filtros ---------- */
 let gravarAuto = lerLS('bemtevi.gravarSozinho', true), nGravando = 0;  // gravação na hora
+let avancarAoConfirmar = lerLS('bemtevi.avancar', true);  // ao confirmar, ir para a próxima pendente
 let escopo = 'pasta', timerB = null, buscando = false, tipoMudou = false;
 let ETQ = [];  // etiquetas da busca: {rotulo, valor} — todas precisam bater
 const critB = () => ({ texto: $('bTexto').value.trim(), etiquetas: ETQ.map(e => e.valor), situacao: $('bSit').value,
-  op: $('bOp').value, estrelas: $('bEst').value, varias: $('bVarias').checked, tipo: tipoFoto() });
+  op: $('bOp').value, estrelas: $('bEst').value, varias: false, tipo: tipoFoto() });
 const temCrit = c => !!(c.texto || c.etiquetas.length || c.situacao || c.estrelas !== '' || c.varias || c.tipo);
 /* Tipo de arquivo: RAW/JPG filtram as fotos; Vídeos/Áudios abrem a vista de vídeos e áudios só com esse tipo */
 const tipoFoto = () => ['raw', 'jpg'].includes($('bTipo').value) ? $('bTipo').value : '';
@@ -943,7 +966,7 @@ async function voltarDaBusca(redesenhar = true) {
 }
 function limparBusca() {
   ETQ = []; desenharEtq(); fecharSug();
-  $('bTexto').value = ''; $('bSit').value = ''; $('bEst').value = ''; $('bOp').value = '>='; $('bVarias').checked = false;
+  $('bTexto').value = ''; $('bSit').value = ''; $('bEst').value = ''; $('bOp').value = '>=';
   if (tipoMidia()) { $('bTipo').value = ''; carregar(true).then(buscar); return; }
   $('bTipo').value = '';
   buscar();
@@ -966,7 +989,7 @@ $('bTexto').addEventListener('keydown', e => {
   e.stopPropagation();
 });
 $('bTexto').addEventListener('blur', () => setTimeout(fecharSug, 150));
-['bSit', 'bOp', 'bEst', 'bVarias'].forEach(id => $(id).addEventListener('change', buscar));
+['bSit', 'bOp', 'bEst'].forEach(id => $(id).addEventListener('change', buscar));
 $('bLimpar').onclick = limparBusca;
 $('bEscopo').addEventListener('click', e => {
   const b = e.target.closest('[data-esc]');
@@ -1005,7 +1028,7 @@ function htmlNo(n, raiz) {
   const ab = abertos.has(n.caminho) && filhos.has(n.caminho);
   const cont = n.identificada ? `<span class="cont id" title="decididas / fotos">${n.decididas}/${n.fotos}</span>`
     : (n.fotos ? `<span class="cont" title="fotos">${n.fotos}</span>` : '');
-  return `<div class="no${raiz ? ' raiz' : ''}${C.atual && mesma(C.atual, n.caminho) ? ' ativo' : ''}" data-c="${esc(n.caminho)}" title="${esc(n.caminho)}">
+  return `<div class="no${raiz ? ' raiz' : ''}${C.atual && mesma(C.atual, n.caminho) ? ' ativo' : ''}" data-c="${esc(n.caminho)}" title="${esc(n.caminho)}"${raiz ? '' : ' draggable="true"'}>
     <button type="button" class="seta" data-seta tabindex="-1">${n.tem_sub ? (ab ? '▾' : '▸') : ''}</button>
     <span class="nome">${esc(n.nome)}</span>${cont}
     ${n.pode_juntar ? `<button type="button" class="sub-tog${comSub.has(n.caminho) ? ' on' : ''}" data-sub
@@ -1088,7 +1111,8 @@ $('arvore').addEventListener('contextmenu', async e => {
   if (nMidias()) itens.push(['tocar', `▶️ Ver / ouvir ${rotuloMidias()}`, false]);
   if (nMidias()) itens.push(['midias', `🎞 Separar áudio e vídeo (${nMidias()})`, false]);
   itens.push(['explorer', '📂 Abrir no Explorer', false]);
-  if (ehRaiz(c)) itens.push(['tirar', '✖ Tirar do menu…', false]);
+  if (!E.busca) itens.push(['renomear_pasta', '✏️ Renomear pasta…', false]);
+  if (ehRaiz(c)) itens.push(['tirar', '✖ Remover pasta…', false]);
   const m = $('menuPasta');
   m.innerHTML = itens.map(([a, t, off]) => `<button type="button" data-acao="${a}" ${off ? 'disabled' : ''}>${esc(t)}</button>`).join('') +
     (ocupada ? '<div class="ajuda" style="padding:4px 12px">Esta pasta já está sendo identificada ou está na fila.</div>' : '');
@@ -1111,12 +1135,79 @@ $('menuPasta').addEventListener('click', async e => {
   else if (a === 'local') abrirLocal();
   else if (a === 'tocar') abrirMidias();
   else if (a === 'explorer') { const r = await api('/api/explorer', { caminho: c }); if (!r.ok) msg(r.erro || 'Erro', 'erro'); }
+  else if (a === 'renomear_pasta') renomearPasta(c);
   else if (a === 'tirar') {
-    if (await perguntar('Tirar esta pasta do menu?', `<b>${esc(c)}</b><br><br>Tem certeza? Não apaga nenhuma foto nem dado do Bem-te-vi; dá para adicionar de novo depois com “+ Adicionar pasta”.`, 'Tirar do menu')) {
+    if (await perguntar('Remover esta pasta do Bem-te-vi?', `<b>${esc(c)}</b><br><br>Ela e as subpastas saem do menu. <b>Nenhuma foto é apagada</b>, nem o que o Bem-te-vi já sabe delas: dá para adicionar de novo depois com “+ Adicionar pasta”.`, 'Remover')) {
       Object.assign(C, await api('/api/raiz', { acao: 'remover', caminho: c }));
       desenharArvore();
     }
   }
+});
+
+/* ---------- Renomear e mover pastas (botão direito / arrastar no menu). O catálogo vai junto ---------- */
+function trocarPrefixo(c, velho, novo) {
+  if (!c) return c;
+  const l = c.toLowerCase(), v = velho.toLowerCase();
+  return l === v || l.startsWith(v + '\\') ? novo + c.slice(velho.length) : c;
+}
+async function aplicarMudancaPasta(r) {
+  const t = x => trocarPrefixo(x, r.velho, r.novo);
+  for (const S of [abertos, comSub]) { const v = [...S]; S.clear(); v.forEach(x => S.add(t(x))); }
+  salvarLS('bemtevi.abertos', [...abertos]); salvarLS('bemtevi.comSub', [...comSub]);
+  filhos.clear();
+  const aberta = E && E.pasta && !E.busca ? t(E.pasta) : null;
+  C = await api('/api/catalogo');
+  await revelar(r.novo);
+  for (const x of abertos) if (!filhos.has(x)) { try { filhos.set(x, await api('/api/arvore?caminho=' + encodeURIComponent(x))); } catch { abertos.delete(x); } }
+  if (aberta && aberta !== E.pasta) { await abrirPasta(aberta); } else desenharArvore();
+}
+async function renomearPasta(c) {
+  const nome = nomeDe(c);
+  const pr = perguntar('Renomear pasta', `<p style="margin:0 0 8px;word-break:break-all">${esc(c)}</p><input class="campo" id="pgNome" style="width:100%" value="${esc(nome)}">
+    <p class="ajuda" style="margin:8px 0 0">As fotos, as tags e o que o Bem-te-vi já sabe da pasta vão junto.</p>`, 'Renomear');
+  const inp = $('pgNome');
+  inp.focus(); inp.select();
+  inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('pgOk').click(); } };
+  if (!await pr) return;
+  const novo = inp.value.trim();
+  if (!novo || novo === nome) return;
+  const r = await api('/api/mudar_pasta', { caminho: c, nome: novo });
+  if (!r.ok) { avisar('Não renomeei', emHtml(r.erro || 'Erro')); return; }
+  await aplicarMudancaPasta(r);
+  msg(`Pasta renomeada para “${nomeDe(r.novo)}”.`, 'ok');
+}
+let arrastando = null;
+$('arvore').addEventListener('dragstart', e => {
+  const no = e.target.closest('.no');
+  if (!no || no.classList.contains('raiz')) { e.preventDefault(); return; }
+  arrastando = no.dataset.c;
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', arrastando);
+});
+const podeSoltar = (de, para) => de && para && !mesma(de, para) && !para.toLowerCase().startsWith(de.toLowerCase() + '\\')
+  && !mesma(de.replace(/\\[^\\]+$/, ''), para);
+$('arvore').addEventListener('dragover', e => {
+  const no = e.target.closest('.no');
+  document.querySelectorAll('.no.alvo-drop').forEach(x => x !== no && x.classList.remove('alvo-drop'));
+  if (!no || !podeSoltar(arrastando, no.dataset.c)) return;
+  e.preventDefault(); e.dataTransfer.dropEffect = 'move';
+  no.classList.add('alvo-drop');
+});
+$('arvore').addEventListener('dragleave', e => { const no = e.target.closest('.no'); if (no && !no.contains(e.relatedTarget)) no.classList.remove('alvo-drop'); });
+$('arvore').addEventListener('dragend', () => { arrastando = null; document.querySelectorAll('.no.alvo-drop').forEach(x => x.classList.remove('alvo-drop')); });
+$('arvore').addEventListener('drop', async e => {
+  const no = e.target.closest('.no'), de = arrastando;
+  document.querySelectorAll('.no.alvo-drop').forEach(x => x.classList.remove('alvo-drop'));
+  arrastando = null;
+  if (!no || !podeSoltar(de, no.dataset.c)) return;
+  e.preventDefault();
+  const para = no.dataset.c;
+  if (!await perguntar('Mover pasta?', `Mover <b>${esc(nomeDe(de))}</b> (com as subpastas) para dentro de <b>${esc(nomeDe(para))}</b>?
+    <p class="ajuda" style="margin:8px 0 0;word-break:break-all">${esc(para)}</p><p class="ajuda" style="margin:4px 0 0">As fotos, as tags e o que o Bem-te-vi já sabe delas vão junto.</p>`, 'Mover')) return;
+  const r = await api('/api/mudar_pasta', { caminho: de, para });
+  if (!r.ok) { avisar('Não movi', emHtml(r.erro || 'Erro')); return; }
+  await aplicarMudancaPasta(r);
+  msg(`Pasta movida para “${nomeDe(para)}”.`, 'ok');
 });
 
 /* ---------- Recolher / mostrar: barra de busca, painel da direita, miniaturas (lembrado) ---------- */
@@ -1911,13 +2002,14 @@ function mostrar() {
   if (modo === 'grade') { atualizarGrade(); painel(); pintarFila(); return; }
   const f = E.fotos[atual];
   if (fotoDaAve !== atual) { aveAtual = 1; fotoDaAve = atual; }  // outra foto: começa pela ave principal
+  if (zFoto !== f.caminho) zerarZoom(f.caminho);  // outra foto: sem zoom
   $('previa').src = img(f.previa);
   const partes = [esc(f.arquivo)];
   if (f.data) partes.push(esc(f.data.slice(0, 19).replace('T', ' ')));
   if (f.erro) partes.push(`<span class="aviso">Erro: ${esc(f.erro)}</span>`);
   else {
     const na = avesDe(f).filter(a => !a.manual).length, nm = avesDe(f).length - na;
-    partes.push((f.conf_deteccao == null ? '<span class="aviso">nenhuma ave detectada (foto inteira)</span>'
+    partes.push((f.conf_deteccao == null ? (nm ? 'nenhuma ave detectada' : '<span class="aviso">nenhuma ave detectada (foto inteira)</span>')
       : na > 1 ? `<b style="color:var(--txt)">${na} aves detectadas</b>` : `ave detectada ${pct(f.conf_deteccao)}`)
       + (nm ? ` + ${nm} marcada(s) à mão` : ''));
   }
@@ -1948,7 +2040,7 @@ function posicionarCaixa() {
     const d = decAve(f, k), nomeMostrado = k === aveAtual ? escolha : (k === 1 && f.xmp_especie) || (a.sugestoes || [])[0];
     const ok = nomeMostrado && !(d && d.status === 'confirmada' && d.cientifico === nomeMostrado.cientifico);
     return `<div class="caixa${k === aveAtual ? '' : ' outra'}" data-ave="${k}" title="${k === aveAtual ? '' : 'Clique para escolher esta ave'}" style="left:${r.left - q.left + x1 * r.width}px;top:${r.top - q.top + y1 * r.height}px;width:${(x2 - x1) * r.width}px;height:${(y2 - y1) * r.height}px">
-      <span data-ave="${k}">${esc(rotuloAve(f, k))}${ok ? `<button type="button" class="ok-cx" data-okave="${k}" title="Confirmar: ${esc(maiusc(nomeMostrado.nome))}">✓</button>` : ''}</span></div>`;
+      <span data-ave="${k}">${esc(rotuloAve(f, k))}${d && naoGravada(f) ? '<i class="ampulheta" title="Ainda não gravada no arquivo .xmp">⏳</i>' : ''}${ok ? `<button type="button" class="ok-cx" data-okave="${k}" title="Confirmar: ${esc(maiusc(nomeMostrado.nome))}">✓</button>` : ''}</span></div>`;
   }).join('');
 }
 /* Etiqueta de cada ave: a espécie escolhida agora (com a %), a decisão, ou a 1ª sugestão com "?" */
@@ -1988,6 +2080,10 @@ $('quadro').addEventListener('contextmenu', e => {
   if (aveMenu) bA.textContent = avesDe(f).length > 1 ? `🗑 Apagar marcação (ave ${aveMenu})` : '🗑 Apagar marcação';
   $('menuRestaurar').hidden = !f.apagadas;
   $('menuRestaurar').textContent = `↩ Trazer de volta ${f.apagadas > 1 ? `as ${f.apagadas} marcações apagadas` : 'a marcação apagada'}`;
+  const ehJpg = /\.jpe?g$/i.test(f.arquivo || '');
+  $('menuCopiar').textContent = ehJpg ? '📋 Copiar a foto' : '📋 Copiar a foto (arquivo original)';
+  $('menuCopiarJpg').hidden = ehJpg;  // JPG: a cópia já é o JPG
+  $('menuRestFoto').hidden = !naDescartadas(f.caminho || '');
   const m = $('menuCtx');
   m.hidden = false;
   m.style.left = Math.min(e.clientX, innerWidth - m.offsetWidth - 8) + 'px';
@@ -2008,6 +2104,14 @@ $('menuCtx').addEventListener('click', async e => {
   if (b.dataset.acao === 'restaurar') { apagarQuadrado(true); return; }
   if (b.dataset.acao === 'local') { abrirLocal(E.fotos[atual]); return; }
   if (b.dataset.acao === 'deletar') { deletarFotos([E.fotos[atual]]); return; }
+  if (b.dataset.acao === 'restaurar_foto') { restaurarFotos([E.fotos[atual]]); return; }
+  if (b.dataset.acao === 'copiar_jpg') {
+    msg('Preparando o JPG…');
+    const r = await api('/api/copiar_jpg', { caminho: E.fotos[atual].caminho });
+    if (!r.ok) { msg(r.erro || 'Erro', 'erro'); return; }
+    msg(`Copiada como JPG (${r.copiados[0]}). Cole com Ctrl+V numa pasta, e-mail ou mensagem.`, 'ok');
+    return;
+  }
   if (b.dataset.acao === 'copiar' || b.dataset.acao === 'explorer') {
     const f = E.fotos[atual];
     const copiar = b.dataset.acao === 'copiar';
@@ -2058,6 +2162,23 @@ async function deletarFotos(fotos) {
     return k > 0;
   } finally { deletando = false; }
 }
+/* Restaurar: fotos da pasta "Descartadas" voltam para a pasta de cima (com o .xmp; nada é sobrescrito) */
+async function restaurarFotos(fotos) {
+  if (deletando || !fotos.length) return;
+  deletando = true;
+  try {
+    const pasta = E.pasta;
+    let r;
+    try { r = await api('/api/restaurar', { caminhos: fotos.map(f => f.caminho) }); }
+    catch { r = { ok: false, erro: 'O programa não respondeu.' }; }
+    if (!r.ok) { msg(r.erro || 'Erro', 'erro'); return; }
+    if (E.pasta === pasta) tirarDeletadas(r);
+    if (r.feitas.length) { const aberta = C.atual; await recarregarArvore(); C.atual = aberta; desenharArvore(); }
+    const k = r.feitas.length;
+    if (r.erros.length) msg(`${k ? `${k} foto(s) restaurada(s). ` : ''}${r.erros[0]}`, 'erro');
+    else msg(k > 1 ? `${k} fotos voltaram para a pasta de cima.` : 'A foto voltou para a pasta de cima.', 'ok');
+  } finally { deletando = false; }
+}
 /* As deletadas saem da tela, sem reabrir a pasta */
 function tirarDeletadas(r) {
   const fora = new Set(r.feitas), semXmp = new Set(r.sem_xmp);
@@ -2097,6 +2218,9 @@ function abrirMenuDel(e, fotos) {
   e.preventDefault();
   delAlvos = fotos;
   $('menuDelBt').textContent = fotos.length > 1 ? `🗑 Deletar ${fotos.length} fotos` : '🗑 Deletar foto';
+  const rest = fotos.every(f => naDescartadas(f.caminho || ''));
+  $('menuRestBt').hidden = !rest;
+  $('menuRestBt').textContent = fotos.length > 1 ? `↩ Restaurar ${fotos.length} fotos` : '↩ Restaurar (volta para a pasta de cima)';
   const m = $('menuDel');
   m.hidden = false;
   m.style.left = Math.min(e.clientX, innerWidth - m.offsetWidth - 8) + 'px';
@@ -2114,6 +2238,7 @@ $('vazio').addEventListener('contextmenu', e => {
   if (g) { const a = E.arquivos[+g.dataset.i]; abrirMenuDel(e, [{ arquivo: a, caminho: caminhoGaleria(a) }]); }
 });
 $('menuDelBt').onclick = () => { $('menuDel').hidden = true; deletarFotos(delAlvos); };
+$('menuRestBt').onclick = () => { $('menuDel').hidden = true; restaurarFotos(delAlvos); };
 document.addEventListener('click', e => { if (!e.target.closest('#menuDel')) $('menuDel').hidden = true; });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('menuDel').hidden = true; $('menuCtx').hidden = true; } });
 
@@ -2175,8 +2300,73 @@ $('caixas').addEventListener('click', e => {
   const s = e.target.closest('[data-ave]');  // clique em qualquer ponto do quadrado (ou na etiqueta)
   if (s && +s.dataset.ave !== aveAtual) trocarAve(+s.dataset.ave);
 });
-$('previa').onload = posicionarCaixa;
-window.addEventListener('resize', posicionarCaixa);
+$('previa').onload = () => { posicionarCaixa(); posGrande(); };
+
+/* ---------- Zoom na foto: roda do mouse (no ponto do mouse), arrastar move, duplo clique volta ---------- */
+/* A partir de 1,5×, troca pela foto no tamanho cheio (pedida só nessa hora; RAW = a imagem que vem dentro dele) */
+let zoom = 1, zx = 0, zy = 0, zFoto = null, zArr = null, zMoveu = false;
+function zerarZoom(caminho) {
+  zoom = 1; zx = zy = 0; zFoto = caminho;
+  const g = $('previaGrande'); g.hidden = true; g.removeAttribute('src'); g.dataset.c = '';
+  aplicarZoom();
+}
+function limitarZoom() {
+  const im = $('previa'), w = im.offsetWidth, h = im.offsetHeight;
+  zx = Math.min(0, Math.max(w - w * zoom, zx));
+  zy = Math.min(0, Math.max(h - h * zoom, zy));
+}
+function posGrande() {
+  const im = $('previa'), g = $('previaGrande');
+  Object.assign(g.style, { left: im.offsetLeft + 'px', top: im.offsetTop + 'px', width: im.offsetWidth + 'px', height: im.offsetHeight + 'px',
+    transform: im.style.transform });
+}
+function aplicarZoom() {
+  const im = $('previa');
+  if (zoom <= 1.001) { zoom = 1; zx = zy = 0; }
+  limitarZoom();
+  im.style.transform = zoom > 1 ? `translate(${zx}px,${zy}px) scale(${zoom})` : '';
+  $('quadro').classList.toggle('com-zoom', zoom > 1);
+  let n = $('quadro').querySelector('.zoom-nivel');
+  if (zoom > 1) {
+    if (!n) { n = document.createElement('div'); n.className = 'zoom-nivel'; $('quadro').appendChild(n); }
+    n.textContent = `${Math.round(zoom * 100)}% · duplo clique volta`;
+  } else if (n) n.remove();
+  posGrande();
+  if (zoom >= 1.5) pedirGrande();
+  posicionarCaixa();
+}
+function pedirGrande() {
+  const f = E && E.fotos[atual], g = $('previaGrande');
+  if (!f || !f.caminho || g.dataset.c === f.caminho) return;
+  g.dataset.c = f.caminho;
+  g.onload = () => { if (g.dataset.c === (E.fotos[atual] || {}).caminho) { g.hidden = false; posGrande(); } };
+  g.src = '/api/foto_grande?caminho=' + encodeURIComponent(f.caminho);
+}
+$('quadro').addEventListener('wheel', e => {
+  if (modo !== 'uma' || vidAtual != null || !$('desenho').hidden || !$('previa').naturalWidth) return;
+  e.preventDefault();
+  const im = $('previa'), q = $('quadro').getBoundingClientRect();
+  const px = e.clientX - q.left - im.offsetLeft, py = e.clientY - q.top - im.offsetTop;
+  const u = (px - zx) / zoom, v = (py - zy) / zoom;  // ponto da foto sob o mouse: fica parado
+  const novo = Math.min(8, Math.max(1, zoom * (e.deltaY < 0 ? 1.25 : 0.8)));
+  zx = px - u * novo; zy = py - v * novo; zoom = novo;
+  aplicarZoom();
+}, { passive: false });
+$('quadro').addEventListener('mousedown', e => {
+  if (zoom <= 1 || e.button !== 0 || e.target.closest('.caixa, button, #desenho')) return;
+  zArr = { x: e.clientX, y: e.clientY, zx, zy }; zMoveu = false;
+  $('quadro').classList.add('arrastando'); e.preventDefault();
+});
+window.addEventListener('mousemove', e => {
+  if (!zArr) return;
+  zx = zArr.zx + e.clientX - zArr.x; zy = zArr.zy + e.clientY - zArr.y; zMoveu = true;
+  aplicarZoom();
+});
+window.addEventListener('mouseup', () => { if (zArr) { zArr = null; $('quadro').classList.remove('arrastando'); } });
+$('quadro').addEventListener('dblclick', e => {
+  if (zoom > 1 && !e.target.closest('.caixa, button')) { zoom = 1; aplicarZoom(); }
+});
+window.addEventListener('resize', () => { if (zoom > 1) aplicarZoom(); else { posicionarCaixa(); posGrande(); } });
 
 /* ---------- Painel da direita (serve às duas vistas) ---------- */
 function painel() {
@@ -2265,7 +2455,7 @@ function painel() {
     const f = E.fotos[al[0]], d = f.decisao;
     const t = d.status === 'confirmada' ? `Confirmada: ${maiusc(d.nome)} (${d.cientifico})` : 'Marcada: ' + ROTULO[d.status].toLowerCase();
     const gravavel = d.status === 'confirmada' || d.status === 'sem_ave';
-    ef.innerHTML = esc(t) + (f.gravada ? ' · <span style="color:var(--verde)">tags gravadas</span>' : (gravavel ? ' · <span class="sub">ainda não gravada</span>' : ''));
+    ef.innerHTML = esc(t) + (naoGravada(f) && gravavel ? ' · <span class="sub">⏳ ainda não gravada</span>' : f.gravada ? ' · <span style="color:var(--verde)">tags gravadas</span>' : (gravavel ? ' · <span class="sub">ainda não gravada</span>' : ''));
     ef.hidden = false;
   } else if (al.length > 1) {
     const n = al.filter(i => E.fotos[i].decisao).length;
@@ -2418,7 +2608,7 @@ function marcarEscolha() {
   $('btSeq').disabled = !escolha;
   $('btConferir').disabled = !n;
   $('ajuda').innerHTML = modo === 'uma'
-    ? '<kbd>1</kbd>–<kbd>3</kbd> escolher · <kbd>5</kbd>–<kbd>9</kbd> recentes · <kbd>4</kbd> digitar outra · <kbd>Enter</kbd> confirmar · <kbd>Shift</kbd>+<kbd>Enter</kbd> confirmar a sequência · <kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>5</kbd> estrelas · <kbd>0</kbd> sem ave · <kbd>N</kbd> espécie desconhecida · <kbd>?</kbd> conferir depois · <kbd>←</kbd> <kbd>→</kbd> anterior/próxima · <kbd>A</kbd> outra ave da foto · <kbd>Ctrl</kbd>+<kbd>Z</kbd> desfazer · <kbd>Del</kbd> deletar · <kbd>G</kbd> grade'
+    ? '<kbd>1</kbd>–<kbd>3</kbd> escolher · <kbd>5</kbd>–<kbd>9</kbd> recentes · <kbd>4</kbd> digitar outra · <kbd>Enter</kbd> confirmar · <kbd>Shift</kbd>+<kbd>Enter</kbd> confirmar a sequência · <kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>5</kbd> estrelas · <kbd>0</kbd> sem ave · <kbd>N</kbd> espécie desconhecida · <kbd>?</kbd> conferir depois · <kbd>←</kbd> <kbd>→</kbd> anterior/próxima · <kbd>A</kbd> outra ave da foto · <kbd>H</kbd> esconder/mostrar marcações · <kbd>Ctrl</kbd>+<kbd>Z</kbd> desfazer · <kbd>Del</kbd> deletar · <kbd>G</kbd> grade'
     : '<kbd>1</kbd>–<kbd>3</kbd> escolher · <kbd>5</kbd>–<kbd>9</kbd> recentes · <kbd>4</kbd> digitar outra · <kbd>Enter</kbd> confirmar as selecionadas · <kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>5</kbd> estrelas · <kbd>0</kbd> sem ave · <kbd>N</kbd> espécie desconhecida · <kbd>?</kbd> conferir depois · <kbd>Ctrl</kbd>+<kbd>Z</kbd> desfazer · <kbd>Del</kbd> deletar · <kbd>Esc</kbd> limpar seleção · <kbd>G</kbd> uma foto';
 }
 
@@ -2448,6 +2638,7 @@ function seguir(texto) {
   if (k) { aveAtual = k; mostrar(); msg(`${texto} Agora a ave ${k} desta foto.`, 'ok'); return; }
   const t = tirarDecididas();
   if (t) { if (t !== 'fim') msg(texto + ' Próxima pendente.', 'ok'); return; }
+  if (!avancarAoConfirmar) { mostrar(); msg(texto, 'ok'); return; }  // Configurações: ficar na mesma foto
   proxima(true);
   msg(texto + ' Indo para a próxima foto.', 'ok');
 }
@@ -2489,9 +2680,18 @@ async function decidir(status, idx) {
   if (status === 'limpar') { mostrar(); msg('Decisão desfeita' + n + '.', 'ok'); return; }
   const texto = (status === 'confirmada' ? `Registrado: ${maiusc(corpo.nome)}` : 'Registrado: ' + ROTULO[status].toLowerCase()) + n + '.';
   if (modo === 'grade') {
-    sel.clear();
+    // A próxima pendente depois da última decidida fica selecionada (com "Só pendentes" a decidida sai da tela)
+    const filtro = $('bSit').value === 'pendentes' && !!E.todas;
+    const ult = Math.max(...idx);
+    const prox = (filtro || avancarAoConfirmar) ? E.fotos.slice(ult + 1).find(f => !f.decisao && !f.erro) : null;
+    if (filtro || avancarAoConfirmar) sel.clear();
     const t = tirarDecididas();
-    if (!t) mostrar();
+    if (prox) {
+      const k = E.fotos.indexOf(prox);
+      if (k >= 0) { sel.clear(); sel.add(k); atual = k; ultimoClique = k; }
+    }
+    mostrar();
+    if (prox) { const el = document.querySelector(`.tile[data-i="${atual}"]`); if (el) el.scrollIntoView({ block: 'nearest' }); }
     if (t !== 'fim') msg(texto, 'ok');
     return;
   }
@@ -2522,7 +2722,7 @@ function tile(i) {
   const f = E.fotos[i];
   return `<button type="button" class="tile" data-i="${i}" title="${esc(f.arquivo)}">
     <img loading="lazy" src="${esc(img(imgGrade === 'foto' ? f.previa : f.recorte))}" alt="" ${imgGrade === 'foto' ? 'style="object-fit:contain"' : ''}>
-    <span class="ponto"></span><span class="marca"></span><span class="flag" title="Marcada para conferir" ${f.conferir ? '' : 'hidden'}>🚩</span>
+    <span class="ponto"></span><span class="marca"></span><span class="flag" title="Marcada para conferir" ${f.conferir ? '' : 'hidden'}>🚩</span><span class="amp-t" title="Ainda não gravada no arquivo .xmp" ${naoGravada(f) ? '' : 'hidden'}>⏳</span>
     <span class="ok-t" data-okt="${i}" title="Confirmar a espécie sugerida só nesta foto" ${f.decisao || !sugTile(f) ? 'hidden' : ''}>✓</span>
     <span class="leg"><span class="nm">${rotuloTile(f)}</span>${esc(f.data ? f.data.slice(11, 19) : f.arquivo)}${avesDe(f).length > 1 ? ` · <b style="color:var(--txt)">${avesDe(f).length} aves</b>` : ''}<span class="st">${estTile(f)}</span></span></button>`;
 }
@@ -2572,6 +2772,7 @@ function atualizarGrade() {
     t.querySelector('.st').innerHTML = estTile(f);
     t.querySelector('.ok-t').hidden = !!f.decisao || !sugTile(f);
     t.querySelector('.flag').hidden = !f.conferir;
+    t.querySelector('.amp-t').hidden = !naoGravada(f);
   });
   $('nSel').textContent = sel.size ? `${sel.size} selecionada(s)` : '';
 }
@@ -2646,6 +2847,7 @@ $('mosaico').addEventListener('click', e => {
     sel.clear(); sel.add(i);
     ultimoClique = i;
   }
+  atual = i;  // a foto clicada vira a atual (painel de tags, voltar para "uma foto")
   mostrar();
 });
 $('mosaico').addEventListener('dblclick', e => {
@@ -2729,12 +2931,14 @@ $('btConfig').onclick = () => {
   for (const r of document.querySelectorAll('#cfgTema input')) r.checked = r.value === tema;
   $('cfgBoasVindas').checked = querBoasVindas();
   $('cfgGravar').checked = gravarAuto;
+  $('cfgAvancar').checked = avancarAoConfirmar;
   for (const r of document.querySelectorAll('#cfgDel input')) r.checked = r.value === delDestino();
   $('cfgDelPerguntar').checked = delPerguntar();
   $('dlgConfig').showModal();
 };
 $('cfgTema').addEventListener('change', e => { tema = e.target.value; salvarLS('bemtevi.tema', tema); aplicarTema(); });
 $('cfgGravar').addEventListener('change', e => { gravarAuto = e.target.checked; salvarLS('bemtevi.gravarSozinho', gravarAuto); desenharGravar(); });
+$('cfgAvancar').addEventListener('change', e => { avancarAoConfirmar = e.target.checked; salvarLS('bemtevi.avancar', avancarAoConfirmar); });
 $('cfgDel').addEventListener('change', e => salvarLS('bemtevi.delDestino', e.target.value));
 $('cfgDelPerguntar').addEventListener('change', e => salvarLS('bemtevi.delPerguntar', e.target.checked));
 $('cfgFechar').onclick = () => $('dlgConfig').close();
@@ -2766,6 +2970,17 @@ $('abrirTutorial').onclick = () => $('dlgTutorial').showModal();  // por cima: f
 $('fecharTutorial').onclick = () => $('dlgTutorial').close();
 document.addEventListener('keydown', e => { if (e.key === 'F1') { e.preventDefault(); if (!$('dlgAjuda').open && !$('dlgTutorial').open) $('btAjuda').click(); } });
 
+/* Marcações (quadrados) visíveis ou não: para ver a foto limpa (lembrado) */
+let verQuadros = lerLS('bemtevi.quadros', true);
+function aplicarQuadros() {
+  $('quadro').classList.toggle('sem-quadros', !verQuadros);
+  $('btQuadros').classList.toggle('off', !verQuadros);
+  $('btQuadros').title = verQuadros ? 'Esconder as marcações das aves (H)' : 'Mostrar as marcações das aves (H)';
+}
+function alternarQuadros() { verQuadros = !verQuadros; salvarLS('bemtevi.quadros', verQuadros); aplicarQuadros(); msg(verQuadros ? 'Marcações à mostra.' : 'Marcações escondidas (H mostra de novo).', 'ok'); }
+$('btQuadros').onclick = alternarQuadros;
+aplicarQuadros();
+
 /* Ctrl+Z: desfaz a confirmação da foto (ou das selecionadas) */
 function desfazerDecisao() {
   if (outraAve()) { if (decAve(E.fotos[atual], aveAtual)) decidir('limpar'); return; }
@@ -2795,6 +3010,7 @@ document.addEventListener('keydown', e => {
   else if (k === 'f' || k === 'F') { const o = OPS.find(o => o.fora); if (o) escolher(o); }
   else if (k === '4') { $('busca').focus(); e.preventDefault(); }
   else if (k === 'Enter' && e.shiftKey && modo === 'uma') { if (escolha) decidir('confirmada', outraAve() ? undefined : alvosSeq()); e.preventDefault(); }
+  else if ((k === 'h' || k === 'H') && modo === 'uma') alternarQuadros();
   else if ((k === 'a' || k === 'A') && modo === 'uma') { const n = avesDe(E.fotos[atual]).length; if (n > 1) trocarAve(aveAtual % n + 1); }
   else if (k === 'Enter') { decidir(padraoSemAve && !escolha && modo === 'uma' ? 'sem_ave' : 'confirmada'); e.preventDefault(); }
   else if (k === '0') { decidir('sem_ave'); e.preventDefault(); }
@@ -2914,12 +3130,17 @@ function agendarTags() { clearTimeout(timerTags); timerTags = setTimeout(mostrar
 $('blocoTags').open = lerLS('bemtevi.tagsAberto', true);
 $('blocoTags').addEventListener('toggle', () => salvarLS('bemtevi.tagsAberto', $('blocoTags').open));
 async function mostrarTags() {
-  const f = modo === 'uma' && vidAtual == null && E && E.fotos[atual];
+  // Uma foto: a da tela. Grade: a(s) selecionada(s) (ou a atual, sem seleção)
+  const grade = modo === 'grade' && E && E.identificada;
+  const idx = grade ? (sel.size ? [...sel].sort((a, b) => a - b) : [atual]) : [];
+  if (grade && idx.length > 1) return mostrarTagsVarias(idx);
+  const f = E && (grade ? E.fotos[idx[0]] : modo === 'uma' && vidAtual == null && E.fotos[atual]);
   $('blocoTags').hidden = !f || !E.identificada;
   if ($('blocoTags').hidden || !f.caminho || f.erro) return;
+  const marca = tagsMarca();
   let r;
   try { r = await api('/api/tags_foto?caminho=' + encodeURIComponent(f.caminho)); } catch { return; }
-  if (!r || r.ok === false || E.fotos[atual] !== f) return;  // já trocou de foto
+  if (!r || r.ok === false || marca !== tagsMarca()) return;  // já trocou de foto
   const linha = (t, cls) => {
     const n = t.split('|');
     const marca = cls === 'entra' ? '+' : cls === 'sai' ? '−' : '';
@@ -2940,6 +3161,24 @@ async function mostrarTags() {
   $('tagsLista').innerHTML = h;
 }
 
+/* O que está na tela agora (para não pintar o painel com a resposta de uma foto antiga) */
+const tagsMarca = () => modo + '|' + atual + '|' + [...sel].join(',') + '|' + (E && E.fotos.length);
+/* Grade com várias selecionadas: as tags que todas terão (depois de gravar), até 60 fotos */
+async function mostrarTagsVarias(idx) {
+  $('blocoTags').hidden = false;
+  const marca = tagsMarca(), fotos = idx.map(i => E.fotos[i]).filter(f => f.caminho && !f.erro).slice(0, 60);
+  let rs;
+  try { rs = await Promise.all(fotos.map(f => api('/api/tags_foto?caminho=' + encodeURIComponent(f.caminho)))); } catch { return; }
+  if (marca !== tagsMarca()) return;
+  const finais = rs.filter(r => r && r.ok !== false).map(r => new Set([...r.ficam, ...r.entram]));
+  const comuns = finais.length ? [...finais[0]].filter(t => finais.every(x => x.has(t))) : [];
+  $('tagsResumo').innerHTML = `<span>${comuns.length} em comum</span>`;
+  const linha = t => { const n = t.split('|'); return `<div class="tag-l" title="${esc(n.join(' › '))}"><span class="marca"></span>`
+    + n.slice(0, -1).map(x => `<span class="niv">${esc(x)} › </span>`).join('') + esc(n[n.length - 1]) + '</div>'; };
+  $('tagsLista').innerHTML = `<div class="rot" style="margin-bottom:4px">Em comum nas ${idx.length > 60 ? '60 primeiras das ' + idx.length : fotos.length} fotos selecionadas:</div>`
+    + (comuns.map(linha).join('') || '<div class="tag-l"><span class="niv">Nenhuma tag em comum.</span></div>');
+}
+
 async function mostrarCamera(f) {
   if (!f || !f.caminho || f.erro) return;
   let c = CAM.get(f.caminho);
@@ -2958,7 +3197,22 @@ async function mostrarCamera(f) {
 
 /* ---------- Gravação na hora (ave, estrela, local): ligada por padrão, desliga em Configurações ---------- */
 /* Enfileira as fotos no programa e segue: quem grava é o servidor, em segundo plano */
+/* ⏳ nas etiquetas: fotos com algo ainda não gravado no .xmp (o servidor é quem sabe) */
+let porGravar = new Set(), timerPG = null;
+const naoGravada = f => !!(f && f.caminho && porGravar.has(f.caminho.toLowerCase()));
+function agendarPorGravar(ms = 400) { clearTimeout(timerPG); timerPG = setTimeout(lerPorGravar, ms); }
+async function lerPorGravar() {
+  if (!E || !E.identificada) return;
+  let r;
+  try { r = await api('/api/por_gravar'); } catch { return; }
+  if (!r || !r.ok) return;
+  const novo = new Set(r.caminhos.map(c => c.toLowerCase()));
+  if (novo.size === porGravar.size && [...novo].every(c => porGravar.has(c))) return;
+  porGravar = novo;
+  if (modo === 'uma') { posicionarCaixa(); painel(); } else if (gradeFeita) atualizarGrade();
+}
 async function autoGravar(arquivos) {
+  agendarPorGravar();
   if (!gravarAuto || !arquivos.length || !E.identificada) return;
   const por = new Map((E.todas || E.fotos).map(f => [f.arquivo, f.caminho]));
   const caminhos = arquivos.map(a => por.get(a)).filter(Boolean);
@@ -2980,6 +3234,7 @@ async function verGravacao() {
   let r;
   try { r = await api('/api/gravacao?desde=' + gravDesde); } catch { nGravando = 0; desenharGravar(); return; }
   gravDesde = r.n; nGravando = r.fila + enviandoGrav;
+  if (r.feitas.length || r.erro) agendarPorGravar(100);
   const feitas = new Map(r.feitas.map(x => [x.caminho.toLowerCase(), x.gravada]));
   (E.todas || E.fotos || []).forEach(f => { const g = f.caminho && feitas.get(f.caminho.toLowerCase()); if (g) f.gravada = g; });
   if (E.pasta && (E.busca || mesma(r.pasta, E.pasta))) E.pendentes_gravar = r.pendentes_gravar;

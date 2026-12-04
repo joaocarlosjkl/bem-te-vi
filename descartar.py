@@ -102,3 +102,33 @@ def deletar(fotos: list[Path], destino: str) -> dict:
                 if os.path.splitext(nome)[0].lower() == x.stem.lower():
                     sem_xmp.append(x.parent / nome)
     return {"feitas": feitas, "erros": erros, "sem_xmp": sem_xmp}
+
+
+def restaurar(fotos: list[Path]) -> dict:
+    """Devolve fotos de "Descartadas" para a pasta de cima, com os .xmp. Nada é sobrescrito: se já
+    houver um arquivo com o mesmo nome lá, a foto volta com _2, _3...
+    {"feitas": [fotos que saíram de Descartadas], "erros": [textos]}."""
+    feitas, erros = [], []
+    for foto in fotos:
+        if not na_descartadas(foto):
+            erros.append(f"{foto.name}: só dá para restaurar fotos da pasta “{catalogo.PASTA_DESCARTADAS}”.")
+            continue
+        destino = foto.parent.parent
+        todos, n = [foto, *acompanham(foto)], 1
+        while True:
+            novos = [destino / (foto.stem + (f"_{n}" if n > 1 else "") + x.name[len(foto.stem):]) for x in todos]
+            if not any(y.exists() for y in novos):
+                break
+            n += 1
+        movidos = []
+        try:
+            for x, y in zip(todos, novos):
+                _insistir(lambda: os.rename(x, y))
+                movidos.append((x, y))
+        except OSError:
+            for x, y in reversed(movidos):
+                _insistir(lambda: os.rename(y, x))
+            erros.append(f"{foto.name}: não consegui mover (o arquivo pode estar aberto em outro programa).")
+            continue
+        feitas.append(foto)
+    return {"feitas": feitas, "erros": erros}

@@ -316,6 +316,63 @@ def copiar_arquivos(caminhos: list[str]) -> None:
         raise RuntimeError("não deu para copiar: " + (r.stderr.strip().splitlines() or ["erro"])[-1])
 
 
+_GRANDES: dict = {}  # últimas imagens grandes (zoom), por caminho + data
+
+
+def jpeg_grande(caminho: str) -> bytes:
+    """A foto em JPEG no tamanho cheio, para o zoom e para "Copiar como JPG" (só leitura).
+    JPG: o próprio arquivo. RAW: a imagem JPEG que a câmera guarda dentro dele (sem as edições
+    feitas em outros programas), girada se preciso. Guarda as últimas 4 na memória."""
+    import io
+
+    ext = Path(caminho).suffix.lower()
+    chave = (caminho.lower(), os.path.getmtime(caminho))
+    if chave in _GRANDES:
+        return _GRANDES[chave]
+    if ext in (".jpg", ".jpeg"):
+        dados = Path(caminho).read_bytes()
+    else:
+        dados = None
+        if ext in catalogo.EXT_RAW:
+            import rawpy
+
+            from identificar import ROTACAO_RAW
+            with rawpy.imread(caminho) as raw:
+                try:
+                    th = raw.extract_thumb()
+                    if th.format == rawpy.ThumbFormat.JPEG and raw.sizes.flip not in ROTACAO_RAW:
+                        dados = bytes(th.data)  # já é JPEG e não precisa girar: vai como veio
+                except Exception:
+                    pass
+        if dados is None:
+            from identificar import abrir_imagem
+            buf = io.BytesIO()
+            abrir_imagem(Path(caminho)).save(buf, "JPEG", quality=92)
+            dados = buf.getvalue()
+    _GRANDES[chave] = dados
+    while len(_GRANDES) > 4:
+        _GRANDES.pop(next(iter(_GRANDES)))
+    return dados
+
+
+def copiar_como_jpg(caminho: str) -> str:
+    """Grava a foto como JPG numa pasta temporária e põe na área de transferência (como arquivo)."""
+    import tempfile
+
+    pasta = Path(tempfile.gettempdir()) / "Bem-te-vi" / "copiadas"
+    pasta.mkdir(parents=True, exist_ok=True)
+    for velho in pasta.glob("*.jpg"):  # limpa as cópias de mais de 1 dia
+        try:
+            if time.time() - velho.stat().st_mtime > 86400:
+                velho.unlink()
+        except OSError:
+            pass
+    destino = pasta / (Path(caminho).stem + ".jpg")
+    destino.write_bytes(jpeg_grande(caminho))
+    copiar_arquivos([str(destino)])
+    return destino.name
+
+
 def mostrar_no_explorer(caminho: str) -> None:
     """Abre a pasta da foto no Explorer, com a foto selecionada."""
     subprocess.Popen(f'explorer /select,"{caminho}"')
@@ -600,8 +657,12 @@ class Pasta:
         auto = f.get("aves") or [{"caixa": f.get("caixa"), "recorte": f.get("recorte"), "conf": f.get("conf_deteccao"),
                                   "sugestoes": f.get("sugestoes") or [], "alerta_fora": f.get("alerta_fora")}]
         fora = set(self.apagadas.get(caminho, []))
-        aves = ([dict(a, id=str(i + 1)) for i, a in enumerate(auto) if str(i + 1) not in fora]
-                + [dict(m, manual=True, recorte=None, sugestoes=[]) for m in self.manuais.get(caminho, [])])
+        manuais = [dict(m, manual=True, recorte=None, sugestoes=[]) for m in self.manuais.get(caminho, [])]
+        if manuais and len(auto) == 1 and not auto[0].get("caixa"):
+            # Nenhuma ave detectada (a "ave" era a foto inteira, sem quadrado): as marcadas à mão
+            # passam a ser a 1, 2, 3... (antes ficavam 2, 3..., com uma 1 invisível)
+            auto = []
+        aves = [dict(a, id=str(i + 1)) for i, a in enumerate(auto) if str(i + 1) not in fora] + manuais
         if not aves:  # apagou todos os quadrados: a foto fica como "nenhuma ave detectada"
             aves = [{"id": "0", "caixa": None, "recorte": None, "conf": None,
                      "sugestoes": auto[0].get("sugestoes") or [], "alerta_fora": None}]
@@ -617,7 +678,8 @@ class Pasta:
         if not c:
             raise ValueError("foto desconhecida")
         lista = self.manuais.setdefault(c, [])
-        antes = self.aves_da_foto(c)[0]["id"]
+        primeira = self.aves_da_foto(c)[0]
+        antes = primeira["id"]
         ex = self.extras.setdefault(c, {})
         novo = None
         if d.get("restaurar"):
@@ -642,7 +704,9 @@ class Pasta:
             lista.append({"id": novo, "caixa": [round(v, 4) for v in (x1, y1, x2, y2)]})
         aves = self.aves_da_foto(c)
         depois = aves[0]["id"]
-        if depois != antes:  # outra ave virou a 1ª: a decisão da antiga 1ª vai para as extras, e vice-versa
+        if depois != antes and (not primeira.get("caixa") or not aves[0].get("caixa")) and depois not in ex:
+            pass  # a foto inteira (sem quadrado) virou a marcada à mão, ou o contrário: a decisão da foto fica
+        elif depois != antes:  # outra ave virou a 1ª: a decisão da antiga 1ª vai para as extras, e vice-versa
             dec = self.decisoes.pop(c, None)
             if dec and antes in {a["id"] for a in aves}:
                 ex[antes] = dec
@@ -1440,6 +1504,89 @@ class Catalogo:
         pend = a._pendentes() if isinstance(a, Visao) else len(a._a_gravar())
         return {"ok": True, **out, "pendentes_gravar": pend}
 
+    def mudar_pasta(self, d: dict):
+        """Renomeia ({"caminho", "nome"}) ou move ({"caminho", "para": pasta de destino}) uma pasta de fotos.
+        O que o Bem-te-vi sabe dela e das subpastas vai junto (catalogo.migrar_dados).
+        Mover só dentro do mesmo disco (instantâneo; nada é copiado)."""
+        velho = catalogo.normalizar(d.get("caminho") or "")
+        if not d.get("caminho") or not os.path.isdir(velho):
+            return {"ok": False, "erro": "Pasta não encontrada. Aperte F5 para atualizar."}
+        if os.path.dirname(velho) == velho:
+            return {"ok": False, "erro": "Não dá para renomear ou mover um disco inteiro."}
+        if "nome" in d:
+            nome = (d.get("nome") or "").strip().rstrip(".")
+            if not nome or catalogo.NOME_PROIBIDO.search(nome) or nome in (".", ".."):
+                return {"ok": False, "erro": 'Nome inválido. Não use \\ / : * ? " < > |'}
+            novo = os.path.join(os.path.dirname(velho), nome)
+        else:
+            para = catalogo.normalizar(d.get("para") or "")
+            if not d.get("para") or not os.path.isdir(para):
+                return {"ok": False, "erro": "Pasta de destino não encontrada."}
+            if para.lower() == velho.lower() or para.lower().startswith(velho.lower() + "\\"):
+                return {"ok": False, "erro": "Não dá para mover uma pasta para dentro dela mesma."}
+            if os.path.dirname(velho).lower() == para.lower():
+                return {"ok": False, "erro": "A pasta já está aí."}
+            if os.path.splitdrive(para)[0].lower() != os.path.splitdrive(velho)[0].lower():
+                return {"ok": False, "erro": "Por enquanto só dá para mover dentro do mesmo disco. "
+                        "Para outro disco, copie pelo Explorer e adicione a pasta de novo."}
+            novo = os.path.join(para, os.path.basename(velho))
+        if novo == velho:
+            return {"ok": True, "novo": novo, **self.info()}
+        if os.path.exists(novo) and novo.lower() != velho.lower():
+            return {"ok": False, "erro": f"Já existe uma pasta “{os.path.basename(novo)}” aí."}
+        dentro = lambda c: bool(c) and (c.lower() == velho.lower() or c.lower().startswith(velho.lower() + "\\"))
+        if (self.job and self.job["rodando"] and dentro(self.job["pasta"])) or any(dentro(x["pasta"]) for x in self.fila):
+            return {"ok": False, "erro": "Esta pasta (ou uma subpasta) está sendo identificada ou está na fila. Espere terminar."}
+        with self.grav_trava:
+            if any(dentro(c) for _, c in list(self.grav_fila) + list(self.grav_agora)):
+                return {"ok": False, "erro": "Ainda estou gravando fotos desta pasta. Espere alguns segundos."}
+        if programa_de_fotos_aberto():
+            return {"ok": False, "erro": "Feche os programas de fotos (catalogadores, editores) antes de mudar a pasta."}
+        aberta = self.atual and (dentro(self.atual.pasta) or isinstance(self.atual, Visao)
+                                 and any(dentro(p.pasta) for _, p in self.atual.itens))
+        with GRAVANDO, TRAVA:
+            for i in range(6):
+                try:
+                    os.rename(velho, novo)
+                    break
+                except PermissionError:
+                    if i == 5:
+                        return {"ok": False, "erro": "O Windows não deixou: alguma foto ou subpasta está aberta em "
+                                "outro programa (ou no Explorer). Feche e tente de novo."}
+                    time.sleep(0.5)
+                except OSError as e:
+                    return {"ok": False, "erro": f"Não consegui: {e.strerror or e}"}
+            catalogo.migrar_dados(velho, novo)
+            self.config = catalogo.ler_config()
+        if aberta:  # a pasta aberta mudou de lugar: abre de novo no caminho novo
+            nova = catalogo.trocar_prefixo(self.atual.pasta, velho, novo)
+            self.atual = self._carregar(nova, isinstance(self.atual, Visao)) if os.path.isdir(nova) else None
+            self.config["ultima"] = nova
+            self._salvar()
+        return {"ok": True, "novo": novo, "velho": velho, **self.info()}
+
+    def restaurar(self, d: dict):
+        """Devolve fotos da pasta "Descartadas" (aberta na tela) para a pasta de cima."""
+        import descartar
+
+        a = self.atual
+        if not a:
+            return {"ok": False, "erro": "Nenhuma pasta aberta."}
+        donos = [a] if not isinstance(a, Visao) else [p for _, p in a.itens] + ([] if a.itens else [a.raiz])
+        fotos = []
+        for c in dict.fromkeys(d.get("caminhos") or []):
+            if not any(os.path.dirname(c).lower() == p.pasta.lower() for p in donos) or not os.path.isfile(c):
+                return {"ok": False, "erro": "Foto desconhecida. Aperte F5 para atualizar a tela."}
+            fotos.append(Path(c))
+        if programa_de_fotos_aberto():
+            return {"ok": False, "erro": "Feche os programas de fotos que usam esta pasta (catalogadores, editores) antes de restaurar."}
+        with GRAVANDO:
+            r = descartar.restaurar(fotos)
+        feitas = [str(f) for f in r["feitas"]]
+        for p in donos:
+            p.tirar(set(feitas))
+        return {"ok": True, "feitas": feitas, "erros": r["erros"], "sem_xmp": []}
+
     def abrir_explorer(self, d: dict):
         caminho = catalogo.normalizar(d.get("caminho") or "")
         if not os.path.isdir(caminho):
@@ -1693,6 +1840,9 @@ def criar_handler(app: Catalogo):
                     if not any(caminho in getattr(x, "por_caminho", {}) for x in donos):
                         raise ValueError("foto desconhecida")
                     return self._json(dados_camera(caminho))
+                if u.path == "/api/foto_grande":  # zoom: a foto no tamanho cheio
+                    dados = jpeg_grande(self._foto_da_tela(q.get("caminho", [""])[0]))
+                    return self._resp(200, dados, "image/jpeg", "max-age=3600")
                 if u.path == "/api/tags_foto":  # painel "Tags desta foto"
                     caminho = q.get("caminho", [""])[0]
                     p = self._pasta()
@@ -1701,6 +1851,11 @@ def criar_handler(app: Catalogo):
                     if dono is None:
                         raise ValueError("foto desconhecida")
                     return self._json(dono.tags_foto(caminho))
+                if u.path == "/api/por_gravar":  # fotos da tela com algo ainda não gravado (⏳ na etiqueta)
+                    p = self._pasta()
+                    donos = [p] if not isinstance(p, Visao) else [x for _, x in p.itens]
+                    return self._json({"ok": True, "caminhos": [c for x in donos if getattr(x, "identificada", False)
+                                                                  for c, *_ in x._a_gravar()]})
                 if u.path == "/api/gravacao":  # andamento da gravação na hora
                     return self._json(app.gravacao(int(q.get("desde", ["0"])[0])))
                 if u.path == "/api/verificar":
@@ -1762,7 +1917,10 @@ def criar_handler(app: Catalogo):
                     "/api/buscar_fotos": lambda: app.buscar(d),
                     "/api/renomear": lambda: app.renomear(d),
                     "/api/deletar": lambda: app.deletar(d),
+                    "/api/restaurar": lambda: app.restaurar(d),
+                    "/api/mudar_pasta": lambda: app.mudar_pasta(d),
                     "/api/copiar_foto": lambda: self._copiar_foto(self._foto_da_tela(d.get("caminho") or "")),
+                    "/api/copiar_jpg": lambda: {"ok": True, "copiados": [copiar_como_jpg(self._foto_da_tela(d.get("caminho") or ""))]},
                     "/api/foto_no_explorer": lambda: (mostrar_no_explorer(self._foto_da_tela(d.get("caminho") or "")),
                                                       {"ok": True})[1],
                 }

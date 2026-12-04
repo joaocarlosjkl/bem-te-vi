@@ -75,6 +75,34 @@ def abrir_imagem(caminho: Path, reduzir: int | None = None) -> Image.Image:
     return img
 
 
+def detectar(detector, img: Image.Image, conf_min: float) -> list[tuple[list, float]]:
+    """Aves na foto: [([x1, y1, x2, y2] na foto original, confiança), ...].
+
+    O detector trabalha com a imagem em 640 px e, ao reduzir uma foto de 6000 px de uma vez, sem
+    suavizar, as aves pequenas somem. Por isso a foto é reduzida antes, com suavização, para 1600 px.
+    Se nada for achado, ou só aves pequenas (a maior com menos de 2% da foto: pode haver outras),
+    2ª tentativa com a imagem maior (1280 px): ~1 s a mais, só nessas fotos. Vale a que achou mais aves.
+    """
+    def rodar(lado: int, tam: int):
+        menor = img.copy()
+        menor.thumbnail((lado, lado), Image.LANCZOS)
+        esc = img.width / menor.width
+        res = detector.predict(menor, classes=[COCO_BIRD], conf=conf_min, imgsz=tam, verbose=False)[0]
+        if res.boxes is None or len(res.boxes) == 0:
+            return []
+        return [([v * esc for v in cx], cf) for cx, cf in zip(res.boxes.xyxy.tolist(), res.boxes.conf.tolist())]
+
+    a = rodar(1600, 640)
+    area = lambda c: max(0.0, c[2] - c[0]) * max(0.0, c[3] - c[1])
+    if a and max(area(c) for c, _ in a) >= AREA_AVE_PEQUENA * img.width * img.height:
+        return a
+    b = rodar(1280, 1280)
+    return b if len(b) > len(a) else a
+
+
+AREA_AVE_PEQUENA = 0.02  # fração da foto: abaixo disso, a detecção tenta de novo com a imagem maior
+
+
 def recortar_aves(detector, img: Image.Image, conf_min: float, conf_extra: float = 0.40,
                   area_min: float = 0.10, max_aves: int = 5, margem: float = 0.15):
     """Recorta as aves da foto, da maior para a menor: [(recorte, confiança, caixa), ...].
@@ -84,11 +112,11 @@ def recortar_aves(detector, img: Image.Image, conf_min: float, conf_extra: float
     da área da maior (ignora as minúsculas do fundo) e não estão quase dentro de outra já
     aceita (o detector às vezes marca a mesma ave duas vezes).
     """
-    res = detector.predict(img, classes=[COCO_BIRD], conf=conf_min, verbose=False)[0]
-    if res.boxes is None or len(res.boxes) == 0:
+    itens = detectar(detector, img, conf_min)
+    if not itens:
         return [(img, None, None)]
     area = lambda c: max(0.0, c[2] - c[0]) * max(0.0, c[3] - c[1])
-    itens = sorted(zip(res.boxes.xyxy.tolist(), res.boxes.conf.tolist()), key=lambda x: area(x[0]), reverse=True)
+    itens = sorted(itens, key=lambda x: area(x[0]), reverse=True)
     aceitas = [itens[0]]
     for cx, conf in itens[1:]:
         if len(aceitas) >= max_aves or conf < conf_extra or area(cx) < area_min * area(aceitas[0][0]):
