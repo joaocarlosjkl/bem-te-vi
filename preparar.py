@@ -32,7 +32,7 @@ def titulo(n: int, texto: str):
 
 
 def bibliotecas():
-    titulo(1, "Bibliotecas (cerca de 1 GB; pode levar alguns minutos)")
+    titulo(1, "Bibliotecas (cerca de 1 GB, pode demorar)")
     r = subprocess.run([sys.executable, "-m", "pip", "install", "--disable-pip-version-check",
                         "--no-warn-script-location", "-r", str(AQUI / "requirements-lock.txt"),
                         "--extra-index-url", INDICE_TORCH])
@@ -41,7 +41,7 @@ def bibliotecas():
 
 
 def runtime_vc():
-    titulo(2, "Runtime do Visual C++ (Microsoft)")
+    titulo(2, "Componente do Windows (Microsoft)")
     sistema = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32"
     if (sistema / "msvcp140.dll").exists() and (sistema / "vcruntime140_1.dll").exists():
         print("  já está no Windows.")
@@ -54,7 +54,7 @@ def runtime_vc():
 
 
 def dados():
-    titulo(3, "Listas de espécies (GBIF), nomes (eBird) e municípios (IBGE)")
+    titulo(3, "Listas de aves e cidades (GBIF, eBird e IBGE)")
     sys.path.insert(0, str(AQUI))
     import localidade
     import taxonomia
@@ -74,7 +74,7 @@ def dados():
 
 
 def yolo():
-    titulo(4, "Modelo que acha as aves (YOLO11, ~110 MB)")
+    titulo(4, "Reconhecimento: achar a ave na foto (110 MB)")
     os.chdir(AQUI)  # o identificar.py procura o yolo11x.pt na pasta do programa
     from ultralytics import YOLO
 
@@ -82,7 +82,7 @@ def yolo():
 
 
 def bioclip():
-    titulo(5, "Modelo que sugere a espécie (BioCLIP 2, ~1,8 GB; é o passo mais demorado)")
+    titulo(5, "Reconhecimento: sugerir a espécie (1,8 GB, a parte mais demorada)")
     sys.path.insert(0, str(AQUI))
     from bioclip_aves import classificador
 

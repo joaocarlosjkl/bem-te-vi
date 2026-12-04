@@ -1996,7 +1996,7 @@ $('menuCtx').addEventListener('click', async e => {
   if (!r.ok) { msg(r.erro || 'Erro', 'erro'); return; }
   voltarPara = f.arquivo;
   aposIdentificar(r); desenharCabecalho();
-  if (!r.na_fila) msg('Procurando aves nesta foto (uns 15 s, o tempo de carregar os modelos)…', 'ok');
+  if (!r.na_fila) msg('Procurando aves nesta foto (uns 15 segundos)…', 'ok');
 });
 
 /* Desenhar o quadrado: arraste sobre a ave; Esc cancela */
@@ -2147,7 +2147,7 @@ function painel() {
     const f = E.fotos[al[0]], d = f.decisao;
     const t = d.status === 'confirmada' ? `Confirmada: ${maiusc(d.nome)} (${d.cientifico})` : 'Marcada: ' + ROTULO[d.status].toLowerCase();
     const gravavel = d.status === 'confirmada' || d.status === 'sem_ave';
-    ef.innerHTML = esc(t) + (f.gravada ? ' · <span style="color:var(--verde)">tags gravadas no XMP</span>' : (gravavel ? ' · <span class="sub">ainda não gravada no XMP</span>' : ''));
+    ef.innerHTML = esc(t) + (f.gravada ? ' · <span style="color:var(--verde)">tags gravadas</span>' : (gravavel ? ' · <span class="sub">ainda não gravada</span>' : ''));
     ef.hidden = false;
   } else if (al.length > 1) {
     const n = al.filter(i => E.fotos[i].decisao).length;
@@ -2178,7 +2178,7 @@ function desenharSugestoes() {
     <div class="sug${o.fora ? ' fora' : ''}${padraoSemAve && !(escolha && escolha.cientifico === o.cientifico) ? ' apagada' : ''}" data-i="${i}" role="button" tabindex="-1">
       <span class="tecla">${tecla}</span>
       <span class="nomes"><b>${esc(maiusc(o.nome))}</b><i>${esc(o.cientifico)}</i>
-        ${o.fora ? '<span class="aviso">Fora da lista do local, mas o modelo está muito seguro</span>' : ''}
+        ${o.fora ? '<span class="aviso">Não é comum neste local, mas a semelhança é muito grande</span>' : ''}
         ${o.xmp ? '<span class="xmp">Já estava nas tags da foto (XMP)</span>' : ''}
         ${i === -1 ? '<span class="xmp">Escolhida na busca / recentes</span>' : ''}
         ${o.desm ? `<span class="aviso">⚠ ${esc(o.desm)}</span>` : ''}
@@ -2246,7 +2246,7 @@ function desenharEstrelas() {
     `<button type="button" class="estrela${v != null && k <= v ? ' on' : ''}" data-k="${k}" title="${k} estrela(s) (Shift+${k})">★</button>`).join('');
   let info = '';
   if (v == null) info = 'várias';
-  else if (al.some(i => estPendente(E.fotos[i]))) info = 'ainda não gravada no XMP';
+  else if (al.some(i => estPendente(E.fotos[i]))) info = 'ainda não gravada';
   else if (al.length === 1 && E.fotos[al[0]].estrelas == null && E.fotos[al[0]].estrelas_xmp > 0) info = 'já estava na foto';
   $('estInfo').textContent = info;
 }
@@ -2855,9 +2855,9 @@ async function verGravacao() {
   const f = E.fotos && E.fotos[atual];
   if (r.feitas.length && E.identificada && E.fotos.length && !mdAberta) {
     pintarFila();
-    const sub = $('estadoFoto').querySelector('span.sub');  // "ainda não gravada no XMP" da foto na tela
+    const sub = $('estadoFoto').querySelector('span.sub');  // "ainda não gravada" da foto na tela
     if (sub && modo === 'uma' && f && f.caminho && feitas.has(f.caminho.toLowerCase())) {
-      sub.className = ''; sub.style.color = 'var(--verde)'; sub.textContent = 'tags gravadas no XMP';
+      sub.className = ''; sub.style.color = 'var(--verde)'; sub.textContent = 'tags gravadas';
     }
     if (modo === 'uma' && vidAtual == null) desenharEstrelas();
   }

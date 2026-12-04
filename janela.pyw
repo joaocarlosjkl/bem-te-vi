@@ -43,7 +43,7 @@ def main():
     if srv is None:
         import ctypes
 
-        ctypes.windll.user32.MessageBoxW(0, "Outro programa está usando a porta do Bem-te-vi. Reinicie o computador e tente de novo.",
+        ctypes.windll.user32.MessageBoxW(0, "O Bem-te-vi não conseguiu abrir. Reinicie o computador e tente de novo.",
                                          titulo, 0x10)
         return
     url = f"http://127.0.0.1:{PORTA}/"

@@ -134,7 +134,7 @@ class Sugestor:
         for rotulo, conjunto in listas:
             pos = [j for j, e in enumerate(self.especies) if e in conjunto]
             if pos:
-                print(f"  lista {rotulo}: {len(conjunto)} espécies, {len(pos)} reconhecidas pelo BioCLIP")
+                print(f"  Lista de aves pronta: {rotulo}")
                 self.listas.append((rotulo, torch.tensor(pos)))
         self.limiar = limiar
         self.conf_fora = conf_fora
@@ -385,7 +385,7 @@ def main():
         listas.append((local["uf"], carregar_lista(local["uf"], args.min_registros)))
     listas.append(("Brasil", carregar_lista(None, args.min_registros)))
 
-    print("Carregando modelos (a primeira vez baixa da internet, alguns GB)...")
+    print("Preparando o reconhecimento (pode demorar um pouco, aguarde)...")
     from ultralytics import YOLO
 
     # O YOLO tem que carregar ANTES de importar o bioclip: o pybioclip liga
