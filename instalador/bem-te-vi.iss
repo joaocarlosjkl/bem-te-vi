@@ -57,6 +57,45 @@ Filename: "{app}\python\python.exe"; Parameters: """{app}\preparar.py"""; Workin
 Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\janela.pyw"""; WorkingDir: "{app}"; Description: "Abrir o Bem-te-vi"; Flags: postinstall nowait skipifsilent
 
 [Code]
+// Tela de aceite: resumo em português bem visível; a licença completa (em inglês) fica logo abaixo.
+procedure InitializeWizard();
+var
+  Titulo, Resumo: TNewStaticText;
+  Pagina: TWinControl;
+  Fim: Integer;
+begin
+  Pagina := WizardForm.LicenseLabel1.Parent;
+  Fim := WizardForm.LicenseMemo.Top + WizardForm.LicenseMemo.Height;
+  WizardForm.LicenseLabel1.Visible := False;
+
+  Titulo := TNewStaticText.Create(WizardForm);
+  Titulo.Parent := Pagina;
+  Titulo.Left := WizardForm.LicenseMemo.Left;
+  Titulo.Top := WizardForm.LicenseLabel1.Top;
+  Titulo.Font.Style := [fsBold];
+  Titulo.Font.Size := WizardForm.LicenseLabel1.Font.Size + 2;
+  Titulo.Caption := 'O Bem-te-vi é um software livre e gratuito';
+
+  Resumo := TNewStaticText.Create(WizardForm);
+  Resumo.Parent := Pagina;
+  Resumo.Left := Titulo.Left;
+  Resumo.Top := Titulo.Top + Titulo.Height + ScaleY(8);
+  Resumo.AutoSize := False;
+  Resumo.WordWrap := True;
+  Resumo.Width := WizardForm.LicenseMemo.Width;
+  Resumo.Font.Size := WizardForm.LicenseLabel1.Font.Size + 1;
+  Resumo.Caption :=
+    '•  Você pode usar, copiar, modificar e redistribuir.' + #13#10 +
+    '•  Se redistribuir, mantenha a mesma licença e ofereça o código-fonte.' + #13#10 +
+    '•  Ele é oferecido sem nenhuma garantia.' + #13#10 +
+    '•  Suas fotos não saem do seu computador.' + #13#10 + #13#10 +
+    '© 2026 João Carlos Lopes Ferreira. Licença GNU AGPL-3.0: o texto completo, em inglês, está abaixo e no arquivo LICENSE, na pasta do programa.';
+  Resumo.AdjustHeight();
+
+  WizardForm.LicenseMemo.Top := Resumo.Top + Resumo.Height + ScaleY(10);
+  WizardForm.LicenseMemo.Height := Fim - WizardForm.LicenseMemo.Top;
+end;
+
 // O PyTorch tem arquivos com caminho comprido; o Windows (sem "caminhos longos") para em 260 letras.
 function NextButtonClick(CurPageID: Integer): Boolean;
 begin
