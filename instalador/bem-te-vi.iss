@@ -57,7 +57,7 @@ Filename: "{app}\python\python.exe"; Parameters: """{app}\preparar.py"""; Workin
 Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\janela.pyw"""; WorkingDir: "{app}"; Description: "Abrir o Bem-te-vi"; Flags: postinstall nowait skipifsilent
 
 [Code]
-// Tela de aceite: resumo em português bem visível; a licença completa (em inglês) fica logo abaixo.
+// Tela de aceite: resumo em português bem visível; a licença completa fica logo abaixo.
 procedure InitializeWizard();
 var
   Titulo, Resumo: TNewStaticText;
@@ -91,7 +91,7 @@ begin
     '•  Suas fotos não saem do seu computador.' + #13#10 +
     '•  A instalação baixa cerca de 2,5 GB (uma vez só): deixe a internet ligada até o fim.' + #13#10 +
     '•  Depois de instalado, o programa funciona sem internet (offline).' + #13#10 + #13#10 +
-    '© 2026 João Carlos Lopes Ferreira. Abaixo está o texto oficial da licença (GNU AGPL-3.0), que é em inglês; ele também fica no arquivo LICENSE, na pasta do programa.';
+    '© 2026 João Carlos Lopes Ferreira. Licença GNU AGPL-3.0: o texto completo está abaixo e no arquivo LICENSE, na pasta do programa.';
   Resumo.AdjustHeight();
 
   WizardForm.LicenseMemo.Top := Resumo.Top + Resumo.Height + ScaleY(10);
