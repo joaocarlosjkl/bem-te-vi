@@ -7,7 +7,7 @@
   if (t === 'sistema') t = matchMedia('(prefers-color-scheme: light)').matches ? 'claro' : 'escuro';
   document.documentElement.dataset.tema = t; })();</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bem-te-vi</title>
+<link rel="icon" href="/bem-te-vi.ico"><title>Bem-te-vi</title>
 <style>
 :root{--bg:#16181a;--fundo:#0e1011;--card:#1c1f22;--btn:#22262a;--borda:#2a2e32;--borda2:#3a3f44;--txt:#e8eaec;--sub:#9aa1a8;--fraco:#6c737a;--verde:#7fd4a8;--verde-esc:#0e2a1c;--verde-bg:#1d2b24;--ambar:#f0c27a;--ambar-borda:#5a4a2a;--pend:#4a4f55;--ambar-bg:#2a2418;--ambar-txt:#d9c9a8;--txt2:#c9cdd1;--borda3:#5a6066;--verde-bg2:#18221c;--azul:#7aa7e0;--azul-bg:#1d2630;--verde-hover:#a9e6c6;--estrela:#f5c84c;--vermelho:#ec8b8b;color-scheme:dark}
 /* Modo claro (Configurações): as fotos e os quadrados sobre elas continuam iguais */
@@ -109,7 +109,7 @@ footer.recolhida .mini,footer.recolhida .legenda{display:none}
 .vazio{margin:48px auto;width:100%;max-width:560px;display:flex;flex-direction:column;gap:14px;padding:0 24px}
 .vazio h2{margin:0;font-size:20px}
 .boas-vindas{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;margin-top:24px}
-.boas-vindas .logo{width:96px;height:96px;border-radius:50%;background:radial-gradient(circle at 50% 70%,#f5d03a 0 45%,#2a2e32 46%);display:flex;align-items:center;justify-content:center;font-size:44px;border:3px solid #f5d03a}
+.boas-vindas .logo{width:112px;height:112px}
 .boas-vindas h1{margin:6px 0 0;font-size:28px}
 .passos{list-style:none;padding:0;margin:14px 0;display:flex;flex-direction:column;gap:10px;text-align:left;max-width:460px}
 .passos li{display:flex;gap:12px;align-items:flex-start;background:var(--card);border:1px solid var(--borda);border-radius:10px;padding:12px 14px}
@@ -574,7 +574,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
 
 <dialog id="dlgBoasVindas">
   <div class="boas-vindas" style="margin-top:0">
-    <div class="logo" title="Logo provisório">🐦</div>
+    <img class="logo" src="/bem-te-vi.ico" alt="">
     <h1>Bem-te-vi</h1>
     <p class="sub" style="margin:0">catálogo de fotos de aves · <span id="bvVersao"></span></p>
     <ol class="passos">
@@ -1203,7 +1203,7 @@ function desenharVazio() {
     v.className = 'vazio'; v.dataset.pasta = '';
     const tem = C && C.raizes && C.raizes.length;
     v.innerHTML = `<div class="boas-vindas">
-      <div class="logo" title="Logo provisório">🐦</div>
+      <img class="logo" src="/bem-te-vi.ico" alt="">
       <p class="sub">${tem ? 'Clique numa pasta no menu à esquerda para começar.' : 'Adicione uma pasta de fotos para começar.'}</p>
       <div class="linha" style="justify-content:center">
         ${tem ? '' : '<button class="bt bt-verde" type="button" id="vzAdd">+ Adicionar pasta de fotos</button>'}

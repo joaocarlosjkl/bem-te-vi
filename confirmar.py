@@ -1580,6 +1580,8 @@ def criar_handler(app: Catalogo):
                 q = parse_qs(u.query)
                 if u.path in ("/", "/index.html"):
                     return self._resp(200, (AQUI / "confirmar.html").read_bytes(), "text/html; charset=utf-8")
+                if u.path == "/bem-te-vi.ico":  # o mesmo ícone do programa (boas-vindas e aba)
+                    return self._resp(200, (AQUI / "bem-te-vi.ico").read_bytes(), "image/x-icon", "max-age=3600")
                 if u.path == "/api/catalogo":
                     return self._json(app.info())
                 if u.path == "/api/arvore":
