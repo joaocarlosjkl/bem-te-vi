@@ -7,7 +7,7 @@ para o estado onde a foto foi tirada (Brasil).
 
 Você só confirma: um clique (ou `Enter`) por foto, ou uma sequência inteira de uma vez.
 
-> **Versão de teste (0.9 Beta 3).** Funciona e já foi usada num acervo real, mas ainda está em
+> **Versão de teste (0.9 Beta).** Funciona e já foi usada num acervo real, mas ainda está em
 > desenvolvimento. Teste primeiro numa cópia de uma pasta de fotos.
 
 *Bird species suggestions for your photo folders (Brazil), confirmed by you and written as
@@ -25,7 +25,7 @@ standard XMP tags. Runs locally on Windows. Interface in Portuguese.*
 
 ## Instalar (Windows 10 ou 11, 64 bits)
 
-Baixe e rode o `Bem-te-vi-0.9-beta3-instalador.exe` (~36 MB). Ele não pede senha de administrador
+Baixe e rode o `Bem-te-vi-0.9-beta-instalador.exe` (~36 MB). Ele não pede senha de administrador
 e instala só para o seu usuário. Já vem com o Python e o ExifTool.
 
 Logo depois de copiar os arquivos, uma segunda janela baixa o resto, das fontes oficiais (uns

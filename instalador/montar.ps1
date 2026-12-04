@@ -46,7 +46,7 @@ Write-Host '3/4 ExifTool'
 Copy-Item $exiftool (Join-Path $app 'exiftool') -Recurse
 
 Write-Host '4/4 Instalador (Inno Setup)'
-# A versão (ex.: "0.9 Beta 1") vem do confirmar.py; no nome do arquivo vira "0.9-beta1"
+# A versão (ex.: "0.9 Beta") vem do confirmar.py; no nome do arquivo vira "0.9-beta"
 $py = [IO.File]::ReadAllText((Join-Path $raiz 'confirmar.py'))
 if ($py -notmatch '(?m)^VERSAO = "([^"]+)"') { throw 'VERSAO não encontrada no confirmar.py' }
 $versao = $Matches[1]
