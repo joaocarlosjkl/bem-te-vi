@@ -132,3 +132,39 @@ def restaurar(fotos: list[Path]) -> dict:
             continue
         feitas.append(foto)
     return {"feitas": feitas, "erros": erros}
+
+
+def mover(fotos: list[Path], destino: Path) -> dict:
+    """Move fotos (com os .xmp) para outra pasta do mesmo disco. Nada é sobrescrito: se o nome já
+    existir lá, a foto chega com _2, _3... Outra foto com o mesmo nome (par RAW + JPG) fica.
+    {"feitas": [(caminho antigo, caminho novo)], "erros": [textos], "sem_xmp": [fotos que ficaram sem o .xmp]}."""
+    feitas, erros, xmps = [], [], []
+    for foto in fotos:
+        if foto.parent == destino:
+            continue
+        junto = acompanham(foto)
+        todos, n = [foto, *junto], 1
+        while True:
+            novos = [destino / (foto.stem + (f"_{n}" if n > 1 else "") + x.name[len(foto.stem):]) for x in todos]
+            if not any(y.exists() for y in novos):
+                break
+            n += 1
+        movidos = []
+        try:
+            for x, y in zip(todos, novos):
+                _insistir(lambda: os.rename(x, y))  # no Windows, falha se o destino existir: nunca sobrescreve
+                movidos.append((x, y))
+        except OSError:
+            for x, y in reversed(movidos):  # ou vai tudo, ou fica tudo
+                _insistir(lambda: os.rename(y, x))
+            erros.append(f"{foto.name}: não consegui mover (o arquivo pode estar aberto em outro programa).")
+            continue
+        feitas.append((foto, novos[0]))
+        xmps += junto
+    sem_xmp = []
+    for x in xmps:  # par RAW + JPG: a outra foto ficou, mas sem o foto.xmp que era das duas
+        if x.suffix.lower() == ".xmp" and not catalogo.eh_foto(x.stem):
+            for nome in catalogo.fotos_da_pasta(str(x.parent)):
+                if os.path.splitext(nome)[0].lower() == x.stem.lower():
+                    sem_xmp.append(x.parent / nome)
+    return {"feitas": feitas, "erros": erros, "sem_xmp": sem_xmp}

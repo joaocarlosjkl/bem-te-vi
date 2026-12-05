@@ -1587,6 +1587,71 @@ class Catalogo:
             p.tirar(set(feitas))
         return {"ok": True, "feitas": feitas, "erros": r["erros"], "sem_xmp": []}
 
+    def nova_pasta(self, d: dict):
+        """Cria uma subpasta ({"caminho": pasta de cima, "nome"})."""
+        cima = catalogo.normalizar(d.get("caminho") or "")
+        if not d.get("caminho") or not os.path.isdir(cima):
+            return {"ok": False, "erro": "Pasta não encontrada. Aperte F5 para atualizar."}
+        nome = (d.get("nome") or "").strip().rstrip(".")
+        if not nome or catalogo.NOME_PROIBIDO.search(nome) or nome in (".", ".."):
+            return {"ok": False, "erro": 'Nome inválido. Não use \\ / : * ? " < > |'}
+        nova = os.path.join(cima, nome)
+        if os.path.exists(nova):
+            return {"ok": False, "erro": f"Já existe uma pasta “{nome}” aí."}
+        try:
+            os.mkdir(nova)
+        except OSError as e:
+            return {"ok": False, "erro": f"Não consegui criar: {e.strerror or e}"}
+        return {"ok": True, "nova": nova}
+
+    def mover_fotos(self, d: dict):
+        """Move fotos da tela para outra pasta ({"caminhos", "para"}), arrastando para o menu.
+        Os .xmp vão junto, nada é sobrescrito (_2, _3...) e o que o Bem-te-vi sabe delas também vai.
+        Só dentro do mesmo disco."""
+        import descartar
+
+        para = catalogo.normalizar(d.get("para") or "")
+        if not d.get("para") or not os.path.isdir(para):
+            return {"ok": False, "erro": "Pasta de destino não encontrada. Aperte F5 para atualizar."}
+        a = self.atual
+        if not a:
+            return {"ok": False, "erro": "Nenhuma pasta aberta."}
+        donos = [a] if not isinstance(a, Visao) else [p for _, p in a.itens] + ([] if a.itens else [a.raiz])
+        fotos, pastas = [], set()
+        for c in dict.fromkeys(d.get("caminhos") or []):
+            if not any(os.path.dirname(c).lower() == p.pasta.lower() for p in donos) or not os.path.isfile(c):
+                return {"ok": False, "erro": "Foto desconhecida. Aperte F5 para atualizar a tela."}
+            if os.path.dirname(c).lower() != para.lower():
+                fotos.append(Path(c))
+                pastas.add(os.path.dirname(c).lower())
+        if not fotos:
+            return {"ok": False, "erro": "As fotos já estão nessa pasta."}
+        if any(os.path.splitdrive(str(f))[0].lower() != os.path.splitdrive(para)[0].lower() for f in fotos):
+            return {"ok": False, "erro": "Por enquanto só dá para mover fotos dentro do mesmo disco."}
+        pastas.add(para.lower())
+        ocupada = lambda x: x.lower() in pastas
+        if (self.job and self.job["rodando"] and ocupada(self.job["pasta"])) or any(ocupada(x["pasta"]) for x in self.fila):
+            return {"ok": False, "erro": "Uma das pastas está sendo identificada ou está na fila. Espere terminar."}
+        if programa_de_fotos_aberto():
+            return {"ok": False, "erro": "Feche os programas de fotos (catalogadores, editores) antes de mover fotos."}
+        tudo = {str(f) for f in fotos}
+        with self.grav_trava:  # as que esperavam a vez de gravar saem da fila (a tela manda de novo, no lugar novo)
+            for k in [k for k in self.grav_fila if k[1] in tudo]:
+                del self.grav_fila[k]
+        with GRAVANDO, TRAVA:  # se uma gravação está no meio, espera ela acabar
+            r = descartar.mover(fotos, Path(para))
+            pares = [(str(v), str(n)) for v, n in r["feitas"]]
+            catalogo.levar_dados_fotos(pares)
+        feitas, sem_xmp = [v for v, _ in pares], [str(f) for f in r["sem_xmp"]]
+        for p in donos:
+            p.tirar(set(feitas))
+            if sem_xmp and p.identificada and any(p.gravadas.pop(c, None) for c in sem_xmp):
+                salvar_json(p.arq_grav, p.gravadas)
+        if isinstance(a, Visao) and any(os.path.dirname(n).lower() == p.pasta.lower() for _, n in pares for p in donos):
+            self.atual = a.recarregar()  # moveu entre subpastas da mesma visão: relê tudo
+        return {"ok": True, "feitas": feitas, "novos": [n for _, n in pares], "erros": r["erros"], "sem_xmp": sem_xmp,
+                "recarregar": self.atual is not a}
+
     def abrir_explorer(self, d: dict):
         caminho = catalogo.normalizar(d.get("caminho") or "")
         if not os.path.isdir(caminho):
@@ -1851,11 +1916,6 @@ def criar_handler(app: Catalogo):
                     if dono is None:
                         raise ValueError("foto desconhecida")
                     return self._json(dono.tags_foto(caminho))
-                if u.path == "/api/por_gravar":  # fotos da tela com algo ainda não gravado (⏳ na etiqueta)
-                    p = self._pasta()
-                    donos = [p] if not isinstance(p, Visao) else [x for _, x in p.itens]
-                    return self._json({"ok": True, "caminhos": [c for x in donos if getattr(x, "identificada", False)
-                                                                  for c, *_ in x._a_gravar()]})
                 if u.path == "/api/gravacao":  # andamento da gravação na hora
                     return self._json(app.gravacao(int(q.get("desde", ["0"])[0])))
                 if u.path == "/api/verificar":
@@ -1918,6 +1978,8 @@ def criar_handler(app: Catalogo):
                     "/api/renomear": lambda: app.renomear(d),
                     "/api/deletar": lambda: app.deletar(d),
                     "/api/restaurar": lambda: app.restaurar(d),
+                    "/api/mover_fotos": lambda: app.mover_fotos(d),
+                    "/api/nova_pasta": lambda: app.nova_pasta(d),
                     "/api/mudar_pasta": lambda: app.mudar_pasta(d),
                     "/api/copiar_foto": lambda: self._copiar_foto(self._foto_da_tela(d.get("caminho") or "")),
                     "/api/copiar_jpg": lambda: {"ok": True, "copiados": [copiar_como_jpg(self._foto_da_tela(d.get("caminho") or ""))]},

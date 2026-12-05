@@ -567,6 +567,14 @@ def main():
                     np.save(arq_v, v)
         anterior["gerado_em"] = datetime.now().isoformat(timespec="seconds")  # imagens novas na tela
         (args.saida / "resultados.json").write_text(json.dumps(anterior, ensure_ascii=False, indent=1), encoding="utf-8")
+        # Marcações apagadas antes valiam para os quadrados antigos: com a busca nova, os quadrados
+        # novos aparecem todos (senão a ave achada de novo ficava escondida pelo mesmo número)
+        arq_ap = args.saida / "aves_apagadas.json"
+        if arq_ap.exists():
+            ap = json.loads(arq_ap.read_text(encoding="utf-8"))
+            resto = {c: v for c, v in ap.items() if c.lower() != novo["caminho"].lower()}
+            if len(resto) != len(ap):
+                arq_ap.write_text(json.dumps(resto, ensure_ascii=False, indent=1), encoding="utf-8")
         print(f"\nPronto: {novo['arquivo']} com {len(novo.get('aves') or [])} ave(s).")
         return
 

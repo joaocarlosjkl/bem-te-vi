@@ -212,8 +212,6 @@ aside{flex:1 1 300px;min-width:0;max-width:400px;display:flex;flex-direction:col
 .bt-flag:hover{color:var(--txt)}
 .bt-flag.on{color:var(--ambar);border-color:var(--ambar);background:var(--ambar-bg)}
 .tile .flag{position:absolute;top:6px;left:32px;font-size:13px}
-.tile .amp-t{position:absolute;top:4px;right:24px;font-size:12px;opacity:.9}
-.caixa .ampulheta{font-style:normal;font-size:11px;opacity:.85}
 .mini.conferir::before{content:"🚩";position:absolute;top:1px;left:3px;font-size:11px}
 .decisoes .bt.escolhido{background:var(--verde);color:var(--verde-esc);border-color:var(--verde);font-weight:600}
 .sug .ok:hover{background:var(--verde);color:var(--verde-esc);border-color:var(--verde)}
@@ -688,7 +686,8 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <li>Várias palavras: a foto precisa ter todas.</li>
       <li>Filtre também por situação, tipo de arquivo e estrelas.</li></ul></section>
     <section><h3>Pastas</h3><ul>
-      <li>Botão direito na pasta: identificar, local, renomear e mais.</li>
+      <li>Botão direito na pasta: identificar, local, renomear, nova pasta e mais.</li>
+      <li>Para mover, arraste a pasta ou as fotos para outra pasta do menu.</li>
       <li><b>⧉</b> mostra junto as fotos das subpastas.</li>
       <li>Vídeos aparecem entre as fotos (▶). Todos juntos: 🎞, no alto.</li></ul></section>
     <section><h3>Tela</h3><ul>
@@ -823,7 +822,6 @@ async function carregar(semFiltro) {
   montarFila();
   trocarModo(modo);
   buscarEstrelasExistentes();
-  porGravar = new Set(); agendarPorGravar(50);
   desenharGravar();
   if (nGravando) vigiarGravacao();
   if ((E.local_por_gravar || []).length) autoGravar(E.local_por_gravar);  // local marcado antes de identificar
@@ -1111,6 +1109,7 @@ $('arvore').addEventListener('contextmenu', async e => {
   if (nMidias()) itens.push(['tocar', `▶️ Ver / ouvir ${rotuloMidias()}`, false]);
   if (nMidias()) itens.push(['midias', `🎞 Separar áudio e vídeo (${nMidias()})`, false]);
   itens.push(['explorer', '📂 Abrir no Explorer', false]);
+  if (!E.busca) itens.push(['nova_pasta', '📁 Nova pasta…', false]);
   if (!E.busca) itens.push(['renomear_pasta', '✏️ Renomear pasta…', false]);
   if (ehRaiz(c)) itens.push(['tirar', '✖ Remover pasta…', false]);
   const m = $('menuPasta');
@@ -1136,6 +1135,7 @@ $('menuPasta').addEventListener('click', async e => {
   else if (a === 'tocar') abrirMidias();
   else if (a === 'explorer') { const r = await api('/api/explorer', { caminho: c }); if (!r.ok) msg(r.erro || 'Erro', 'erro'); }
   else if (a === 'renomear_pasta') renomearPasta(c);
+  else if (a === 'nova_pasta') novaPasta(c);
   else if (a === 'tirar') {
     if (await perguntar('Remover esta pasta do Bem-te-vi?', `<b>${esc(c)}</b><br><br>Ela e as subpastas saem do menu. <b>Nenhuma foto é apagada</b>, nem o que o Bem-te-vi já sabe delas: dá para adicionar de novo depois com “+ Adicionar pasta”.`, 'Remover')) {
       Object.assign(C, await api('/api/raiz', { acao: 'remover', caminho: c }));
@@ -1176,6 +1176,70 @@ async function renomearPasta(c) {
   await aplicarMudancaPasta(r);
   msg(`Pasta renomeada para “${nomeDe(r.novo)}”.`, 'ok');
 }
+async function novaPasta(c) {
+  const pr = perguntar('Nova pasta', `<p class="ajuda" style="margin:0 0 8px;word-break:break-all">Dentro de: ${esc(c)}</p><input class="campo" id="pgNome" style="width:100%" placeholder="Nome da pasta">`, 'Criar');
+  const inp = $('pgNome');
+  inp.focus();
+  inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('pgOk').click(); } };
+  if (!await pr) return;
+  const nome = inp.value.trim();
+  if (!nome) return;
+  const r = await api('/api/nova_pasta', { caminho: c, nome });
+  if (!r.ok) { avisar('Não criei a pasta', emHtml(r.erro || 'Erro')); return; }
+  abertos.add(c); salvarLS('bemtevi.abertos', [...abertos]);
+  filhos.set(c, await api('/api/arvore?caminho=' + encodeURIComponent(c)));
+  const aberta = C.atual;
+  await recarregarArvore();
+  C.atual = aberta; desenharArvore();
+  msg(`Pasta “${nome}” criada. Arraste fotos para ela no menu.`, 'ok');
+}
+
+/* ---------- Mover fotos: arrastar miniaturas (grade, fita, galeria) para uma pasta do menu ---------- */
+const paiDe = c => c.slice(0, Math.max(c.lastIndexOf('/'), c.lastIndexOf(String.fromCharCode(92))));
+let arrastandoFotos = null;
+document.addEventListener('dragstart', e => {
+  const el = e.target.closest && e.target.closest('.tile[data-i], .mini[data-i], .gfoto[data-i]');
+  if (!el || !E) return;
+  let fotos;
+  if (el.classList.contains('gfoto')) {
+    const a = (E.arquivos || [])[+el.dataset.i];
+    fotos = a ? [{ arquivo: a, caminho: caminhoGaleria(a) }] : [];
+  } else {
+    const i = +el.dataset.i;
+    const is = el.classList.contains('tile') && sel.has(i) ? [...sel].sort((a, b) => a - b) : [i];
+    fotos = is.map(k => E.fotos[k]).filter(f => f && f.caminho);
+  }
+  if (!fotos.length) return;
+  arrastandoFotos = fotos;
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', fotos.map(f => f.caminho).join('\n'));
+});
+document.addEventListener('dragend', () => { arrastandoFotos = null; });
+const podeSoltarFotos = para => !!arrastandoFotos && arrastandoFotos.some(f => !mesma(paiDe(f.caminho), para));
+async function moverFotos(fotos, para) {
+  if (deletando || !fotos.length) return;
+  deletando = true;
+  try {
+    const n = fotos.length;
+    if (!await perguntar(n > 1 ? `Mover ${n} fotos?` : 'Mover esta foto?',
+      `<p style="margin:0">${n > 1 ? `As <b>${n}</b> fotos vão` : `<b>${esc(nomeDe(fotos[0].caminho))}</b> vai`} para <b>${esc(nomeDe(para))}</b>, com o arquivo .xmp.</p>
+      <p class="ajuda" style="margin:8px 0 0;word-break:break-all">${esc(para)}</p>
+      <p class="ajuda" style="margin:4px 0 0">O que o Bem-te-vi já sabe delas (ave, estrelas, marcações) vai junto.</p>`, 'Mover')) return;
+    if (n > 1) msg('Movendo…');
+    const pasta = E.pasta;
+    let r;
+    try { r = await api('/api/mover_fotos', { caminhos: fotos.map(f => f.caminho), para }); }
+    catch { r = { ok: false, erro: 'O programa não respondeu.' }; }
+    if (!r.ok) { avisar('Não movi', emHtml(r.erro || 'Erro')); return; }
+    if (E.pasta === pasta) { if (r.recarregar) await abrirPasta(E.pasta); else tirarDeletadas(r); }
+    if (r.feitas.length) { const aberta = C.atual; await recarregarArvore(); C.atual = aberta; desenharArvore(); }
+    if (gravarAuto && r.novos.length) api('/api/gravar_auto', { caminhos: r.novos }).then(vigiarGravacao, () => {});  // local da pasta nova
+    const k = r.feitas.length;
+    if (r.erros.length) msg(`${k ? `${k} foto(s) movida(s). ` : ''}${r.erros[0]}`, 'erro');
+    else msg(k > 1 ? `${k} fotos foram para “${nomeDe(para)}”.` : `A foto foi para “${nomeDe(para)}”.`, 'ok');
+  } finally { deletando = false; }
+}
+
 let arrastando = null;
 $('arvore').addEventListener('dragstart', e => {
   const no = e.target.closest('.no');
@@ -1189,7 +1253,7 @@ const podeSoltar = (de, para) => de && para && !mesma(de, para) && !para.toLower
 $('arvore').addEventListener('dragover', e => {
   const no = e.target.closest('.no');
   document.querySelectorAll('.no.alvo-drop').forEach(x => x !== no && x.classList.remove('alvo-drop'));
-  if (!no || !podeSoltar(arrastando, no.dataset.c)) return;
+  if (!no || !(arrastandoFotos ? podeSoltarFotos(no.dataset.c) : podeSoltar(arrastando, no.dataset.c))) return;
   e.preventDefault(); e.dataTransfer.dropEffect = 'move';
   no.classList.add('alvo-drop');
 });
@@ -1199,6 +1263,13 @@ $('arvore').addEventListener('drop', async e => {
   const no = e.target.closest('.no'), de = arrastando;
   document.querySelectorAll('.no.alvo-drop').forEach(x => x.classList.remove('alvo-drop'));
   arrastando = null;
+  if (no && arrastandoFotos && podeSoltarFotos(no.dataset.c)) {
+    e.preventDefault();
+    const fotos = arrastandoFotos;
+    arrastandoFotos = null;
+    moverFotos(fotos, no.dataset.c);
+    return;
+  }
   if (!no || !podeSoltar(de, no.dataset.c)) return;
   e.preventDefault();
   const para = no.dataset.c;
@@ -1334,7 +1405,7 @@ function desenharVazio() {
   if (v.dataset.pasta !== E.pasta) {
     v.className = 'vazio pre'; v.dataset.pasta = E.pasta;
     v.innerHTML = `<div class="pre-topo" id="preTopo"></div><div class="galeria" id="galeria">${arqs.map((a, i) =>
-      `<button type="button" class="gfoto" data-i="${i}" title="${esc(a)}"><img loading="lazy" src="${esc(mini(a))}" alt=""><span>${esc(a)}</span></button>`).join('')}</div>`;
+      `<button type="button" class="gfoto" data-i="${i}" title="${esc(a)}" draggable="true"><img loading="lazy" src="${esc(mini(a))}" alt=""><span>${esc(a)}</span></button>`).join('')}</div>`;
   }
   const t = $('preTopo'), n = arqs.length;
   const localAntes = $('idUf') ? lerSeletor('id') : (E.local_manual ? E.local_manual.rotulo : (C.ultimo_local || ''));
@@ -1957,7 +2028,7 @@ function montarFila() {
   fila.innerHTML = `<button type="button" class="bt-rec rec-fila" id="recFila" title="Recolher / mostrar as miniaturas">${$('fila').classList.contains('recolhida') ? '▴ Miniaturas' : '▾'}</button>` + ordem().map(x => {
     if (x.v != null) return `<button type="button" class="vmini" data-v="${x.v}" data-vsrc="${esc(miniMidia(V[x.v]))}" title="🎬 ${esc(V[x.v].nome)}"><span>▶</span></button>`;
     const i = x.i, f = E.fotos[i];
-    return `<button type="button" class="mini${i > 0 && f.grupo !== E.fotos[i - 1].grupo ? ' nova' : ''}" data-i="${i}" aria-label="Foto ${i + 1}: ${esc(f.arquivo)}"
+    return `<button type="button" class="mini${i > 0 && f.grupo !== E.fotos[i - 1].grupo ? ' nova' : ''}" data-i="${i}" draggable="true" aria-label="Foto ${i + 1}: ${esc(f.arquivo)}"
       style="background-image:url('${esc(img(f.recorte))}')"><span class="ponto"></span></button>`;
   }).join('');
   fila.querySelectorAll('.mini').forEach(b => b.onclick = () => irFoto(+b.dataset.i));
@@ -2040,7 +2111,7 @@ function posicionarCaixa() {
     const d = decAve(f, k), nomeMostrado = k === aveAtual ? escolha : (k === 1 && f.xmp_especie) || (a.sugestoes || [])[0];
     const ok = nomeMostrado && !(d && d.status === 'confirmada' && d.cientifico === nomeMostrado.cientifico);
     return `<div class="caixa${k === aveAtual ? '' : ' outra'}" data-ave="${k}" title="${k === aveAtual ? '' : 'Clique para escolher esta ave'}" style="left:${r.left - q.left + x1 * r.width}px;top:${r.top - q.top + y1 * r.height}px;width:${(x2 - x1) * r.width}px;height:${(y2 - y1) * r.height}px">
-      <span data-ave="${k}">${esc(rotuloAve(f, k))}${d && naoGravada(f) ? '<i class="ampulheta" title="Ainda não gravada no arquivo .xmp">⏳</i>' : ''}${ok ? `<button type="button" class="ok-cx" data-okave="${k}" title="Confirmar: ${esc(maiusc(nomeMostrado.nome))}">✓</button>` : ''}</span></div>`;
+      <span data-ave="${k}">${esc(rotuloAve(f, k))}${ok ? `<button type="button" class="ok-cx" data-okave="${k}" title="Confirmar: ${esc(maiusc(nomeMostrado.nome))}">✓</button>` : ''}</span></div>`;
   }).join('');
 }
 /* Etiqueta de cada ave: a espécie escolhida agora (com a %), a decisão, ou a 1ª sugestão com "?" */
@@ -2455,7 +2526,7 @@ function painel() {
     const f = E.fotos[al[0]], d = f.decisao;
     const t = d.status === 'confirmada' ? `Confirmada: ${maiusc(d.nome)} (${d.cientifico})` : 'Marcada: ' + ROTULO[d.status].toLowerCase();
     const gravavel = d.status === 'confirmada' || d.status === 'sem_ave';
-    ef.innerHTML = esc(t) + (naoGravada(f) && gravavel ? ' · <span class="sub">⏳ ainda não gravada</span>' : f.gravada ? ' · <span style="color:var(--verde)">tags gravadas</span>' : (gravavel ? ' · <span class="sub">ainda não gravada</span>' : ''));
+    ef.innerHTML = esc(t) + (f.gravada ? ' · <span style="color:var(--verde)">tags gravadas</span>' : (gravavel ? ' · <span class="sub">ainda não gravada</span>' : ''));
     ef.hidden = false;
   } else if (al.length > 1) {
     const n = al.filter(i => E.fotos[i].decisao).length;
@@ -2720,9 +2791,9 @@ function rotuloTile(f) {
 }
 function tile(i) {
   const f = E.fotos[i];
-  return `<button type="button" class="tile" data-i="${i}" title="${esc(f.arquivo)}">
+  return `<button type="button" class="tile" data-i="${i}" title="${esc(f.arquivo)}" draggable="true">
     <img loading="lazy" src="${esc(img(imgGrade === 'foto' ? f.previa : f.recorte))}" alt="" ${imgGrade === 'foto' ? 'style="object-fit:contain"' : ''}>
-    <span class="ponto"></span><span class="marca"></span><span class="flag" title="Marcada para conferir" ${f.conferir ? '' : 'hidden'}>🚩</span><span class="amp-t" title="Ainda não gravada no arquivo .xmp" ${naoGravada(f) ? '' : 'hidden'}>⏳</span>
+    <span class="ponto"></span><span class="marca"></span><span class="flag" title="Marcada para conferir" ${f.conferir ? '' : 'hidden'}>🚩</span>
     <span class="ok-t" data-okt="${i}" title="Confirmar a espécie sugerida só nesta foto" ${f.decisao || !sugTile(f) ? 'hidden' : ''}>✓</span>
     <span class="leg"><span class="nm">${rotuloTile(f)}</span>${esc(f.data ? f.data.slice(11, 19) : f.arquivo)}${avesDe(f).length > 1 ? ` · <b style="color:var(--txt)">${avesDe(f).length} aves</b>` : ''}<span class="st">${estTile(f)}</span></span></button>`;
 }
@@ -2772,7 +2843,6 @@ function atualizarGrade() {
     t.querySelector('.st').innerHTML = estTile(f);
     t.querySelector('.ok-t').hidden = !!f.decisao || !sugTile(f);
     t.querySelector('.flag').hidden = !f.conferir;
-    t.querySelector('.amp-t').hidden = !naoGravada(f);
   });
   $('nSel').textContent = sel.size ? `${sel.size} selecionada(s)` : '';
 }
@@ -3197,22 +3267,7 @@ async function mostrarCamera(f) {
 
 /* ---------- Gravação na hora (ave, estrela, local): ligada por padrão, desliga em Configurações ---------- */
 /* Enfileira as fotos no programa e segue: quem grava é o servidor, em segundo plano */
-/* ⏳ nas etiquetas: fotos com algo ainda não gravado no .xmp (o servidor é quem sabe) */
-let porGravar = new Set(), timerPG = null;
-const naoGravada = f => !!(f && f.caminho && porGravar.has(f.caminho.toLowerCase()));
-function agendarPorGravar(ms = 400) { clearTimeout(timerPG); timerPG = setTimeout(lerPorGravar, ms); }
-async function lerPorGravar() {
-  if (!E || !E.identificada) return;
-  let r;
-  try { r = await api('/api/por_gravar'); } catch { return; }
-  if (!r || !r.ok) return;
-  const novo = new Set(r.caminhos.map(c => c.toLowerCase()));
-  if (novo.size === porGravar.size && [...novo].every(c => porGravar.has(c))) return;
-  porGravar = novo;
-  if (modo === 'uma') { posicionarCaixa(); painel(); } else if (gradeFeita) atualizarGrade();
-}
 async function autoGravar(arquivos) {
-  agendarPorGravar();
   if (!gravarAuto || !arquivos.length || !E.identificada) return;
   const por = new Map((E.todas || E.fotos).map(f => [f.arquivo, f.caminho]));
   const caminhos = arquivos.map(a => por.get(a)).filter(Boolean);
@@ -3234,7 +3289,6 @@ async function verGravacao() {
   let r;
   try { r = await api('/api/gravacao?desde=' + gravDesde); } catch { nGravando = 0; desenharGravar(); return; }
   gravDesde = r.n; nGravando = r.fila + enviandoGrav;
-  if (r.feitas.length || r.erro) agendarPorGravar(100);
   const feitas = new Map(r.feitas.map(x => [x.caminho.toLowerCase(), x.gravada]));
   (E.todas || E.fotos || []).forEach(f => { const g = f.caminho && feitas.get(f.caminho.toLowerCase()); if (g) f.gravada = g; });
   if (E.pasta && (E.busca || mesma(r.pasta, E.pasta))) E.pendentes_gravar = r.pendentes_gravar;

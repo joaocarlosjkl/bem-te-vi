@@ -690,6 +690,55 @@ def restaurar_de_descartadas(d):
     assert descartar.restaurar([d / "foto.CR3"])["erros"]  # fora de Descartadas: recusa
 
 
+@teste
+def mover_fotos_leva_o_catalogo(d):
+    """Foto movida para outra pasta: vai com o .xmp; nome ocupado vira _2; decisão, estrelas e o registro
+    da identificação (com prévia e vetor) vão para a área da pasta nova; na antiga ela fica "fora"."""
+    import numpy as np
+    import catalogo as K
+    import descartar
+    antes = K.PASTA_CATALOGO, K.ARQ_CONFIG
+    K.PASTA_CATALOGO, K.ARQ_CONFIG = d / "cat", d / "cat" / "config.json"
+    try:
+        A, B = d / "A", d / "B"
+        A.mkdir(); B.mkdir()
+        f = raw_falso(A, "foto.CR3")
+        (A / "foto.xmp").write_text("x", encoding="utf-8")
+        raw_falso(B, "foto.CR3")  # já existe uma com o mesmo nome em B
+        b_velha = B / "velha.CR3"
+        raw_falso(B, "velha.CR3")
+        da, db = K.pasta_dados(str(A)), K.pasta_dados(str(B))
+        (da / "previas").mkdir(parents=True); db.mkdir(parents=True)
+        (da / "previas" / "foto.jpg").write_bytes(b"jpg")
+        reg = {"arquivo": "foto.CR3", "caminho": str(f), "data": "2026-01-02T10:00:00", "grupo": 3, "previa": "previas/foto.jpg"}
+        (da / "resultados.json").write_text(json.dumps({"fotos": [reg]}), encoding="utf-8")
+        np.save(da / "vetores.npy", np.ones((1, 4), "float32"))
+        (da / "confirmacoes.json").write_text(json.dumps({str(f): {"status": "confirmada", "nome": "tuim"}}), encoding="utf-8")
+        (da / "estrelas.json").write_text(json.dumps({str(f): 4}), encoding="utf-8")
+        (da / "gravadas.json").write_text(json.dumps({str(f): {"xmp": str(A / "foto.xmp")}}), encoding="utf-8")
+        velho_reg = {"arquivo": "velha.CR3", "caminho": str(b_velha), "data": "2026-01-03T10:00:00"}
+        (db / "resultados.json").write_text(json.dumps({"fotos": [velho_reg]}), encoding="utf-8")
+        np.save(db / "vetores.npy", np.zeros((1, 4), "float32"))
+        r = descartar.mover([f], B)
+        assert not r["erros"] and len(r["feitas"]) == 1, r
+        novo = r["feitas"][0][1]
+        assert novo == B / "foto_2.CR3" and (B / "foto_2.xmp").exists() and not f.exists() and not (A / "foto.xmp").exists()
+        K.levar_dados_fotos([(str(f), str(novo))])
+        conf = json.loads((db / "confirmacoes.json").read_text(encoding="utf-8"))
+        assert conf == {str(novo): {"status": "confirmada", "nome": "tuim"}}, conf
+        assert json.loads((db / "estrelas.json").read_text(encoding="utf-8")) == {str(novo): 4}
+        assert json.loads((db / "gravadas.json").read_text(encoding="utf-8")) == {str(novo): {"xmp": str(B / "foto_2.xmp")}}
+        res = json.loads((db / "resultados.json").read_text(encoding="utf-8"))
+        assert [x["arquivo"] for x in res["fotos"]] == ["foto_2.CR3", "velha.CR3"]  # pela data
+        assert res["fotos"][0]["previa"] == "previas/foto_2.jpg" and res["fotos"][0]["grupo"] is None
+        assert (db / "previas" / "foto_2.jpg").exists()
+        V = np.load(db / "vetores.npy")
+        assert V.shape == (2, 4) and V[0].sum() == 4 and V[1].sum() == 0
+        assert str(f) in K.fotos_fora(da)  # na pasta antiga ela fica fora (se voltar, volta com tudo)
+    finally:
+        K.PASTA_CATALOGO, K.ARQ_CONFIG = antes
+
+
 # ---------------------------------------------------------------- execução
 
 def rodar() -> dict:

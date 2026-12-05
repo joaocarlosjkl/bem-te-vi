@@ -373,3 +373,115 @@ def migrar_dados(velho: str, novo: str) -> int:
         except (OSError, json.JSONDecodeError):
             cache.unlink(missing_ok=True)  # é só um atalho: some e se refaz
     return n
+
+
+# ---------- Mover fotos entre pastas: o que o Bem-te-vi sabe de cada uma vai junto ----------
+POR_FOTO = ("confirmacoes.json", "gravadas.json", "estrelas.json", "aves_extras.json", "aves_manuais.json",
+            "conferir.json", "aves_apagadas.json", "locais_fotos.json", "aves_antes.json")
+
+
+def _salvar_json(arq: Path, dados):
+    arq.parent.mkdir(parents=True, exist_ok=True)
+    tmp = arq.with_suffix(arq.suffix + ".tmp")
+    tmp.write_text(json.dumps(dados, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp.replace(arq)
+
+
+def levar_dados_fotos(pares: list[tuple[str, str]]):
+    """Depois de mover fotos (caminho antigo → novo, em outra pasta): copia para a área de dados da
+    pasta nova o que o Bem-te-vi sabe de cada uma (ave, estrelas, quadrados...). Se a pasta nova já foi
+    identificada, a foto entra lá já identificada (com as imagens e o vetor dela); se não, os dados
+    esperam a identificação. Na pasta antiga a foto só fica "fora" (como as deletadas): se voltar,
+    volta com tudo."""
+    import shutil
+    from datetime import datetime
+
+    grupos = {}
+    for v, n in pares:
+        grupos.setdefault((os.path.dirname(v), os.path.dirname(n)), []).append((v, n))
+    for (pv, pn), lista in grupos.items():
+        de, para = pasta_dados(pv), pasta_dados(pn)
+        caminhos = dict(lista)
+        # Fotos fora da pasta antiga
+        fora = _ler_json(de / "descartadas.json", {})
+        fora.update({v: datetime.now().isoformat(timespec="seconds") for v in caminhos})
+        if de.is_dir():
+            _salvar_json(de / "descartadas.json", fora)
+        # A pasta nova pode ter esta foto como "deletada" de antes: deixa de valer
+        f_novo = _ler_json(para / "descartadas.json", None)
+        if f_novo and any(n in f_novo for n in caminhos.values()):
+            _salvar_json(para / "descartadas.json", {k: x for k, x in f_novo.items() if k not in caminhos.values()})
+        if not de.is_dir():
+            continue
+        for nome in POR_FOTO:
+            d = _ler_json(de / nome, None)
+            if not isinstance(d, dict) or not any(v in d for v in caminhos):
+                continue
+            alvo = _ler_json(para / nome, {})
+            for v, n in caminhos.items():
+                if v in d:
+                    x = json.loads(json.dumps(d[v]))
+                    if nome == "gravadas.json" and isinstance(x, dict) and x.get("xmp"):
+                        xmp = Path(x["xmp"])
+                        x["xmp"] = str(Path(n).with_suffix(".xmp") if xmp.name.lower() == Path(v).stem.lower() + ".xmp"
+                                       else Path(pn) / xmp.name)
+                    alvo[n] = x
+            _salvar_json(para / nome, alvo)
+        res_de = _ler_json(de / "resultados.json", None)
+        res_para = _ler_json(para / "resultados.json", None)
+        if not res_de or not res_para:
+            continue
+        idx = {r["caminho"]: i for i, r in enumerate(res_de.get("fotos", []))}
+        ja = {r["caminho"].lower() for r in res_para.get("fotos", [])}
+        import numpy as np
+
+        def vetores(area, res):  # só valem se estiverem na mesma ordem do resultados.json
+            try:
+                V = np.load(area / "vetores.npy")
+                return V if len(V) == len(res.get("fotos", [])) else None
+            except Exception:
+                return None
+
+        V_de, V_para = vetores(de, res_de), vetores(para, res_para)
+        if V_de is not None and V_para is not None and V_de.shape[1] != V_para.shape[1]:
+            V_de = None
+        novos, vets = [], []
+        for v, n in caminhos.items():
+            i = idx.get(v)
+            if i is None or n.lower() in ja:
+                continue
+            r = json.loads(json.dumps(res_de["fotos"][i]))
+            st_v, st_n = Path(v).stem, Path(n).stem
+
+            def img(rel):  # copia previas/recortes com o nome novo
+                if not rel:
+                    return rel
+                d_, f_ = rel.rsplit("/", 1)
+                f_n = st_n + f_[len(st_v):] if f_.startswith(st_v) else f_
+                if (de / d_ / f_).exists() and not (para / d_ / f_n).exists():
+                    (para / d_).mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(de / d_ / f_, para / d_ / f_n)
+                return f"{d_}/{f_n}"
+
+            r["arquivo"], r["caminho"], r["grupo"] = Path(n).name, n, None
+            r["previa"], r["recorte"] = img(r.get("previa")), img(r.get("recorte"))
+            for a in r.get("aves") or []:
+                a["recorte"] = img(a.get("recorte"))
+            for sub in ("p", "g"):
+                m = de / "miniaturas" / sub / (Path(v).name + ".jpg")
+                if m.exists():
+                    (para / "miniaturas" / sub).mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(m, para / "miniaturas" / sub / (Path(n).name + ".jpg"))
+            novos.append(r)
+            if V_para is not None:
+                vets.append(V_de[i] if V_de is not None else np.zeros(V_para.shape[1], V_para.dtype))
+        if not novos:
+            continue
+        ordem = lambda r: (r.get("data") is None, r.get("data") or "", r["arquivo"])  # ordem de captura
+        todos = list(zip(res_para["fotos"] + novos, list(V_para) + vets if V_para is not None else [None] * (len(res_para["fotos"]) + len(novos))))
+        todos.sort(key=lambda x: ordem(x[0]))
+        res_para["fotos"] = [r for r, _ in todos]
+        if V_para is not None:
+            np.save(para / "vetores.npy", np.stack([x for _, x in todos]))
+        res_para["gerado_em"] = datetime.now().isoformat(timespec="seconds")
+        _salvar_json(para / "resultados.json", res_para)
