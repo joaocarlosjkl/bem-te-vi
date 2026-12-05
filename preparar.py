@@ -105,8 +105,11 @@ def main():
         pausa()
         sys.exit(1)
     (AQUI / "instalado.ok").write_text("ok", encoding="utf-8")
-    print("\nPronto! O Bem-te-vi já funciona sem internet. Abra pelo atalho \"Bem-te-vi\" (menu Iniciar).")
-    pausa()
+    print("\nPronto! O Bem-te-vi já funciona sem internet. Esta janela fecha sozinha.")
+    if not os.environ.get("BEMTEVI_SEM_PAUSA"):
+        import time
+
+        time.sleep(3)  # deu certo: fecha sozinha (só com erro ela espera o Enter, para dar tempo de ler)
 
 
 if __name__ == "__main__":
