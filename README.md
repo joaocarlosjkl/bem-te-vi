@@ -15,8 +15,9 @@ standard XMP tags. Runs locally on Windows. Interface in Portuguese.*
 
 ## Segurança das suas fotos
 
-- **As fotos nunca são alteradas** (RAW como CR3, NEF, ARW… e também JPG). As tags e as
-  estrelas vão para o arquivo `foto.xmp` ao lado de cada foto.
+- **O conteúdo das fotos nunca é alterado** (RAW como CR3, NEF, ARW… e também JPG). As tags e
+  as estrelas vão para o arquivo `foto.xmp` ao lado de cada foto. Só muda o nome ou o lugar de
+  uma foto quando você pede (renomear, mover, deletar), e o `.xmp` vai junto.
 - O programa só grava o que você decide: ao confirmar a ave, dar estrela ou marcar o local, a tag
   vai na hora para o `.xmp`. Dá para desligar em ⚙ Configurações e gravar só pelo botão "Gravar tags".
 - Desfazer uma confirmação devolve as tags de ave que a foto tinha antes.
@@ -25,8 +26,12 @@ standard XMP tags. Runs locally on Windows. Interface in Portuguese.*
 
 ## Instalar (Windows 10 ou 11, 64 bits)
 
-Baixe e rode o `Bem-te-vi-0.9-beta-instalador.exe` (~36 MB). Ele não pede senha de administrador
-e instala só para o seu usuário. Já vem com o Python e o ExifTool.
+Baixe o `Bem-te-vi-0.9-beta-instalador.exe` (~36 MB) na página **Releases** deste repositório e
+rode. Ele não pede senha de administrador e instala só para o seu usuário. Já vem com o Python e
+o ExifTool.
+
+O instalador ainda não tem assinatura digital, então o Windows pode mostrar "O Windows protegeu
+o computador". Para continuar: **Mais informações → Executar assim mesmo**.
 
 Logo depois de copiar os arquivos, uma segunda janela baixa o resto, das fontes oficiais (uns
 2,5 GB, uma vez só): as bibliotecas (PyTorch etc.), os modelos YOLO11 e BioCLIP 2, as listas de
@@ -41,13 +46,16 @@ Ao desinstalar, sai tudo o que foi baixado; a pasta `catalogo` (suas decisões) 
 
 ### Para desenvolver (a partir do código)
 
-Precisa do [Python](https://www.python.org/downloads/) 3.10+ e do [ExifTool](https://exiftool.org/).
+Precisa do [Python](https://www.python.org/downloads/) 3.13 (a mesma versão que vai no instalador)
+e do [ExifTool](https://exiftool.org/).
 
 ```
 python -m venv .venv
 .venv\Scripts\activate
-pip install -r requirements.txt
+pip install -r requirements-lock.txt --extra-index-url https://download.pytorch.org/whl/cpu
 ```
+
+(`requirements-lock.txt` tem as versões exatas usadas no instalador; `requirements.txt`, só as mínimas.)
 
 Na primeira execução o programa baixa os modelos e as listas. Para montar o instalador:
 `powershell -ExecutionPolicy Bypass -File instalador\montar.ps1` (precisa do Git e do
@@ -75,7 +83,10 @@ do código, `Bem-te-vi.bat` abre a mesma tela no navegador, ou `pythonw janela.p
   parecidos) formam uma sequência; a sugestão usa todas juntas e `Shift+Enter` confirma todas.
 - **Várias aves na mesma foto**: até 5 aves por foto, cada uma com a sua espécie. Botão direito
   na foto: "Procurar aves de novo nesta foto" (mais sensível) ou "Incluir marcação" (arraste um quadrado sobre a ave);
-  sobre um quadrado: "Apagar marcação".
+  sobre um quadrado: "Apagar marcação". `H` (ou ▢ no canto) esconde as marcações.
+- **Zoom**: roda do mouse sobre a foto (até 8×, na resolução original); arraste para mover,
+  duplo clique volta.
+- Depois do ✓, vai sozinho para a próxima foto pendente (dá para desligar em ⚙ Configurações).
 - **Grade** (`G`): todos os recortes, seleção como no Explorer (`Ctrl`/`Shift`+clique),
   confirmar várias de uma vez, "Só pendentes".
 - **Estrelas**: `Shift`+`1`–`5` (`Shift`+`0` tira). Lê as estrelas que já existem (do XMP ou de
@@ -83,18 +94,27 @@ do código, `Bem-te-vi.bat` abre a mesma tela no navegador, ou `pythonw janela.p
 - **Sem ave** (`0`), **ave, espécie desconhecida** (`N`), **🚩 conferir depois** (`?`).
 - **Busca e filtros**: `tuim`, `Psittacidae`, `pardal e rolinha` (as duas na mesma foto),
   `beija-flor em Leandro Ferreira` (espécie + local), tipo de arquivo (RAW, JPG, vídeos, áudios),
-  estrelas ≥ = ≤, "2+ aves"; nesta pasta ou no catálogo todo.
+  estrelas ≥ = ≤, situação (confirmadas ou pendentes); nesta pasta ou no catálogo todo.
 - **Incluir subpastas** (⧉ no menu): mostra juntas as fotos da pasta e das subpastas.
+- **Pastas** (botão direito no menu): nova pasta, renomear pasta, local. Para mover, arraste a
+  pasta, ou as fotos (na grade, todas as selecionadas), para outra pasta do menu. A foto leva
+  junto o `.xmp`, a espécie e as estrelas. Só no mesmo disco.
+- **Copiar** (botão direito na foto): o arquivo original, ou como JPG (de um RAW, o JPG que a
+  própria câmera guarda dentro dele), para colar em outro programa ou pasta.
+- **🏷 Tags desta foto** (fim do painel da direita): as tags que a foto tem.
+- **Aparência**: escuro, claro ou igual ao Windows (⚙ Configurações).
 - **Vídeos e áudios**: os vídeos da pasta aparecem entre as fotos, pela hora, e tocam no lugar da
   foto; o selo 🎞 abre todos os vídeos e áudios juntos (um por vez ou grade), tocados dentro do programa.
-  "Separar áudio e vídeo" move esses arquivos para as subpastas `Vídeos` e `Áudios`.
+  "Separar áudio e vídeo" (botão direito na pasta) move esses arquivos para as subpastas `Vídeos` e `Áudios`.
 - **Renomear fotos** (botão direito na pasta): `data_hora` + seu texto + marca da câmera, ex.:
   `20260328_131640_leandro_ferreira_Canon.CR3`, com prévia. No lugar do texto pode ir o nome
   popular da ave confirmada (até 15 letras): `20260328_131640_João-de-barro_Canon.CR3`.
   Os XMP vão junto.
 - **Deletar fotos**: botão direito na foto ou `Del`; na grade, todas as selecionadas. Vão, com o `.xmp`,
   para a subpasta `Descartadas` ou para a Lixeira do Windows (escolha em ⚙ Configurações, onde também dá
-  para desligar a pergunta). `Ctrl+Z` desfaz uma confirmação.
+  para desligar a pergunta). Para trazer de volta: abra "Descartadas", botão direito na foto →
+  "↩ Restaurar".
+- **Desfazer**: `Ctrl+Z` desfaz uma confirmação.
 
 Os arquivos de trabalho (prévias, recortes, sugestões, decisões) ficam em `catalogo/`, dentro
 da pasta do programa. Nas pastas de fotos só entra o `foto.xmp`
@@ -148,6 +168,23 @@ RAW e JPG intocados, tags e estrelas, caminhos com acento, busca.
 - `metadados.py`: data, hora e GPS das fotos; sequências.
 - `memoria.py`: o que o programa aprende com as suas confirmações.
 - `renomear.py`: renomear as fotos de uma pasta.
+- `descartar.py`: deletar, restaurar e mover fotos (com os `.xmp`).
+- `bioclip_aves.py`: baixa do BioCLIP 2 só a parte das aves.
+- `janela.pyw`: a janela própria do programa.
+- `preparar.py`: baixa bibliotecas, modelos e listas depois de instalar ("Reparar instalação").
+- `instalador/`: monta o instalador (`montar.ps1` + `bem-te-vi.iss`, Inno Setup).
+- `testes/`: testes rápidos de segurança e teste de acerto.
+
+## Limitações conhecidas (Beta)
+
+- Só Windows 10 ou 11 (64 bits). Linux e Mac: talvez no futuro.
+- Interface só em português; listas de espécies e locais só do Brasil.
+- Só aves. Outros grupos estão nos planos (veja abaixo).
+- Roda no processador: identificar leva uns 2 a 3 segundos por foto (uma vez por pasta).
+- Pastas muito grandes (milhares de fotos de uma vez) e a busca no catálogo todo ainda podem
+  ficar lentas.
+- Mover ou renomear pastas e fotos: só dentro do mesmo disco.
+- Ainda não grava tags nos vídeos.
 
 ## Atualizações previstas
 
@@ -158,7 +195,8 @@ O que está planejado para as próximas versões (sem data definida):
   nitidez, exposição).
 - [ ] **Tags nos vídeos**: espécie, local e estrelas também nos vídeos.
 
-Sugestões são bem-vindas (veja Contato).
+Sugestões são bem-vindas (veja Contato). Encontrou um problema? Abra uma *issue* aqui no
+GitHub ou mande um e-mail.
 
 ## Contato
 

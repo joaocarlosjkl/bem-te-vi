@@ -43,12 +43,12 @@ Learning*. NeurIPS 2025. https://arxiv.org/abs/2505.23883
 | pybioclip, open_clip | MIT |
 | pywebview (janela do programa) | BSD-3-Clause; usa o WebView2 da Microsoft, que já vem no Windows |
 | pythonnet, bottle | MIT |
-| ultralytics | AGPL-3.0 |
+| ultralytics, ultralytics-thop, ultralytics-platform | AGPL-3.0 |
 | OpenCV (opencv-python) | Apache-2.0 (inclui FFmpeg, LGPL-2.1) |
 | rawpy | MIT (inclui LibRaw, LGPL-2.1 ou CDDL-1.0) |
 | Pillow | MIT-CMU |
 | NumPy | BSD-3-Clause |
-| demais bibliotecas instaladas pelo `requirements.txt` | MIT, BSD, Apache-2.0, MPL-2.0 ou PSF |
+| demais bibliotecas instaladas pelo `requirements-lock.txt` | MIT, BSD, Apache-2.0, MPL-2.0 ou PSF |
 
 O texto completo de cada licença acompanha a respectiva biblioteca (pasta `*.dist-info`) e vai
 junto no instalador.
