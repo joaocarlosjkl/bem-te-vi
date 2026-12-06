@@ -66,9 +66,10 @@ Na primeira execução o programa baixa os modelos e as listas. Para montar o in
 Abra pelo atalho **Bem-te-vi** do menu Iniciar: o programa abre na sua própria janela. (A partir
 do código, `Bem-te-vi.bat` abre a mesma tela no navegador, ou `pythonw janela.pyw` na janela.)
 
-1. **"+ Adicionar pasta"** no menu da esquerda e clique numa pasta. As fotos aparecem logo.
-2. **Identificar**: botão na tela, ou botão direito na pasta. Dá para pausar; pedir outra pasta
-   enquanto uma roda põe a nova numa fila.
+1. **"+ Adicionar pasta"** no menu da esquerda e clique numa pasta. As fotos aparecem logo, na
+   mesma tela de sempre (foto grande, miniaturas embaixo, `G` para a grade).
+2. **Identificar**: botão na tela, ou botão direito na pasta. Antes de começar, você escolhe o
+   estado e a cidade. Dá para pausar; pedir outra pasta enquanto uma roda põe a nova numa fila.
 3. **Confirmar**: escolha a espécie (teclas `1`–`3`, ou ✓ na sugestão) e `Enter`.
    A espécie é gravada na hora, e também as estrelas e o local que você marcar.
 4. Enquanto usa, deixe fechados os outros programas de fotos e pausada a sincronização da nuvem
@@ -77,13 +78,20 @@ do código, `Bem-te-vi.bat` abre a mesma tela no navegador, ou `pythonw janela.p
 
 `F1` (ou o botão "?") abre a ajuda; "Como usar" mostra o passo a passo e as teclas.
 
+**Atualizar**: "🔄 Verificar atualização", na Ajuda ou na tela de boas-vindas. Se houver versão nova,
+o programa baixa o instalador, confere, fecha e abre a instalação (suas fotos e o catálogo ficam
+como estão). Funciona a partir da 0.9.1; antes disso, instale a versão nova por cima.
+
 ### Na tela
 
 - **Sequências**: fotos seguidas da mesma ave (até 20 s entre uma e outra e recortes
   parecidos) formam uma sequência; a sugestão usa todas juntas e `Shift+Enter` confirma todas.
+- **Confirmar todas as pendentes** (botão direito na pasta): cada foto com a espécie que aparece
+  escolhida nela; antes, um resumo (ex.: 12 × Pássaro-preto) pede confirmação.
 - **Várias aves na mesma foto**: até 5 aves por foto, cada uma com a sua espécie. Botão direito
   na foto: "Procurar aves de novo nesta foto" (mais sensível) ou "Incluir marcação" (arraste um quadrado sobre a ave);
-  sobre um quadrado: "Apagar marcação". `H` (ou ▢ no canto) esconde as marcações.
+  sobre um quadrado: "Apagar marcação". "✓ Confirmar as N aves desta foto" (no painel) confirma
+  todas de uma vez. `H` (ou ▢ no canto, com a cor da situação da foto) esconde as marcações.
 - **Zoom**: roda do mouse sobre a foto (até 8×, na resolução original); arraste para mover,
   duplo clique volta.
 - Depois do ✓, vai sozinho para a próxima foto pendente (dá para desligar em ⚙ Configurações).
@@ -94,7 +102,9 @@ do código, `Bem-te-vi.bat` abre a mesma tela no navegador, ou `pythonw janela.p
 - **Sem ave** (`0`), **ave, espécie desconhecida** (`N`), **🚩 conferir depois** (`?`).
 - **Busca e filtros**: `tuim`, `Psittacidae`, `pardal e rolinha` (as duas na mesma foto),
   `beija-flor em Leandro Ferreira` (espécie + local), tipo de arquivo (RAW, JPG, vídeos, áudios),
-  estrelas ≥ = ≤, situação (confirmadas ou pendentes); nesta pasta ou no catálogo todo.
+  estrelas ≥ = ≤, situação (confirmadas ou pendentes), **2+ espécies** (fotos com duas ou mais
+  espécies diferentes); nesta pasta ou no catálogo todo. Sem resultado, a tela diz
+  "Nenhuma foto encontrada".
 - **Incluir subpastas** (⧉ no menu): mostra juntas as fotos da pasta e das subpastas.
 - **Pastas** (botão direito no menu): nova pasta, renomear pasta, local. Para mover, arraste a
   pasta, ou as fotos (na grade, todas as selecionadas), para outra pasta do menu. A foto leva
@@ -102,6 +112,9 @@ do código, `Bem-te-vi.bat` abre a mesma tela no navegador, ou `pythonw janela.p
   e só então apagado do lugar antigo (demora mais).
 - **Copiar** (botão direito na foto): o arquivo original, ou como JPG (de um RAW, o JPG que a
   própria câmera guarda dentro dele), para colar em outro programa ou pasta.
+- **Colar** (botão direito na pasta → "Colar aqui", ou `Ctrl+V` com a pasta aberta): copia para a
+  pasta as fotos copiadas (no Explorer ou pelo "Copiar a foto"), com o `.xmp`; nada é substituído
+  (nome repetido ganha `_2`).
 - **🏷 Tags desta foto** (fim do painel da direita): as tags que a foto tem.
 - **Aparência**: escuro, claro ou igual ao Windows (⚙ Configurações).
 - **Vídeos e áudios**: os vídeos da pasta aparecem entre as fotos, pela hora, e tocam no lugar da
@@ -169,7 +182,8 @@ RAW e JPG intocados, tags e estrelas, caminhos com acento, busca.
 - `metadados.py`: data, hora e GPS das fotos; sequências.
 - `memoria.py`: o que o programa aprende com as suas confirmações.
 - `renomear.py`: renomear as fotos de uma pasta.
-- `descartar.py`: deletar, restaurar e mover fotos (com os `.xmp`).
+- `descartar.py`: deletar, restaurar, mover (também para outro disco) e colar fotos (com os `.xmp`).
+- `atualizar.py`: "Verificar atualização" (procura a versão nova nas Releases deste repositório).
 - `bioclip_aves.py`: baixa do BioCLIP 2 só a parte das aves.
 - `janela.pyw`: a janela própria do programa.
 - `preparar.py`: baixa bibliotecas, modelos e listas depois de instalar ("Reparar instalação").
