@@ -84,6 +84,12 @@ como estão). Funciona a partir da 0.9.1; antes disso, instale a versão nova po
 
 ### Na tela
 
+- **Aba Aves** (🪶, na borda esquerda): as aves de **todas as pastas** numa tela só, agrupadas
+  pela espécie sugerida, da menos certa para a mais certa. Cada ave tem ✓ confirmar (`Enter`),
+  ✗ rejeitar (`R`: vai para "Rejeitadas", para escolher a espécie certa depois) e ⊘ ignorar
+  (`I`); na caixa do nome dá para trocar a espécie (só as do estado da foto). Seleção com
+  `Ctrl`/`Shift`+clique ou pelo nome do grupo, para decidir várias de uma vez. "Incertas"
+  reúne as sugestões abaixo de um limite que você escolhe. Botão direito: abrir a foto na pasta.
 - **Sequências**: fotos seguidas da mesma ave (até 20 s entre uma e outra e recortes
   parecidos) formam uma sequência; a sugestão usa todas juntas e `Shift+Enter` confirma todas.
 - **Confirmar todas as pendentes** (botão direito na pasta): cada foto com a espécie que aparece
@@ -182,6 +188,7 @@ RAW e JPG intocados, tags e estrelas, caminhos com acento, busca.
 - `localidade.py`: listas por estado (GBIF), municípios e mapa (IBGE), tags de local.
 - `metadados.py`: data, hora e GPS das fotos; sequências.
 - `memoria.py`: o que o programa aprende com as suas confirmações.
+- `revisao.py`: a aba Aves (as aves de todas as pastas).
 - `renomear.py`: renomear as fotos de uma pasta.
 - `descartar.py`: deletar, restaurar, mover (também para outro disco) e colar fotos (com os `.xmp`).
 - `atualizar.py`: "Verificar atualização" (procura a versão nova nas Releases deste repositório).
