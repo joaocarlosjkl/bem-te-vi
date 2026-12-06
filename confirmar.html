@@ -32,6 +32,66 @@ input::placeholder{color:var(--fraco)}
 .lateral.recolhida > *:not(.bt-lat){display:none !important}
 .lateral.recolhida .bt-lat{display:block}
 .campo-peq{padding:7px 10px;font-size:13px}
+/* Abas na borda esquerda: cada uma troca o painel da esquerda (clicar na aberta recolhe) */
+.abas{width:34px;flex-shrink:0;border-right:1px solid var(--borda);display:flex;flex-direction:column;gap:2px;padding-top:6px;background:var(--fundo)}
+.abas button{background:none;border:0;border-left:3px solid transparent;color:var(--sub);padding:12px 0;font-size:13px;writing-mode:vertical-rl;transform:rotate(180deg);display:flex;align-items:center;gap:6px;cursor:pointer}
+.abas button:hover{color:var(--txt);background:var(--card)}
+.abas button.on{color:var(--txt);border-left:0;border-right:3px solid var(--verde);background:var(--card)}
+.abas button .ic{transform:rotate(90deg)}
+.abas ~ .lateral.recolhida{width:0;border-right:0}
+.abas ~ .lateral.recolhida .bt-lat{display:none !important}
+.lateral.aves > *:not(.lat-aves){display:none !important}
+.lateral:not(.aves) > .lat-aves{display:none}
+.lat-aves{display:flex;flex-direction:column;min-height:0;flex:1}
+.lat-aves .no .cont{margin-left:auto}
+.lat-aves .rot2{font-size:11px;letter-spacing:.06em;color:var(--fraco);padding:12px 12px 4px}
+/* Aba Aves: a tela de revisão ocupa o lugar das fotos */
+.app.aves .conteudo > :not(#vistaRev){display:none !important}
+.app.aves header .pasta,.app.aves header #contador,.app.aves #btModo,.app.aves #abrirBusca{display:none}
+.app:not(.aves) #vistaRev{display:none}
+.vrev{flex:1;display:flex;flex-direction:column;min-height:0}
+.rev-topo{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 24px;border-bottom:1px solid var(--borda)}
+.rev-topo h2{margin:0;font-size:17px}
+.rev-topo .ctl{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--sub)}
+.rev-corpo{flex:1;overflow:auto;padding:0 24px 40px}
+.rev-grupo{margin-top:14px}
+.rev-cab{background:var(--azul-bg);border-left:4px solid var(--azul);border-radius:6px;padding:7px 12px;position:sticky;top:0;z-index:3;cursor:pointer;user-select:none}
+.rev-cab b{font-size:15px}
+.rev-cab .sub{font-size:12px;display:block}
+.rev-itens{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--rev-tam,150px),1fr));gap:12px;padding:10px 2px;align-items:start}
+.rcard{position:relative;border-radius:8px;padding:6px;cursor:pointer;outline:0;user-select:none}
+.rcard:hover{background:var(--card)}
+.rcard.sel{background:var(--azul-bg);box-shadow:0 0 0 2px var(--azul) inset}
+.rcard .rimg{aspect-ratio:1;border-radius:6px;overflow:hidden;background:var(--fundo);border:3px solid var(--borda2)}
+.rcard.media .rimg{border-color:var(--borda3)}
+.rcard.alta .rimg{border-color:var(--verde)}
+.rcard.baixa .rimg{border-color:var(--ambar);border-style:dashed}
+.rcard img{width:100%;height:100%;object-fit:cover;display:block}
+.rcard .rpct{position:absolute;top:12px;right:12px;background:rgba(0,0,0,.7);color:#fff;font-size:11px;padding:1px 6px;border-radius:9px}
+.rcard .rpct.xmp{background:var(--azul);color:#0e1011}
+.rcard .rtxt{text-align:center;font-size:12px;margin-top:5px;line-height:1.35}
+.rcard .rtxt .rarq{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rcard .rtxt .rdata{color:var(--sub);font-size:11px}
+.rcard .rtxt .rloc{color:var(--azul);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rbox{margin-top:6px;background:var(--fundo);border:1px solid var(--borda2);border-radius:8px;padding:6px;cursor:default}
+.rbox .rcampo{position:relative;display:flex;align-items:center;gap:4px}
+.rbox input{flex:1;min-width:0;background:var(--card);border:1px solid var(--borda2);border-radius:6px;color:var(--txt);padding:6px 8px;font-size:13px}
+.rbox input:focus{outline:2px solid var(--verde);outline-offset:-1px}
+.rbox .rlimpar{background:none;border:0;color:var(--sub);font-size:14px;padding:2px 4px;cursor:pointer}
+.rbox .rbts{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:5px}
+.rbox .rbts button{background:var(--btn);border:1px solid var(--borda2);border-radius:6px;padding:6px 0;font-size:16px;cursor:pointer;color:var(--txt)}
+.rbox .rbts button:hover:not(:disabled){border-color:var(--txt2)}
+.rbox .rbts button:disabled{opacity:.4;cursor:default}
+.rbox .rbts .ok{color:var(--verde)} .rbox .rbts .rej{color:var(--vermelho)} .rbox .rbts .ign{color:var(--sub)}
+.rbox .ralt{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
+.rbox .ralt button{background:var(--card);border:1px solid var(--borda2);border-radius:12px;padding:2px 8px;font-size:11px;color:var(--txt2);cursor:pointer}
+.rbox .ralt button:hover{border-color:var(--verde)}
+.rbox .rqtd{font-size:11px;color:var(--sub);text-align:center;margin-top:4px}
+.rbox .lista-busca{z-index:20;right:auto;width:max(100%,300px);max-width:360px}
+.rbox .lista-busca button{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px;padding:7px 10px}
+.rev-topo select{width:auto}
+.rev-topo .ctl{white-space:nowrap}
+.rev-vazio{padding:60px 0;text-align:center;color:var(--sub)}
 .no .caminho-busca{font-size:11px;color:var(--fraco);overflow:hidden;text-overflow:ellipsis}
 /* Barra de busca e filtros */
 .barra-busca{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 24px;border-bottom:1px solid var(--borda);background:var(--bg)}
@@ -386,7 +446,16 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
   </header>
 
   <div class="corpo">
+  <nav class="abas" id="abas" aria-label="Abas">
+    <button type="button" data-aba="pastas" title="Pastas: as fotos de cada pasta"><span class="ic">📁</span> Pastas</button>
+    <button type="button" data-aba="aves" title="Aves: revisar as aves de todas as pastas"><span class="ic">🪶</span> Aves</button>
+  </nav>
   <nav class="lateral" id="lateral" aria-label="Pastas">
+    <div class="lat-aves" id="latAves">
+      <div class="lat-topo"><span class="rot">AVES</span>
+        <button type="button" class="bt bt-peq" id="btFecharLat2" title="Recolher o painel (mais espaço para as fotos)">«</button></div>
+      <div class="arvore" id="arvAves"></div>
+    </div>
     <button type="button" class="bt-lat" id="btAbrirLat" title="Mostrar o menu de pastas">»</button>
     <div class="lat-topo">
       <span class="rot">PASTAS</span>
@@ -530,6 +599,18 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
   </main>
 
   <footer id="fila" hidden></footer>
+
+  <!-- Aba Aves: revisão das aves de todas as pastas -->
+  <section class="vrev" id="vistaRev">
+    <div class="rev-topo">
+      <h2 id="revTitulo">Aves</h2><span class="sub" id="revInfo"></span>
+      <span style="flex:1"></span>
+      <label class="ctl" title="Aves com a sugestão abaixo desta porcentagem vão para “Incertas”">Incertas: abaixo de
+        <select class="campo campo-peq" id="revLimiar"><option value="0.3">30%</option><option value="0.4">40%</option><option value="0.5">50%</option><option value="0.6">60%</option><option value="0.7">70%</option><option value="0.8">80%</option></select></label>
+      <label class="ctl" title="Tamanho das imagens">🔍 <input type="range" id="revTam" min="110" max="280" step="10"></label>
+    </div>
+    <div class="rev-corpo" id="revCorpo"></div>
+  </section>
   </div>
   </div>
 </div>
@@ -545,6 +626,10 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
 
 <div id="toast" role="status" aria-live="polite"></div>
 <div class="menu-ctx" id="menuPasta" hidden></div>
+<div class="menu-ctx" id="menuRev" hidden>
+  <button type="button" data-a="abrir" title="Vai para a pasta e mostra esta foto">🖼 Abrir a foto</button>
+  <button type="button" data-a="apagar" title="O quadrado não é uma ave: some (dá para trazer de volta pelo botão direito na foto)">🗑 Apagar marcação</button>
+</div>
 <div class="menu-ctx" id="menuCtx" hidden>
   <hr class="sep-menu">
   <button type="button" data-acao="procurar">🔍 Procurar aves de novo nesta foto (mais sensível)</button>
@@ -772,8 +857,8 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
 
 <script>
 const $ = id => document.getElementById(id);
-const COR = { confirmada: '#7fd4a8', precisa_confirmar: '#f0c27a', nao_identificado: '#e8eaec', sem_ave: '#7aa7e0' };
-const ROTULO = { sem_ave: 'Sem ave', nao_identificado: 'Espécie desconhecida', precisa_confirmar: 'Precisa confirmar' };
+const COR = { confirmada: '#7fd4a8', precisa_confirmar: '#f0c27a', nao_identificado: '#e8eaec', sem_ave: '#7aa7e0', rejeitada: '#ec8b8b', ignorada: '#9aa1a8' };
+const ROTULO = { sem_ave: 'Sem ave', nao_identificado: 'Espécie desconhecida', precisa_confirmar: 'Precisa confirmar', rejeitada: 'Rejeitada', ignorada: 'Ignorada' };
 const FONTE = { gps: 'pelo GPS da foto', 'nome do arquivo': 'pelo nome dos arquivos', digitado: 'escolhido por você', herdado: 'herdado da pasta de cima' };
 let E = null, atual = 0, escolha = null, resultadosBusca = [], ativoBusca = -1;
 let modo = 'uma', sel = new Set(), ultimoClique = null, usarSeq = true, gradeFeita = false;
@@ -1412,6 +1497,346 @@ function recolherMenu(sim) {
 $('btFecharLat').onclick = () => recolherMenu(true);
 $('btAbrirLat').onclick = () => recolherMenu(false);
 if (lerLS('bemtevi.menuRecolhido', false)) $('lateral').classList.add('recolhida');
+
+/* ---------- Abas da esquerda (Pastas | Aves) e a revisão das aves do catálogo todo ---------- */
+let aba = 'pastas', REV = null, revVista = 'pend', revSel = new Set(), revAncora = null, revEsc = null, revMudou = false;
+let revLimiar = lerLS('bemtevi.revLimiar', 0.5), revOrdem = [];
+const revChave = it => it.caminho + '#' + it.ave;
+const revConf = it => { const s = (it.sugestoes || [])[0]; return !s ? 0 : (s.score == null ? 1 : s.score); };
+const revNomeSug = s => s ? maiusc(s.nome || s.cientifico || '') : '';
+const REV_VISTAS = {
+  pend: { t: 'Sem confirmação', d: 'Aves que ainda não foram confirmadas' },
+  inc: { t: 'Incertas', d: 'Aves sem confirmação com a sugestão abaixo do limite escolhido no alto da tela' },
+  rej: { t: 'Rejeitadas', d: 'A sugestão estava errada: escolha a espécie certa' },
+  ign: { t: 'Ignoradas', d: 'Aves que você preferiu não identificar agora' },
+};
+
+function revNaVista(it, v = revVista) {
+  if (v === 'pend') return it.situacao === 'pendente' && revConf(it) >= revLimiar;
+  if (v === 'inc') return it.situacao === 'pendente' && revConf(it) < revLimiar;
+  if (v === 'rej') return it.situacao === 'rejeitada';
+  if (v === 'ign') return it.situacao === 'ignorada';
+  return it.situacao === 'confirmada' && v === 'esp:' + ((it.decisao || {}).cientifico || (it.decisao || {}).nome);
+}
+const revGrupo = it => it.situacao === 'confirmada' ? maiusc((it.decisao || {}).nome || (it.decisao || {}).cientifico || '')
+  : (revNomeSug((it.sugestoes || [])[0]) || 'Não identificado');
+
+function trocarAba(a) {
+  const lat = $('lateral');
+  if (a === aba) { recolherMenu(!lat.classList.contains('recolhida')); return; }  // clicar na aberta recolhe/abre
+  aba = a;
+  recolherMenu(false);
+  lat.classList.toggle('aves', a === 'aves');
+  document.querySelector('.app').classList.toggle('aves', a === 'aves');
+  document.querySelectorAll('#abas button').forEach(b => b.classList.toggle('on', b.dataset.aba === a));
+  if (a === 'aves') carregarRevisao();
+  else if (revMudou) {  // decisões feitas na revisão: a pasta aberta lê de novo
+    revMudou = false;
+    if (C && C.atual) abrirPasta(C.atual);
+  }
+}
+document.querySelectorAll('#abas button').forEach(b => b.onclick = () => trocarAba(b.dataset.aba));
+document.querySelector('#abas [data-aba="pastas"]').classList.add('on');
+$('btFecharLat2').onclick = () => recolherMenu(true);
+
+async function carregarRevisao() {
+  $('revCorpo').innerHTML = '<div class="rev-vazio">Lendo as aves de todas as pastas…</div>';
+  let r;
+  try { r = await api('/api/revisao', {}); } catch { r = { ok: false }; }
+  if (!r.ok) { $('revCorpo').innerHTML = '<div class="rev-vazio">Não consegui ler as aves.</div>'; return; }
+  REV = r;
+  desenharArvAves();
+  desenharRevisao();
+}
+
+function revContagem() {
+  const c = { pend: 0, inc: 0, rej: 0, ign: 0 }, esp = new Map();
+  for (const it of REV.itens) {
+    for (const v of ['pend', 'inc', 'rej', 'ign']) if (revNaVista(it, v)) c[v]++;
+    if (it.situacao === 'confirmada') {
+      const d = it.decisao || {}, k = 'esp:' + (d.cientifico || d.nome);
+      const e = esp.get(k) || { k, nome: maiusc(d.nome || d.cientifico || ''), cientifico: d.cientifico, n: 0 };
+      e.n++; esp.set(k, e);
+    }
+  }
+  return { c, esp: [...esp.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'pt')) };
+}
+
+function desenharArvAves() {
+  if (!REV) return;
+  const { c, esp } = revContagem();
+  const no = (k, nome, n, dica) => `<div class="no${revVista === k ? ' ativo' : ''}" data-v="${esc(k)}" title="${esc(dica)}">
+    <span class="nome">${esc(nome)}</span><span class="cont">${n}</span></div>`;
+  $('arvAves').innerHTML = Object.entries(REV_VISTAS).map(([k, v]) => no(k, v.t, c[k], v.d)).join('')
+    + `<div class="rot2">CONFIRMADAS (${esp.reduce((s, e) => s + e.n, 0)})</div>`
+    + (esp.length ? esp.map(e => no(e.k, e.nome, e.n, e.cientifico ? `${e.nome} (${e.cientifico})` : e.nome)).join('')
+      : '<div class="sub" style="padding:4px 12px;font-size:12px">Nenhuma ainda.</div>');
+  $('arvAves').querySelectorAll('.no').forEach(n => n.onclick = () => { revVista = n.dataset.v; revSel.clear(); revAncora = null; desenharArvAves(); desenharRevisao(); });
+}
+
+function revData(d) {
+  if (!d) return '';
+  const m = /^(\d{4})-(\d\d)-(\d\d)[T ](\d\d):(\d\d)/.exec(d);
+  return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}` : d;
+}
+function revImg(it) {
+  if (it.recorte) return `<img loading="lazy" src="/cat/${encodeURI(it.recorte)}" alt="">`;
+  if (it.previa && it.caixa) {  // marcada à mão: a prévia, centrada na ave
+    const [a, b, c, d] = it.caixa, x = Math.round(100 * (a + c) / 2), y = Math.round(100 * (b + d) / 2);
+    return `<img loading="lazy" src="/cat/${encodeURI(it.previa)}" style="object-position:${x}% ${y}%" alt="">`;
+  }
+  return '';
+}
+function revCard(it, i) {
+  const s = (it.sugestoes || [])[0], conf = revConf(it), conf2 = it.situacao === 'confirmada';
+  const cls = conf2 ? 'alta' : conf < revLimiar ? 'baixa' : conf < 0.8 ? 'media' : 'alta';
+  const pct = conf2 || !s ? '' : s.do_xmp ? '<span class="rpct xmp" title="Já estava nas tags da foto">tags</span>'
+    : `<span class="rpct" title="Confiança da sugestão">${Math.round(100 * conf)}%</span>`;
+  return `<div class="rcard ${cls}" data-i="${i}" title="${esc(it.arquivo)}${it.n_aves > 1 ? ` · ave ${esc(it.ave)} de ${it.n_aves}` : ''}">
+    <div class="rimg">${revImg(it)}</div>${pct}
+    <div class="rtxt"><div class="rarq">${esc(it.arquivo)}</div><div class="rdata">${esc(revData(it.data))}</div>
+    <div class="rloc">${esc(it.local || '')}</div></div></div>`;
+}
+
+function desenharRevisao() {
+  if (!REV) return;
+  const v = REV_VISTAS[revVista];
+  const lista = REV.itens.filter(it => revNaVista(it));
+  const grupos = new Map();
+  for (const it of lista) { const g = revGrupo(it); (grupos.get(g) || grupos.set(g, []).get(g)).push(it); }
+  const ordem = [...grupos.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0], 'pt'));
+  const porData = (a, b) => (a.data || '').localeCompare(b.data || '');
+  for (const [, its] of ordem) its.sort((a, b) => revVista.startsWith('esp:') ? porData(a, b) : revConf(a) - revConf(b) || porData(a, b));
+  revOrdem = ordem.flatMap(([, its]) => its);
+  $('revTitulo').textContent = v ? v.t : maiusc(revGrupo(revOrdem[0] || {}) || 'Confirmadas');
+  $('revInfo').textContent = `${lista.length} ${lista.length === 1 ? 'ave' : 'aves'}`;
+  if (!lista.length) {
+    $('revCorpo').innerHTML = `<div class="rev-vazio">${revVista === 'pend' ? 'Nenhuma ave esperando confirmação. 🎉' : 'Nada aqui.'}</div>`;
+    return;
+  }
+  let i = 0;
+  $('revCorpo').innerHTML = ordem.map(([g, its]) => `<section class="rev-grupo"><div class="rev-cab" title="Clique para selecionar todas deste grupo">
+      <b>${esc(g)}</b>${revVista === 'rej' && g !== 'Não identificado' ? ' <span class="sub" style="display:inline">(sugestão rejeitada)</span>' : ''}<span class="sub">${its.length} ${its.length === 1 ? 'item' : 'itens'}</span></div>
+      <div class="rev-itens">${its.map(it => revCard(it, i++)).join('')}</div></section>`).join('');
+  revSel = new Set([...revSel].filter(k => revOrdem.some(it => revChave(it) === k)));
+  if (revAncora && !revSel.has(revAncora)) revAncora = null;
+  revPintarSel();
+}
+
+/* Seleção: clique, Ctrl+clique, Shift+clique; clique no cabeçalho ou Ctrl+A = o grupo todo */
+const revIdx = k => revOrdem.findIndex(it => revChave(it) === k);
+function revClique(i, e) {
+  const k = revChave(revOrdem[i]);
+  if (e.shiftKey && revAncora) {
+    const a = revIdx(revAncora), [x, y] = a < i ? [a, i] : [i, a];
+    if (!e.ctrlKey) revSel.clear();
+    for (let j = x; j <= y; j++) revSel.add(revChave(revOrdem[j]));
+  } else if (e.ctrlKey) {
+    revSel.has(k) ? revSel.delete(k) : revSel.add(k);
+    revAncora = revSel.has(k) ? k : [...revSel].pop() || null;
+    revEsc = null; revPintarSel(); return;
+  } else { revSel = new Set([k]); revAncora = k; }
+  if (!e.shiftKey) revAncora = k;
+  revEsc = null;
+  revPintarSel();
+}
+function revSelGrupo(i) {
+  const g = revGrupo(revOrdem[i]);
+  revSel = new Set(revOrdem.filter(it => revGrupo(it) === g).map(revChave));
+  revAncora = revChave(revOrdem[i]); revEsc = null; revPintarSel();
+}
+$('revCorpo').addEventListener('click', e => {
+  if (e.target.closest('.rbox')) return;
+  const cab = e.target.closest('.rev-cab');
+  if (cab) { const c = cab.parentElement.querySelector('.rcard'); if (c) revSelGrupo(+c.dataset.i); return; }
+  const c = e.target.closest('.rcard');
+  if (c) revClique(+c.dataset.i, e);
+  else if (!e.ctrlKey && !e.shiftKey) { revSel.clear(); revAncora = null; revPintarSel(); }
+});
+$('revCorpo').addEventListener('dblclick', e => { const c = e.target.closest('.rcard'); if (c && !e.target.closest('.rbox')) revAbrirFoto(revOrdem[+c.dataset.i]); });
+
+/* A caixa (nome + ✓ ✗ ⊘) fica no recorte "âncora"; com várias selecionadas, vale para todas */
+function revAlvos() { return revOrdem.filter(it => revSel.has(revChave(it))); }
+function revEspPadrao(alvos) {
+  const gs = new Set(alvos.map(revGrupo));
+  if (gs.size !== 1) return null;  // grupos diferentes: escolher a espécie
+  const it = alvos[0];
+  if (it.situacao === 'confirmada') return it.decisao;
+  return (it.sugestoes || [])[0] || null;
+}
+function revPintarSel() {
+  document.querySelectorAll('#revCorpo .rcard').forEach(c => c.classList.toggle('sel', revSel.has(revChave(revOrdem[+c.dataset.i]))));
+  document.querySelectorAll('#revCorpo .rbox').forEach(b => b.remove());
+  const alvos = revAlvos();
+  if (!alvos.length) return;
+  const ai = revAncora != null ? revIdx(revAncora) : revIdx(revChave(alvos[0]));
+  const card = document.querySelector(`#revCorpo .rcard[data-i="${ai}"]`);
+  if (!card) return;
+  if (!revEsc) revEsc = revEspPadrao(alvos);
+  const it = revOrdem[ai], conf = it.situacao === 'confirmada', ign = it.situacao === 'ignorada';
+  const alt = revVista === 'rej' && alvos.length === 1 ? (it.sugestoes || []).slice(1, 3).filter(Boolean) : [];
+  const box = document.createElement('div');
+  box.className = 'rbox';
+  box.innerHTML = `<div class="rcampo"><input id="revNome" type="text" autocomplete="off" placeholder="Digite a espécie…"
+      title="Digite para trocar a espécie (aparecem só as espécies do estado da foto)" value="${esc(revEsc ? maiusc(revEsc.nome || revEsc.cientifico || '') : '')}">
+    <button type="button" class="rlimpar" id="revLimpar" title="Apagar o nome">⌫</button>
+    <div class="lista-busca" id="revSug" hidden></div></div>
+    ${alt.length ? `<div class="ralt" title="Outras sugestões para esta ave">${alt.map((s, j) => `<button type="button" data-j="${j + 1}">${esc(revNomeSug(s))} ${s.score != null ? Math.round(100 * s.score) + '%' : ''}</button>`).join('')}</div>` : ''}
+    <div class="rbts">
+      <button type="button" class="ok" id="revOk" title="Confirmar (Enter): a espécie está certa. É gravada na foto.">✓</button>
+      <button type="button" class="rej" id="revRej" title="Rejeitar (R): não é essa espécie. Vai para Rejeitadas, para você escolher a certa depois."${it.situacao === 'rejeitada' ? ' disabled' : ''}>✗</button>
+      <button type="button" class="ign" id="revIgn" title="${ign ? 'Voltar (I): volta para Sem confirmação.' : 'Ignorar (I): não quero identificar agora. Vai para Ignoradas.'}">${ign ? '↩' : '⊘'}</button>
+    </div>${alvos.length > 1 ? `<div class="rqtd">${alvos.length} selecionadas</div>` : ''}${conf && alvos.length === 1 ? '<div class="rqtd">Confirmada. Troque o nome e tecle ✓ para mudar.</div>' : ''}`;
+  card.appendChild(box);
+  $('revOk').onclick = () => revDecidir('confirmada');
+  $('revRej').onclick = () => revDecidir('rejeitada');
+  $('revIgn').onclick = () => revDecidir(ign ? 'limpar' : 'ignorada');
+  $('revLimpar').onclick = () => { revEsc = null; $('revNome').value = ''; $('revNome').focus(); };
+  box.querySelectorAll('.ralt button').forEach(b => b.onclick = () => { revEsc = it.sugestoes[+b.dataset.j]; $('revNome').value = revNomeSug(revEsc); });
+  revLigarBusca(it);
+  const r = card.getBoundingClientRect(), cr = $('revCorpo').getBoundingClientRect();
+  if (r.bottom > cr.bottom || r.top < cr.top + 40) card.scrollIntoView({ block: 'nearest' });
+}
+
+/* Caixa do nome: sugestões só das espécies do estado da foto */
+function revLigarBusca(it) {
+  const inp = $('revNome'), lst = $('revSug');
+  let timer, achados = [], ativo = 0;
+  const pintar = () => lst.querySelectorAll('button').forEach((b, j) => b.classList.toggle('ativo', j === ativo));
+  const escolher = t => { revEsc = t; inp.value = maiusc(t.nome || t.cientifico); lst.hidden = true; };
+  inp.addEventListener('input', () => {
+    revEsc = null;
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      const q = inp.value.trim();
+      if (q.length < 2) { lst.hidden = true; return; }
+      achados = await api('/api/buscar_estado?uf=' + encodeURIComponent(it.uf || '') + '&q=' + encodeURIComponent(q));
+      ativo = 0;
+      lst.innerHTML = achados.length ? achados.map((t, j) => `<button type="button" data-j="${j}">${esc(maiusc(t.nome))}<i>${esc(t.cientifico)}</i></button>`).join('')
+        : `<div class="sub" style="padding:8px 12px;font-size:12px">Nenhuma espécie ${it.uf ? 'deste estado' : ''} com esse nome.</div>`;
+      lst.hidden = false;
+      lst.querySelectorAll('button').forEach(b => b.onmousedown = ev => { ev.preventDefault(); escolher(achados[+b.dataset.j]); });
+      pintar();
+    }, 150);
+  });
+  inp.addEventListener('keydown', e => {
+    e.stopPropagation();
+    if (e.key === 'ArrowDown' && !lst.hidden) { ativo = Math.min(ativo + 1, achados.length - 1); pintar(); e.preventDefault(); }
+    else if (e.key === 'ArrowUp' && !lst.hidden) { ativo = Math.max(ativo - 1, 0); pintar(); e.preventDefault(); }
+    else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (!lst.hidden && achados[ativo]) escolher(achados[ativo]);
+      else revDecidir('confirmada');
+    } else if (e.key === 'Escape') { if (!lst.hidden) lst.hidden = true; else inp.blur(); }
+  });
+  inp.addEventListener('blur', () => setTimeout(() => { lst.hidden = true; }, 150));
+}
+
+const revPeca = it => ({ pasta: it.pasta, arquivo: it.arquivo, caminho: it.caminho, ave: it.ave, principal: it.principal });
+let revOcupado = false;
+async function revDecidir(status) {
+  const alvos = revAlvos();
+  if (!alvos.length || revOcupado) return;
+  const esp = status === 'confirmada' ? revEsc : null;
+  if (status === 'confirmada' && !(esp && esp.cientifico)) {
+    msg('Escolha a espécie na caixa do nome.', 'erro'); if ($('revNome')) $('revNome').focus(); return;
+  }
+  revOcupado = true;
+  let r;
+  try {
+    r = await api('/api/revisao_decidir', { itens: alvos.map(revPeca), status,
+      ...(esp ? { cientifico: esp.cientifico, nome: esp.nome, nome_en: esp.nome_en, ordem: esp.ordem, familia: esp.familia } : {}) });
+  } catch { r = { ok: false }; }
+  revOcupado = false;
+  if (!r.ok) { msg(r.erro || 'Não consegui.', 'erro'); return; }
+  revMudou = true;
+  if (status === 'apagar') { revSel.clear(); revAncora = null; await carregarRevisao(); msg('Marcação apagada.'); }
+  else {
+    const antes = revOrdem.slice(), ultimo = Math.max(...alvos.map(it => antes.indexOf(it)));
+    for (const it of alvos) {
+      it.situacao = { confirmada: 'confirmada', rejeitada: 'rejeitada', ignorada: 'ignorada', limpar: 'pendente' }[status];
+      it.decisao = status === 'limpar' ? null : { status, ...(esp ? { cientifico: esp.cientifico, nome: esp.nome } : {}) };
+    }
+    // a seleção passa para a próxima ave que continua na tela (o fluxo não para)
+    const prox = antes.slice(ultimo + 1).find(it => revNaVista(it)) || antes.slice(0, ultimo).reverse().find(it => revNaVista(it));
+    revSel = new Set(prox ? [revChave(prox)] : []); revAncora = prox ? revChave(prox) : null; revEsc = null;
+    const topo = $('revCorpo').scrollTop;
+    desenharArvAves(); desenharRevisao();
+    $('revCorpo').scrollTop = topo;
+    revPintarSel();
+    const n = alvos.length, pl = n > 1 ? 's' : '';
+    msg(status === 'confirmada' ? `Confirmada${pl}: ${maiusc(esp.nome || esp.cientifico)}` : status === 'rejeitada' ? `Rejeitada${pl} (${n}).`
+      : status === 'ignorada' ? `Ignorada${pl} (${n}).` : 'De volta para Sem confirmação.', 'ok');
+  }
+  if (gravarAuto && r.caminhos && r.caminhos.length) enviarGravacao(r.caminhos);
+}
+
+/* Botão direito: abrir a foto na pasta dela / apagar a marcação */
+let revCtx = null;
+$('revCorpo').addEventListener('contextmenu', e => {
+  const c = e.target.closest('.rcard');
+  if (!c || e.target.closest('.rbox')) return;
+  e.preventDefault();
+  const i = +c.dataset.i, k = revChave(revOrdem[i]);
+  if (!revSel.has(k)) { revSel = new Set([k]); revAncora = k; revEsc = null; revPintarSel(); }
+  revCtx = revOrdem[i];
+  const m = $('menuRev');
+  m.querySelector('[data-a="apagar"]').textContent = revSel.size > 1 ? `🗑 Apagar ${revSel.size} marcações` : '🗑 Apagar marcação';
+  m.hidden = false;
+  m.style.left = Math.min(e.clientX, innerWidth - m.offsetWidth - 8) + 'px';
+  m.style.top = Math.min(e.clientY, innerHeight - m.offsetHeight - 8) + 'px';
+});
+document.addEventListener('click', e => { if (!e.target.closest('#menuRev')) $('menuRev').hidden = true; });
+$('menuRev').addEventListener('click', async e => {
+  const a = e.target.closest('button') && e.target.closest('button').dataset.a;
+  if (!a) return;
+  $('menuRev').hidden = true;
+  if (a === 'abrir') revAbrirFoto(revCtx);
+  else if (a === 'apagar') {
+    const n = revSel.size;
+    if (await perguntar('Apagar marcação', n > 1 ? `Apagar as ${n} marcações selecionadas? Elas somem das fotos (dá para trazer de volta pelo botão direito na foto).`
+      : 'O quadrado some da foto (dá para trazer de volta pelo botão direito na foto).', 'Apagar')) revDecidir('apagar');
+  }
+});
+async function revAbrirFoto(it) {
+  if (!it) return;
+  revMudou = false;  // a pasta vai ser aberta aqui (não duas vezes)
+  trocarAba('pastas');
+  await abrirPasta(it.pasta);
+  const i = (E.fotos || []).findIndex(f => f.caminho === it.caminho);
+  if (i < 0) return;
+  if (modo !== 'uma') trocarModo('uma');
+  irFoto(i);
+}
+
+/* Teclado da revisão (vale só com a aba Aves aberta; as teclas da tela de fotos ficam paradas) */
+window.addEventListener('keydown', e => {
+  if (aba !== 'aves' || document.querySelector('dialog[open]')) return;
+  if (e.key === 'F1') return;
+  e.stopImmediatePropagation();
+  if (e.key === 'F5' && !e.ctrlKey) { e.preventDefault(); carregarRevisao(); return; }
+  if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) || e.altKey || e.metaKey) return;
+  const k = e.key;
+  if (e.ctrlKey) {
+    if (e.code === 'KeyA') { e.preventDefault(); const a = revAncora != null ? revIdx(revAncora) : 0; if (revOrdem[a]) revSelGrupo(a); }
+    return;
+  }
+  if (k === 'Enter') { e.preventDefault(); revDecidir('confirmada'); }
+  else if (k === 'r' || k === 'R') revDecidir('rejeitada');
+  else if (k === 'i' || k === 'I') revDecidir((revAlvos()[0] || {}).situacao === 'ignorada' ? 'limpar' : 'ignorada');
+  else if (k === 'Escape') { revSel.clear(); revAncora = null; revPintarSel(); }
+  else if (k === 'ArrowRight' || k === 'ArrowLeft') {
+    e.preventDefault();
+    const a = revAncora != null ? revIdx(revAncora) : -1, j = Math.max(0, Math.min(revOrdem.length - 1, a + (k === 'ArrowRight' ? 1 : -1)));
+    if (revOrdem[j]) revClique(j, { shiftKey: e.shiftKey, ctrlKey: false });
+  }
+}, true);
+
+$('revLimiar').value = String(revLimiar);
+$('revLimiar').onchange = e => { revLimiar = +e.target.value; salvarLS('bemtevi.revLimiar', revLimiar); desenharArvAves(); desenharRevisao(); };
+$('revTam').value = lerLS('bemtevi.revTam', 150);
+$('vistaRev').style.setProperty('--rev-tam', $('revTam').value + 'px');
+$('revTam').oninput = e => { $('vistaRev').style.setProperty('--rev-tam', e.target.value + 'px'); salvarLS('bemtevi.revTam', +e.target.value); };
 
 /* ---------- Buscar pasta pelo nome (em todas as pastas do menu) ---------- */
 let timerBuscaPasta;

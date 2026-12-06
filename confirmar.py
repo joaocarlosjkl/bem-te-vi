@@ -835,7 +835,7 @@ class Pasta:
             raise ValueError("foto desconhecida")
         status = d.get("status")
         reg = None
-        if status in ("confirmada", "sem_ave", "nao_identificado", "precisa_confirmar"):
+        if status in ("confirmada", "sem_ave", "nao_identificado", "precisa_confirmar", "rejeitada", "ignorada"):
             reg = {"status": status, "em": datetime.now().isoformat(timespec="seconds")}
             if status == "confirmada":
                 if not d.get("cientifico"):
@@ -890,7 +890,12 @@ class Pasta:
         return tags + tags_local(self.local_da_foto(caminho))
 
     def _decidida(self, caminho: str) -> bool:
-        return (self.decisoes.get(caminho) or {}).get("status") in ("confirmada", "sem_ave")
+        """Tem o que gravar: a 1ª ave confirmada (ou "sem ave", das versões antigas) ou QUALQUER outra
+        ave da foto confirmada (a 1ª pode ter sido ignorada ou rejeitada)."""
+        if (self.decisoes.get(caminho) or {}).get("status") in ("confirmada", "sem_ave"):
+            return True
+        vivas = {a["id"] for a in self.aves_da_foto(caminho)[1:]}
+        return any((x or {}).get("status") == "confirmada" for k, x in self.extras.get(caminho, {}).items() if k in vivas)
 
     def _devolver(self, caminho: str) -> list[str]:
         """Confirmação desfeita: as tags de ave que a foto tinha antes voltam."""
@@ -1459,6 +1464,51 @@ class Catalogo:
                            {x for _, _, x in achadas})
         return {"ok": True, "total": len(achadas), "pastas": len(usadas)}
 
+    # ---- Aba Aves: revisão das aves do catálogo todo (revisao.py) ----
+    def revisao(self, d: dict):
+        import revisao as R
+
+        t0, itens = time.time(), []
+        for p in R.pastas_identificadas():
+            P = self._pasta_viva(p)  # a aberta na tela é a mesma (decisões mais novas)
+            if P.identificada:
+                itens += R.itens_da_pasta(P, P.estado())
+        return {"ok": True, "itens": itens, **R.resumo(itens), "segundos": round(time.time() - t0, 2)}
+
+    def revisao_decidir(self, d: dict):
+        """Decide várias aves de uma vez, de pastas diferentes:
+        {"itens": [{"pasta", "arquivo", "caminho", "ave", "principal"}], "status", + espécie se "confirmada"}.
+        Usa a mesma decisão da tela normal (Pasta.decidir); a gravação na hora a tela pede depois."""
+        status = d.get("status")
+        if status not in ("confirmada", "rejeitada", "ignorada", "limpar", "apagar"):
+            return {"ok": False, "erro": "ação desconhecida"}
+        esp = {k: d.get(k) for k in ("cientifico", "nome", "nome_en", "ordem", "familia") if d.get(k)}
+        if status == "confirmada" and not esp.get("cientifico"):
+            return {"ok": False, "erro": "Escolha a espécie."}
+        por_pasta = {}
+        for it in d.get("itens") or []:
+            por_pasta.setdefault(catalogo.normalizar(it.get("pasta") or ""), []).append(it)
+        feitas, caminhos = [], []
+        for pasta, its in por_pasta.items():
+            if self.job and self.job["rodando"] and self.job["pasta"].lower() == pasta.lower():
+                return {"ok": False, "erro": f"A pasta “{os.path.basename(pasta)}” está sendo identificada. Espere terminar."}
+            P = self._pasta_viva(pasta)
+            if status == "apagar":  # "Apagar marcação" (botão direito): o quadrado some, dá para trazer de volta
+                for it in its:
+                    P.ave_manual({"arquivo": it["arquivo"], "apagar": it["ave"]})
+                feitas += [{"caminho": it["caminho"], "ave": it["ave"]} for it in its]
+                caminhos += [it["caminho"] for it in its]
+                continue
+            principais = [it["arquivo"] for it in its if it.get("principal")]
+            if principais:
+                P.decidir({"arquivos": principais, "status": status, **esp})
+            for it in its:
+                if not it.get("principal"):
+                    P.decidir({"arquivo": it["arquivo"], "ave": it["ave"], "status": status, **esp})
+            feitas += [{"caminho": it["caminho"], "ave": it["ave"]} for it in its]
+            caminhos += [it["caminho"] for it in its]
+        return {"ok": True, "feitas": feitas, "caminhos": list(dict.fromkeys(caminhos))}
+
     def renomear(self, d: dict):
         """Renomear as fotos de uma pasta: data_hora + texto + marca. Sem "executar": só a prévia."""
         import renomear
@@ -1986,6 +2036,20 @@ def criar_handler(app: Catalogo):
                     p = app.atual
                     return self._json([dict(t, nome=app.tax.nome_pt(t["cientifico"]) or t["nome"])
                                        for t in app.tax.buscar(q.get("q", [""])[0], p.prioridade if p else set())])
+                if u.path.startswith("/cat/"):  # recortes de qualquer pasta (aba Aves: catálogo todo)
+                    base = (catalogo.PASTA_CATALOGO / "pastas").resolve()
+                    arq = (base / unquote(u.path[len("/cat/"):])).resolve()
+                    if base in arq.parents and arq.is_file():
+                        return self._resp(200, arq.read_bytes(), mimetypes.guess_type(arq.name)[0] or "image/jpeg", "max-age=3600")
+                    return self._resp(404, b"{}")
+                if u.path == "/api/buscar_estado":  # espécies para a caixa do nome na revisão: só as do estado
+                    from localidade import carregar_lista
+                    uf = (q.get("uf", [""])[0] or "").upper() or None
+                    if uf not in _LISTAS:
+                        _LISTAS[uf] = carregar_lista(uf, 5)
+                    lista = _LISTAS[uf]
+                    achados = [t for t in app.tax.buscar(q.get("q", [""])[0], lista, limite=60) if t["cientifico"] in lista][:12]
+                    return self._json([dict(t, nome=app.tax.nome_pt(t["cientifico"]) or t["nome"]) for t in achados])
                 if u.path.startswith("/saida/") and app.atual:
                     base = app.atual.saida
                     arq = (base / unquote(u.path[len("/saida/"):])).resolve()
@@ -2055,6 +2119,8 @@ def criar_handler(app: Catalogo):
                     "/api/separar_midias": lambda: app.separar_midias(d),
                     "/api/explorer": lambda: app.abrir_explorer(d),
                     "/api/buscar_fotos": lambda: app.buscar(d),
+                    "/api/revisao": lambda: app.revisao(d),
+                    "/api/revisao_decidir": lambda: app.revisao_decidir(d),
                     "/api/renomear": lambda: app.renomear(d),
                     "/api/deletar": lambda: app.deletar(d),
                     "/api/restaurar": lambda: app.restaurar(d),
