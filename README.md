@@ -226,7 +226,7 @@ Sugestões e dúvidas: **bemtevireconhece@gmail.com**
 
 ## Autor, licença e créditos
 
-Criado e mantido por **João Carlos Lopes Ferreira**. © 2026 João Carlos Lopes Ferreira.
+Criado e mantido por **[joaocarloslf](https://www.instagram.com/joaocarloslf/)**. © 2026 joaocarloslf.
 Colaboradores em `AUTORES.md`.
 
 Bem-te-vi é software livre, sob a licença **GNU AGPL-3.0** (veja `LICENSE`), a mesma do

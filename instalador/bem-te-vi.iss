@@ -13,8 +13,8 @@ AppId={{9960B6FC-1D33-4016-88EF-72520AD8895C}
 AppName=Bem-te-vi
 AppVersion={#Versao}
 AppVerName=Bem-te-vi {#Versao}
-AppPublisher=João Carlos Lopes Ferreira
-AppCopyright=© 2026 João Carlos Lopes Ferreira
+AppPublisher=joaocarloslf
+AppCopyright=© 2026 joaocarloslf
 UninstallDisplayName=Bem-te-vi {#Versao}: catálogo de fotos
 ; Instala só para o usuário: não pede administrador e a pasta do programa pode ser gravada
 ; (o catálogo, os modelos e as listas ficam dentro dela).
@@ -91,7 +91,7 @@ begin
     '•  Suas fotos não saem do seu computador.' + #13#10 +
     '•  A instalação baixa cerca de 2,5 GB (uma vez só): deixe a internet ligada até o fim.' + #13#10 +
     '•  Depois de instalado, o programa funciona sem internet (offline).' + #13#10 + #13#10 +
-    '© 2026 João Carlos Lopes Ferreira. Licença GNU AGPL-3.0: o texto completo está abaixo e no arquivo LICENSE, na pasta do programa.';
+    '© 2026 joaocarloslf. Licença GNU AGPL-3.0: o texto completo está abaixo e no arquivo LICENSE, na pasta do programa.';
   Resumo.AdjustHeight();
 
   WizardForm.LicenseMemo.Top := Resumo.Top + Resumo.Height + ScaleY(10);

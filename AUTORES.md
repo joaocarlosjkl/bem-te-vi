@@ -1,8 +1,8 @@
 # Autores
 
-**Criado e mantido por:** João Carlos Lopes Ferreira
+**Criado e mantido por:** joaocarloslf
 
-© 2026 João Carlos Lopes Ferreira. O Bem-te-vi é software livre sob a licença GNU AGPL-3.0
+© 2026 joaocarloslf. O Bem-te-vi é software livre sob a licença GNU AGPL-3.0
 (arquivo `LICENSE`).
 
 ## Colaboradores
