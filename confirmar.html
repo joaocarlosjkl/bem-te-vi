@@ -609,6 +609,9 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     </ol>
   </div>
   <p class="ajuda" style="text-align:center;margin:0 0 4px">Enquanto usa: feche outros programas de fotos e pause a sincronização da nuvem (OneDrive, Google Drive…).</p>
+  <div class="linha" style="justify-content:center;gap:8px;margin:0 0 6px;flex-wrap:wrap">
+    <button class="bt bt-peq" type="button" id="bvAtualizar">🔄 Verificar atualização</button>
+    <span class="ajuda" id="bvAtuTexto"></span></div>
   <label style="justify-content:center;cursor:pointer"><input type="checkbox" id="bvSempre"> Mostrar esta tela sempre que o programa abrir</label>
   <div class="linha-bts">
     <button class="bt" type="button" id="bvAjuda">📖 Como usar</button>
@@ -1297,6 +1300,9 @@ document.addEventListener('dragstart', e => {
   e.dataTransfer.setData('text/plain', fotos.map(f => f.caminho).join('\n'));
 });
 document.addEventListener('dragend', () => { arrastandoFotos = null; });
+const discoDe = c => (c || '').slice(0, 2).toLowerCase();  // "c:", "f:"... (rede: "\\\\")
+const outroDisco = (a, b) => discoDe(a) !== discoDe(b);
+const AVISO_DISCO = '<p class="ajuda" style="margin:4px 0 0">É outro disco: tudo é <b>copiado</b>, conferido e só então apagado do lugar antigo. Pode demorar.</p>';
 const podeSoltarFotos = para => !!arrastandoFotos && arrastandoFotos.some(f => !mesma(paiDe(f.caminho), para));
 async function moverFotos(fotos, para) {
   if (deletando || !fotos.length) return;
@@ -1306,8 +1312,8 @@ async function moverFotos(fotos, para) {
     if (!await perguntar(n > 1 ? `Mover ${n} fotos?` : 'Mover esta foto?',
       `<p style="margin:0">${n > 1 ? `As <b>${n}</b> fotos vão` : `<b>${esc(nomeDe(fotos[0].caminho))}</b> vai`} para <b>${esc(nomeDe(para))}</b>, com o arquivo .xmp.</p>
       <p class="ajuda" style="margin:8px 0 0;word-break:break-all">${esc(para)}</p>
-      <p class="ajuda" style="margin:4px 0 0">O que o Bem-te-vi já sabe delas (ave, estrelas, marcações) vai junto.</p>`, 'Mover')) return;
-    if (n > 1) msg('Movendo…');
+      <p class="ajuda" style="margin:4px 0 0">O que o Bem-te-vi já sabe delas (ave, estrelas, marcações) vai junto.</p>${fotos.some(f => outroDisco(f.caminho, para)) ? AVISO_DISCO : ''}`, 'Mover')) return;
+    if (n > 1 || outroDisco(fotos[0].caminho, para)) msg('Movendo…');
     const pasta = E.pasta;
     let r;
     try { r = await api('/api/mover_fotos', { caminhos: fotos.map(f => f.caminho), para }); }
@@ -1356,11 +1362,13 @@ $('arvore').addEventListener('drop', async e => {
   e.preventDefault();
   const para = no.dataset.c;
   if (!await perguntar('Mover pasta?', `Mover <b>${esc(nomeDe(de))}</b> (com as subpastas) para dentro de <b>${esc(nomeDe(para))}</b>?
-    <p class="ajuda" style="margin:8px 0 0;word-break:break-all">${esc(para)}</p><p class="ajuda" style="margin:4px 0 0">As fotos, as tags e o que o Bem-te-vi já sabe delas vão junto.</p>`, 'Mover')) return;
+    <p class="ajuda" style="margin:8px 0 0;word-break:break-all">${esc(para)}</p><p class="ajuda" style="margin:4px 0 0">As fotos, as tags e o que o Bem-te-vi já sabe delas vão junto.</p>${outroDisco(de, para) ? AVISO_DISCO : ''}`, 'Mover')) return;
+  if (outroDisco(de, para)) msg('Copiando a pasta para o outro disco… Aguarde, pode demorar.');
   const r = await api('/api/mudar_pasta', { caminho: de, para });
   if (!r.ok) { avisar('Não movi', emHtml(r.erro || 'Erro')); return; }
   await aplicarMudancaPasta(r);
-  msg(`Pasta movida para “${nomeDe(para)}”.`, 'ok');
+  if (r.aviso) avisar('Pasta movida', emHtml(r.aviso));
+  else msg(`Pasta movida para “${nomeDe(para)}”.`, 'ok');
 });
 
 /* ---------- Recolher / mostrar: barra de busca, painel da direita, miniaturas (lembrado) ---------- */
@@ -3269,6 +3277,7 @@ function querBoasVindas() { return lerLS('bemtevi.boasVindas', true); }
 function abrirBoasVindas() {
   $('bvVersao').textContent = 'versão ' + ((C && C.versao) || '');
   $('bvSempre').checked = querBoasVindas();
+  limparAtualizacao('bv');
   if (!$('dlgBoasVindas').open) $('dlgBoasVindas').showModal();
   $('bvFechar').focus();
 }
@@ -3287,16 +3296,22 @@ $('bvAdd').onclick = () => { $('dlgBoasVindas').close(); $('btAddRaiz').click();
 /* Ajuda: botão "?" ou F1 */
 $('btAjuda').onclick = () => {
   $('versao').textContent = ((C && C.versao) || '') + (C && C.montagem ? ` (${C.montagem})` : '');
-  if (!atuOcupado) { $('atuTexto').textContent = ''; $('btAtualizar').textContent = '🔄 Verificar atualização'; atuInfo = null; }
+  limparAtualizacao('ajuda');
   $('dlgAjuda').showModal();
 };
-/* Ajuda → Verificar atualização: pergunta ao GitHub; se houver versão nova, baixa o instalador e abre
-   (o programa fecha para o instalador trocar os arquivos; fotos e catálogo ficam como estão) */
+/* Verificar atualização (na Ajuda e nas boas-vindas): pergunta ao GitHub; se houver versão nova, baixa o
+   instalador e abre (o programa fecha para o instalador trocar os arquivos; fotos e catálogo ficam como estão) */
 let atuInfo = null, atuOcupado = false;
-$('btAtualizar').onclick = async () => {
+const ATU = { ajuda: ['btAtualizar', 'atuTexto', 'dlgAjuda'], bv: ['bvAtualizar', 'bvAtuTexto', 'dlgBoasVindas'] };
+function limparAtualizacao(onde) {
   if (atuOcupado) return;
-  const tx = $('atuTexto');
-  if (atuInfo && atuInfo.nova) return baixarAtualizacao();
+  const [b, t] = ATU[onde];
+  $(t).textContent = ''; $(b).textContent = '🔄 Verificar atualização'; atuInfo = null;
+}
+async function verificarAtualizacao(onde) {
+  if (atuOcupado) return;
+  const [b, t] = ATU[onde], tx = $(t);
+  if (atuInfo && atuInfo.nova) return baixarAtualizacao(onde);
   atuOcupado = true; tx.textContent = 'Procurando…';
   try {
     const r = await api('/api/atualizacao', { acao: 'verificar' });
@@ -3305,17 +3320,17 @@ $('btAtualizar').onclick = async () => {
     if (!r.nova) { tx.textContent = '✓ Você já tem a versão mais nova.'; return; }
     atuInfo = r;
     tx.textContent = `Há uma versão nova${r.versao ? ': ' + r.versao : ''}, de ${r.data_nova}${r.mb ? ` (${r.mb} MB)` : ''}.`;
-    $('btAtualizar').textContent = '⬇ Baixar e instalar';
+    $(b).textContent = '⬇ Baixar e instalar';
   } finally { atuOcupado = false; }
-};
-async function baixarAtualizacao() {
-  const tx = $('atuTexto');
+}
+async function baixarAtualizacao(onde) {
+  const [b, t, d] = ATU[onde], tx = $(t);
   const aviso = JOB && JOB.rodando ? '<p><b>Há uma identificação em andamento:</b> ela para (dá para continuar depois).</p>' : '';
-  $('dlgAjuda').close();
+  $(d).close();
   const ok = await perguntar('Instalar a versão nova?', `<p>O Bem-te-vi baixa o instalador${atuInfo.mb ? ` (${atuInfo.mb} MB)` : ''}, fecha e abre a instalação. É só seguir os passos.</p>${aviso}<p class="ajuda">Suas fotos, as espécies confirmadas e tudo o que o programa já sabe ficam como estão.</p>`, 'Baixar e instalar');
-  $('dlgAjuda').showModal();
+  $(d).showModal();
   if (!ok) return;
-  atuOcupado = true; $('btAtualizar').disabled = true;
+  atuOcupado = true; $(b).disabled = true;
   try {
     let r = await api('/api/atualizacao', { acao: 'baixar' });
     if (!r.ok) { tx.textContent = r.erro || 'Não deu para baixar.'; return; }
@@ -3330,8 +3345,10 @@ async function baixarAtualizacao() {
     r = await api('/api/atualizacao', { acao: 'instalar' });
     if (!r.ok) { tx.textContent = r.erro || 'Não deu para abrir a instalação.'; return; }
     tx.textContent = 'Abrindo a instalação. O Bem-te-vi vai fechar agora.';
-  } finally { atuOcupado = false; $('btAtualizar').disabled = false; }
+  } finally { atuOcupado = false; $(b).disabled = false; }
 }
+$('btAtualizar').onclick = () => verificarAtualizacao('ajuda');
+$('bvAtualizar').onclick = () => verificarAtualizacao('bv');
 $('fecharAjuda').onclick = () => $('dlgAjuda').close();
 $('abrirTutorial').onclick = () => $('dlgTutorial').showModal();  // por cima: fechar volta para a Ajuda
 $('fecharTutorial').onclick = () => $('dlgTutorial').close();

@@ -98,7 +98,8 @@ do código, `Bem-te-vi.bat` abre a mesma tela no navegador, ou `pythonw janela.p
 - **Incluir subpastas** (⧉ no menu): mostra juntas as fotos da pasta e das subpastas.
 - **Pastas** (botão direito no menu): nova pasta, renomear pasta, local. Para mover, arraste a
   pasta, ou as fotos (na grade, todas as selecionadas), para outra pasta do menu. A foto leva
-  junto o `.xmp`, a espécie e as estrelas. Só no mesmo disco.
+  junto o `.xmp`, a espécie e as estrelas. Também para outro disco: aí tudo é copiado, conferido
+  e só então apagado do lugar antigo (demora mais).
 - **Copiar** (botão direito na foto): o arquivo original, ou como JPG (de um RAW, o JPG que a
   própria câmera guarda dentro dele), para colar em outro programa ou pasta.
 - **🏷 Tags desta foto** (fim do painel da direita): as tags que a foto tem.
@@ -183,7 +184,6 @@ RAW e JPG intocados, tags e estrelas, caminhos com acento, busca.
 - Roda no processador: identificar leva uns 2 a 3 segundos por foto (uma vez por pasta).
 - Pastas muito grandes (milhares de fotos de uma vez) e a busca no catálogo todo ainda podem
   ficar lentas.
-- Mover ou renomear pastas e fotos: só dentro do mesmo disco.
 - Ainda não grava tags nos vídeos.
 
 ## Atualizações previstas

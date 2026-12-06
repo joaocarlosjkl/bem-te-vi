@@ -19,6 +19,7 @@ import json
 import mimetypes
 import os
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -1526,7 +1527,11 @@ class Catalogo:
     def mudar_pasta(self, d: dict):
         """Renomeia ({"caminho", "nome"}) ou move ({"caminho", "para": pasta de destino}) uma pasta de fotos.
         O que o Bem-te-vi sabe dela e das subpastas vai junto (catalogo.migrar_dados).
-        Mover só dentro do mesmo disco (instantâneo; nada é copiado)."""
+        Mesmo disco: instantâneo (só renomeia). Outro disco: copia tudo, confere, põe no lugar e só
+        então apaga o original (descartar.preparar/concluir_pasta_outro_disco)."""
+        import descartar
+
+        outro_disco, sobra, aviso = False, None, ""
         velho = catalogo.normalizar(d.get("caminho") or "")
         if not d.get("caminho") or not os.path.isdir(velho):
             return {"ok": False, "erro": "Pasta não encontrada. Aperte F5 para atualizar."}
@@ -1545,9 +1550,7 @@ class Catalogo:
                 return {"ok": False, "erro": "Não dá para mover uma pasta para dentro dela mesma."}
             if os.path.dirname(velho).lower() == para.lower():
                 return {"ok": False, "erro": "A pasta já está aí."}
-            if os.path.splitdrive(para)[0].lower() != os.path.splitdrive(velho)[0].lower():
-                return {"ok": False, "erro": "Por enquanto só dá para mover dentro do mesmo disco. "
-                        "Para outro disco, copie pelo Explorer e adicione a pasta de novo."}
+            outro_disco = not descartar.mesmo_disco(velho, para)
             novo = os.path.join(para, os.path.basename(velho))
         if novo == velho:
             return {"ok": True, "novo": novo, **self.info()}
@@ -1561,28 +1564,51 @@ class Catalogo:
                 return {"ok": False, "erro": "Ainda estou gravando fotos desta pasta. Espere alguns segundos."}
         if programa_de_fotos_aberto():
             return {"ok": False, "erro": "Feche os programas de fotos (catalogadores, editores) antes de mudar a pasta."}
+        preso = {"ok": False, "erro": "O Windows não deixou: alguma foto ou subpasta está aberta em "
+                 "outro programa (ou no Explorer). Feche e tente de novo."}
+        parcial = None
+        if outro_disco:  # a cópia demora: fica fora das travas (o original continua no lugar)
+            try:
+                parcial = descartar.preparar_pasta_outro_disco(velho, novo)
+            except OSError as e:
+                return {"ok": False, "erro": f"Não consegui copiar para o outro disco: {e.strerror or e}. Nada foi mudado."}
         aberta = self.atual and (dentro(self.atual.pasta) or isinstance(self.atual, Visao)
                                  and any(dentro(p.pasta) for _, p in self.atual.itens))
         with GRAVANDO, TRAVA:
-            for i in range(6):
+            if parcial:
+                ocupada = (self.job and self.job["rodando"] and dentro(self.job["pasta"])) or any(dentro(x["pasta"]) for x in self.fila)
                 try:
-                    os.rename(velho, novo)
-                    break
+                    if ocupada:
+                        raise OSError("a pasta começou a ser identificada")
+                    sobra = descartar.concluir_pasta_outro_disco(velho, novo, parcial)
                 except PermissionError:
-                    if i == 5:
-                        return {"ok": False, "erro": "O Windows não deixou: alguma foto ou subpasta está aberta em "
-                                "outro programa (ou no Explorer). Feche e tente de novo."}
-                    time.sleep(0.5)
+                    shutil.rmtree(parcial, ignore_errors=True)
+                    return preso
                 except OSError as e:
-                    return {"ok": False, "erro": f"Não consegui: {e.strerror or e}"}
+                    shutil.rmtree(parcial, ignore_errors=True)
+                    return {"ok": False, "erro": f"Não movi: {e.strerror or e}. Nada foi mudado."}
+            else:
+                for i in range(6):
+                    try:
+                        os.rename(velho, novo)
+                        break
+                    except PermissionError:
+                        if i == 5:
+                            return preso
+                        time.sleep(0.5)
+                    except OSError as e:
+                        return {"ok": False, "erro": f"Não consegui: {e.strerror or e}"}
             catalogo.migrar_dados(velho, novo)
             self.config = catalogo.ler_config()
+        if sobra and not descartar.apagar_sobra(sobra):
+            aviso = (f"A pasta foi copiada inteira para o outro disco, mas alguns arquivos antigos não puderam ser apagados: "
+                     f"ficaram em “{sobra}”. Pode apagar essa pasta pelo Explorer.")
         if aberta:  # a pasta aberta mudou de lugar: abre de novo no caminho novo
             nova = catalogo.trocar_prefixo(self.atual.pasta, velho, novo)
             self.atual = self._carregar(nova, isinstance(self.atual, Visao)) if os.path.isdir(nova) else None
             self.config["ultima"] = nova
             self._salvar()
-        return {"ok": True, "novo": novo, "velho": velho, **self.info()}
+        return {"ok": True, "novo": novo, "velho": velho, "aviso": aviso, **self.info()}
 
     def restaurar(self, d: dict):
         """Devolve fotos da pasta "Descartadas" (aberta na tela) para a pasta de cima."""
@@ -1626,7 +1652,7 @@ class Catalogo:
     def mover_fotos(self, d: dict):
         """Move fotos da tela para outra pasta ({"caminhos", "para"}), arrastando para o menu.
         Os .xmp vão junto, nada é sobrescrito (_2, _3...) e o que o Bem-te-vi sabe delas também vai.
-        Só dentro do mesmo disco."""
+        Para outro disco: cada foto é copiada, conferida e só então apagada do lugar antigo."""
         import descartar
 
         para = catalogo.normalizar(d.get("para") or "")
@@ -1645,8 +1671,6 @@ class Catalogo:
                 pastas.add(os.path.dirname(c).lower())
         if not fotos:
             return {"ok": False, "erro": "As fotos já estão nessa pasta."}
-        if any(os.path.splitdrive(str(f))[0].lower() != os.path.splitdrive(para)[0].lower() for f in fotos):
-            return {"ok": False, "erro": "Por enquanto só dá para mover fotos dentro do mesmo disco."}
         pastas.add(para.lower())
         ocupada = lambda x: x.lower() in pastas
         if (self.job and self.job["rodando"] and ocupada(self.job["pasta"])) or any(ocupada(x["pasta"]) for x in self.fila):

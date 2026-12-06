@@ -11,6 +11,7 @@ O que o Bem-te-vi sabe da foto (ave, estrelas...) fica guardado: se ela voltar, 
 """
 
 import os
+import shutil
 import time
 from pathlib import Path
 
@@ -36,6 +37,34 @@ def _insistir(acao, tentativas: int = 6):
             if i == tentativas - 1:
                 raise
             time.sleep(0.3)
+
+
+def mesmo_disco(a, b) -> bool:
+    return os.path.splitdrive(os.path.abspath(a))[0].lower() == os.path.splitdrive(os.path.abspath(b))[0].lower()
+
+
+def mover_arquivo(x: Path, y: Path) -> None:
+    """Move um arquivo sem nunca sobrescrever. Mesmo disco: só renomeia (instantâneo).
+    Outro disco: copia com nome provisório, confere o tamanho e só então apaga o original;
+    se o original não puder ser apagado (aberto em outro programa), a cópia sai e nada muda."""
+    if mesmo_disco(x, y.parent):
+        return _insistir(lambda: os.rename(x, y))  # no Windows, falha se o destino existir
+    if y.exists():
+        raise FileExistsError(str(y))
+    tmp = y.with_name(y.name + ".bemtevi-parcial")
+    try:
+        shutil.copy2(x, tmp)
+        if tmp.stat().st_size != x.stat().st_size:
+            raise OSError("cópia incompleta")
+        os.rename(tmp, y)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+    try:
+        _insistir(lambda: os.remove(x))
+    except OSError:
+        y.unlink(missing_ok=True)
+        raise
 
 
 def _para_descartadas(foto: Path, junto: list[Path]) -> None:
@@ -134,6 +163,69 @@ def restaurar(fotos: list[Path]) -> dict:
     return {"feitas": feitas, "erros": erros}
 
 
+def _arquivos(pasta: str) -> dict:
+    """{caminho relativo: (tamanho, data)} de tudo dentro da pasta."""
+    tudo = {}
+    for raiz, _, nomes in os.walk(pasta):
+        for n in nomes:
+            c = os.path.join(raiz, n)
+            st = os.stat(c)
+            tudo[os.path.relpath(c, pasta)] = (st.st_size, int(st.st_mtime))
+    return tudo
+
+
+def _iguais(a: dict, b: dict) -> bool:
+    """Mesmos arquivos, mesmos tamanhos e datas (até 2 s de diferença: alguns discos guardam a hora assim)."""
+    return a.keys() == b.keys() and all(a[k][0] == b[k][0] and abs(a[k][1] - b[k][1]) <= 2 for k in a)
+
+
+def preparar_pasta_outro_disco(velho: str, novo: str) -> str:
+    """1ª etapa de mover uma pasta para outro disco: copia tudo para "<novo>.bemtevi-parcial" e confere.
+    Demora (é cópia de verdade); o original continua no lugar. Devolve o caminho da cópia."""
+    parcial = novo + ".bemtevi-parcial"
+    if os.path.exists(parcial):  # sobra de uma tentativa que não terminou
+        shutil.rmtree(parcial)
+    try:
+        total = sum(t for t, _ in _arquivos(velho).values())
+        livre = shutil.disk_usage(os.path.dirname(novo)).free
+        if total + 200e6 > livre:
+            raise OSError(f"não cabe no outro disco ({total / 1e9:.1f} GB; livres {livre / 1e9:.1f} GB)")
+        shutil.copytree(velho, parcial, copy_function=shutil.copy2)
+        if not _iguais(_arquivos(parcial), _arquivos(velho)):
+            raise OSError("a cópia não ficou igual ao original")
+    except BaseException:
+        shutil.rmtree(parcial, ignore_errors=True)
+        raise
+    return parcial
+
+
+def concluir_pasta_outro_disco(velho: str, novo: str, parcial: str) -> str:
+    """2ª etapa (rápida): põe a cópia no lugar. O original é renomeado antes (o Windows recusa se algum
+    arquivo estiver aberto) e conferido de novo: mudou algo durante a cópia → desfaz e recusa.
+    Devolve o caminho do original renomeado, para apagar depois (apagar_sobra)."""
+    sobra = velho + ".bemtevi-movendo"
+    try:
+        os.rename(velho, sobra)
+    except OSError:
+        shutil.rmtree(parcial, ignore_errors=True)
+        raise
+    try:
+        if not _iguais(_arquivos(sobra), _arquivos(parcial)):
+            raise OSError("arquivos da pasta mudaram durante a cópia; tente de novo")
+        os.rename(parcial, novo)
+    except BaseException:
+        os.rename(sobra, velho)
+        shutil.rmtree(parcial, ignore_errors=True)
+        raise
+    return sobra
+
+
+def apagar_sobra(sobra: str) -> bool:
+    """Apaga o original (já copiado e conferido). False se sobrou algo (arquivo preso)."""
+    shutil.rmtree(sobra, ignore_errors=True)
+    return not os.path.exists(sobra)
+
+
 def colar(origens: list[Path], destino: Path) -> dict:
     """Copia para a pasta os arquivos copiados antes (Ctrl+C no Explorer ou "Copiar a foto").
     Cada foto leva os .xmp dela. Nada é sobrescrito: nome ocupado vira _2, _3... (colar na mesma
@@ -179,7 +271,7 @@ def colar(origens: list[Path], destino: Path) -> dict:
 
 
 def mover(fotos: list[Path], destino: Path) -> dict:
-    """Move fotos (com os .xmp) para outra pasta do mesmo disco. Nada é sobrescrito: se o nome já
+    """Move fotos (com os .xmp) para outra pasta, no mesmo disco ou em outro. Nada é sobrescrito: se o nome já
     existir lá, a foto chega com _2, _3... Outra foto com o mesmo nome (par RAW + JPG) fica.
     {"feitas": [(caminho antigo, caminho novo)], "erros": [textos], "sem_xmp": [fotos que ficaram sem o .xmp]}."""
     feitas, erros, xmps = [], [], []
@@ -196,11 +288,11 @@ def mover(fotos: list[Path], destino: Path) -> dict:
         movidos = []
         try:
             for x, y in zip(todos, novos):
-                _insistir(lambda: os.rename(x, y))  # no Windows, falha se o destino existir: nunca sobrescreve
+                mover_arquivo(x, y)
                 movidos.append((x, y))
         except OSError:
             for x, y in reversed(movidos):  # ou vai tudo, ou fica tudo
-                _insistir(lambda: os.rename(y, x))
+                mover_arquivo(y, x)
             erros.append(f"{foto.name}: não consegui mover (o arquivo pode estar aberto em outro programa).")
             continue
         feitas.append((foto, novos[0]))
