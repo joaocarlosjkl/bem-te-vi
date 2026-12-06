@@ -915,6 +915,18 @@ class Pasta:
         with TRAVA:
             salvar_json(self.arq_antes, self.aves_antes)
 
+    def apagar_decisoes(self) -> list[str]:
+        """"Refazer a identificação" com "apagar": tira TODAS as decisões da pasta (confirmadas, rejeitadas,
+        ignoradas, também das aves extras). Devolve os caminhos que tinham decisão: a próxima gravação
+        tira deles as tags de ave que gravamos (e devolve as que a foto tinha antes)."""
+        with TRAVA:
+            cams = sorted(set(self.decisoes) | {c for c, ex in self.extras.items() if ex})
+            self.decisoes.clear()
+            self.extras.clear()
+            salvar_json(self.arq_dec, self.decisoes)
+            salvar_json(self.arq_extras, self.extras)
+        return cams
+
     def _a_gravar(self, so: set | None = None):
         """Fotos com algo ainda não gravado no XMP: tags (confirmada ou "sem ave") que mudaram
         e/ou estrelas novas. Itens: (caminho, foto, tags ou None, estrelas ou None);
@@ -1476,6 +1488,17 @@ class Catalogo:
             if P.identificada:
                 itens += R.itens_da_pasta(P, P.estado())
         return {"ok": True, "itens": itens, **R.resumo(itens), "segundos": round(time.time() - t0, 2)}
+
+    def apagar_confirmacoes(self, d: dict):
+        """Apaga as decisões de UMA pasta (não das subpastas), antes de refazer a identificação."""
+        pasta = catalogo.normalizar(d.get("caminho") or "")
+        if self.job and self.job["rodando"] and self.job["pasta"].lower() == pasta.lower():
+            return {"ok": False, "erro": "Esta pasta está sendo identificada. Espere terminar."}
+        P = self._pasta_viva(pasta)
+        if not P.identificada:
+            return {"ok": True, "n": 0, "caminhos": []}
+        cams = P.apagar_decisoes()
+        return {"ok": True, "n": len(cams), "caminhos": cams}
 
     def revisao_decidir(self, d: dict):
         """Decide várias aves de uma vez, de pastas diferentes:
@@ -2111,6 +2134,7 @@ def criar_handler(app: Catalogo):
                     "/api/abrir_midia": lambda: (os.startfile(arquivo_midia(self._pasta().pasta, d.get("nome") or "")),
                                                  {"ok": True})[1],
                     "/api/decidir": lambda: self._pasta().decidir(d),
+                    "/api/apagar_confirmacoes": lambda: app.apagar_confirmacoes(d),
                     "/api/gravar": lambda: self._pasta().gravar(d),
                     "/api/gravar_auto": lambda: app.gravar_auto(d),
                     "/api/local_foto": lambda: self._pasta().definir_local_foto(d),

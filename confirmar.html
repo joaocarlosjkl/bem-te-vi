@@ -2328,19 +2328,37 @@ async function refazerIdentificacao() {
   // Local: já vem o que estava escolhido na pasta; dá para mudar aqui mesmo
   const L = E.local, manter = E.local_manual ? E.local_manual.rotulo : (L && L.fonte === 'digitado' ? L.rotulo : '');
   const novas = (E.fotos_no_disco || 0) - E.fotos.length;
+  // Decisões desta pasta (não das subpastas): manter ou apagar (apagar tira também a espécie gravada nas fotos)
+  const daPasta = f => paiDe(f.caminho).toLowerCase() === E.pasta.toLowerCase();
+  const nDec = (E.todas || E.fotos).filter(f => daPasta(f) && (f.decisao || Object.keys(f.decisoes_extras || {}).length)).length;
   const texto = (novas > 0 ? `• Inclui ${novas} foto(s) que entraram na pasta depois.\n` : '') +
-    `• As decisões já feitas (confirmadas, ignoradas…) são mantidas.\n` +
     `• As sugestões e as sequências são refeitas.\n` +
     `\nLeva cerca de 1,5 s por foto; dá para pausar no menu à esquerda. Enquanto isso, pode continuar confirmando.`;
+  const opcoes = !nDec ? '' :
+    `<b style="color:var(--txt)">✓ Decisões já feitas nesta pasta (${nDec} foto${nDec > 1 ? 's' : ''})</b>
+    <div style="display:flex;flex-direction:column;gap:6px;margin:6px 0 12px">
+      <label style="display:flex;gap:8px;align-items:flex-start"><input type="radio" name="rfDec" value="manter" checked><span><b>Manter</b>: confirmadas, rejeitadas e ignoradas continuam como estão.</span></label>
+      <label style="display:flex;gap:8px;align-items:flex-start"><input type="radio" name="rfDec" value="apagar"><span><b>Apagar</b>: todas voltam a ficar pendentes, e a espécie gravada sai também do .xmp das fotos (estrelas, local e marcações à mão ficam).</span></label>
+    </div>`;
   const html = `<b style="color:var(--txt)">📍 Local das fotos</b>` + seletorLocal('rf') +
     `<div class="ajuda" style="margin:4px 0 12px">Vale para as fotos sem GPS (as com GPS usam o GPS). Sem estado: lista de espécies do Brasil todo.</div>` +
-    emHtml(texto);
+    opcoes + emHtml(texto);
   const resp = perguntar(`Refazer a identificação das ${E.fotos_no_disco} fotos?`, html, 'Refazer');
   await iniciarSeletor('rf', manter);
   const inicial = lerSeletor('rf');
   $('rfCid').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('pgOk').click(); } });
   if (!await resp) return;
   const local = lerSeletor('rf');
+  const apagar = (document.querySelector('input[name="rfDec"]:checked') || {}).value === 'apagar';
+  if (apagar) {
+    const ok = await perguntar('Apagar as decisões?', emHtml(`As decisões de ${nDec} foto(s) desta pasta vão ser apagadas e a espécie gravada sai do .xmp delas.\n\nNão dá para desfazer com Ctrl+Z.`), 'Apagar e refazer');
+    if (!ok) return;
+    const ra = await api('/api/apagar_confirmacoes', { caminho: E.pasta });
+    if (!ra.ok) { avisar('Não apaguei', emHtml(ra.erro || 'Erro')); return; }
+    await abrirPasta(E.pasta);  // a tela volta a mostrar as fotos como pendentes
+    if (ra.caminhos.length && gravarAuto) await enviarGravacao(ra.caminhos);  // tira a espécie dos .xmp (sem a gravação na hora: fica no "Gravar tags")
+    msg(`${ra.n} decisão(ões) apagada(s).`, 'ok');
+  }
   if (local !== inicial) {  // mudou o local: guarda como local da pasta (como o 📍 Local do botão direito)
     const rl = await enviarLocal(local);
     if (rl.cancelado) return;

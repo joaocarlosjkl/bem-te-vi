@@ -322,6 +322,28 @@ def desfazer_devolve_as_tags_de_ave_antigas(d):
 
 @teste
 @com_catalogo_temporario
+def refazer_com_apagar_tira_as_decisoes_e_a_especie_do_xmp(d):
+    p = pasta_de_teste(d, ["a.CR3", "b.CR3", "c.CR3"])
+    ca, cb, cc = sorted(p.por_caminho)
+    niveis = VELHA.split("|")
+    arvore = ["|".join(niveis[:i]) for i in range(1, len(niveis) + 1)]
+    por_tags(p, "a.xmp", arvore + ["Pessoas|Ana"])
+    p.decisoes[ca] = JOAO
+    p.decisoes[cb] = {"status": "ignorada"}
+    p.extras[cc] = {"2": JOAO}
+    assert p._gravar({ca})["ok"]
+    assert any("Furnarius rufus" in t for t in hs(Path(ca).with_suffix(".xmp")))
+    cams = p.apagar_decisoes()
+    assert sorted(cams) == [ca, cb, cc], cams
+    q = C.Pasta(p.pasta, TAX)  # gravado no disco
+    assert not q.decisoes and not q.extras, (q.decisoes, q.extras)
+    assert q._gravar(set(cams))["ok"]
+    assert sorted(hs(Path(ca).with_suffix(".xmp"))) == sorted(arvore + ["Pessoas|Ana"]), "a espécie gravada não saiu"
+    assert not q._a_gravar(), "ficou pendente depois de apagar"
+
+
+@teste
+@com_catalogo_temporario
 def local_marcado_grava_sem_confirmar_e_nao_mexe_na_ave(d):
     gps = {"uf": "SP", "uf_nome": "São Paulo", "municipio": "Campinas", "rotulo": "Campinas - SP"}
     p = pasta_de_teste(d, ["a.CR3", "b.CR3", "g.CR3"], {"g.CR3": gps})
