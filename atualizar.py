@@ -82,6 +82,8 @@ class Baixador:
             return {"ok": True}
         if not montagem():
             return {"ok": False, "erro": "Esta cópia do programa não foi instalada pelo instalador: não se atualiza sozinha."}
+        if (AQUI / "uso.json").exists():  # cópia de uso: só muda quando a pessoa pede (o instalador iria para a outra pasta)
+            return {"ok": False, "erro": "Esta é a cópia de uso: ela não se atualiza sozinha. A versão nova fica para quando você pedir."}
         self._poe(fase="baixando", feito=0, total=0)
         threading.Thread(target=self._baixar, daemon=True).start()
         return {"ok": True}

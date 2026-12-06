@@ -17,6 +17,13 @@ from pathlib import Path
 
 AQUI = Path(__file__).parent
 PORTA = 8766  # diferente da versão de desenvolvimento (Bem-te-vi.bat usa 8765)
+# Cópia "de uso" (uso.json ao lado): porta própria, para abrir junto com a instalada sem fechar uma à outra
+try:
+    import json as _json
+    USO = _json.loads((AQUI / "uso.json").read_text(encoding="utf-8"))
+    PORTA = int(USO.get("porta") or PORTA)
+except (OSError, ValueError):
+    USO = None
 
 os.chdir(AQUI)
 sys.path.insert(0, str(AQUI))
@@ -38,7 +45,7 @@ def main():
     preparar_se_preciso()
     import confirmar
 
-    titulo = f"Bem-te-vi {confirmar.VERSAO}: catálogo de fotos"
+    titulo = f"Bem-te-vi {confirmar.VERSAO}: catálogo de fotos" + (f" ({USO.get('nome') or 'uso'})" if USO else "")
     srv = confirmar.iniciar_servidor(PORTA)
     if srv is None:
         import ctypes
@@ -58,7 +65,7 @@ def main():
     try:
         import ctypes
 
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("BemTeVi.CatalogoDeFotos")
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("BemTeVi.CatalogoDeFotos" + (".Uso" if USO else ""))
     except Exception:
         pass
 

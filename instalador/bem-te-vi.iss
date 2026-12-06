@@ -87,7 +87,7 @@ begin
   Resumo.Caption :=
     '•  Você pode usar, copiar, modificar e redistribuir.' + #13#10 +
     '•  Se redistribuir, mantenha a mesma licença e ofereça o código-fonte.' + #13#10 +
-    '•  Ele é oferecido sem nenhuma garantia: o uso é por sua conta e risco, e o autor não responde por perdas de fotos, arquivos ou dados.' + #13#10 +
+    '•  Ele é oferecido sem nenhuma garantia.' + #13#10 +
     '•  Suas fotos não saem do seu computador.' + #13#10 +
     '•  A instalação baixa cerca de 2,5 GB (uma vez só): deixe a internet ligada até o fim.' + #13#10 +
     '•  Depois de instalado, o programa funciona sem internet (offline).' + #13#10 + #13#10 +
