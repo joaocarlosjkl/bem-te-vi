@@ -544,7 +544,6 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
 <div id="toast" role="status" aria-live="polite"></div>
 <div class="menu-ctx" id="menuPasta" hidden></div>
 <div class="menu-ctx" id="menuCtx" hidden>
-  <button type="button" data-acao="todas" id="menuTodas">✅ Confirmar todas as pendentes…</button>
   <hr class="sep-menu">
   <button type="button" data-acao="procurar">🔍 Procurar aves de novo nesta foto (mais sensível)</button>
   <button type="button" data-acao="marcar">✏️ Incluir marcação</button>
@@ -680,7 +679,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <li>📚 = parecida com fotos que você já confirmou.</li>
       <li>🚩 = marcar para conferir depois.</li>
       <li>Depois do ✓, vai para a próxima pendente (muda em <b>⚙ Configurações</b>).</li>
-      <li>Todas de uma vez: botão direito na foto → <b>✅ Confirmar todas as pendentes</b>.</li></ul></section>
+      <li>Todas de uma vez: botão direito na pasta → <b>✅ Confirmar todas as pendentes</b>.</li></ul></section>
     <section><h3>Gravação</h3><ul>
       <li>Ave, estrelas e local são gravados na hora, num arquivo <b>.xmp</b> ao lado da foto. A foto não muda.</li>
       <li><b>⚠ não gravada(s)</b>: feche os outros programas de fotos e clique nele.</li>
@@ -1149,6 +1148,8 @@ $('arvore').addEventListener('contextmenu', async e => {
   if (E.identificada) {
     itens.push(['atualizar', E.novas ? `📥 Identificar só as ${E.novas} foto(s) nova(s)${fila}` : '📥 Identificar fotos novas (nenhuma)', ocupada || !E.novas]);
     itens.push(['tudo', `♻️ Refazer a identificação…${fila}`, ocupada]);
+    const np = E.busca ? 0 : (E.fotos || []).filter(x => !x.decisao && !x.erro).length;
+    itens.push(['todas', np ? `✅ Confirmar todas as ${np} pendentes…` : '✅ Confirmar todas as pendentes (nenhuma)', !np]);
   }
   if (!E.busca && (nf || E.identificada || E.tem_sub)) itens.push(['local', `📍 Local: ${rotuloLocalPasta()}…`, false]);
   if (nf) itens.push(['renomear', '✏️ Renomear fotos…', rodando && jobAqui()]);
@@ -1184,6 +1185,7 @@ $('menuPasta').addEventListener('click', async e => {
   else if (a === 'renomear_pasta') renomearPasta(c);
   else if (a === 'nova_pasta') novaPasta(c);
   else if (a === 'colar') colarNaPasta(c);
+  else if (a === 'todas') confirmarTodas();
   else if (a === 'tirar') {
     if (await perguntar('Remover esta pasta do Bem-te-vi?', `<b>${esc(c)}</b><br><br>Ela e as subpastas saem do menu. <b>Nenhuma foto é apagada</b>, nem o que o Bem-te-vi já sabe delas: dá para adicionar de novo depois com “+ Adicionar pasta”.`, 'Remover')) {
       Object.assign(C, await api('/api/raiz', { acao: 'remover', caminho: c }));
@@ -1492,15 +1494,13 @@ function desenharVazio() {
         <div class="galeria" id="galeria">${arqs.map((a, i) =>
           `<button type="button" class="gfoto" data-i="${i}" title="${esc(a)}" draggable="true"><img loading="lazy" src="${esc(mini(a))}" alt=""><span>${esc(a)}</span></button>`).join('')}</div>
       </section>
-      <aside class="pre-lado"><div class="linha" style="justify-content:flex-end">
-        <button class="bt bt-peq" type="button" id="preModo"></button></div>
+      <aside class="pre-lado">
         <div class="pre-topo" id="preTopo"></div></aside>
     </div>
     <footer class="pre-fita" id="preFita">${arqs.map((a, i) =>
       `<button type="button" class="gfoto pmini" data-i="${i}" title="${esc(a)}" draggable="true"><img loading="lazy" src="${esc(mini(a))}" alt=""></button>`).join('')}</footer>`;
     $('preAnt').onclick = () => preIr(preI - 1);
     $('preProx').onclick = () => preIr(preI + 1);
-    $('preModo').onclick = () => preTrocarModo();
     $('preQuadro').addEventListener('contextmenu', e => { const a = E.arquivos[preI]; if (a) abrirMenuDel(e, [{ arquivo: a, caminho: caminhoGaleria(a) }]); });
     $('preFita').addEventListener('wheel', e => { if (e.deltaY) { $('preFita').scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
     preAplicarModo();
@@ -1571,7 +1571,8 @@ function preAplicarModo() {
   const uma = preModo === 'uma';
   $('preQuadro').hidden = !uma; $('preInfo').hidden = !uma; $('preFita').hidden = !uma;
   $('galeria').hidden = uma;
-  $('preModo').textContent = uma ? '▦ Ver em grade (G)' : '▢ Ver uma por vez (G)';
+  $('btModo').hidden = false;
+  $('btModo').textContent = uma ? 'Ver em grade (G)' : 'Ver uma foto (G)';
   if (uma) preMostrar();
   else { const g = $('galeria').querySelector(`[data-i="${preI}"]`); if (g) g.scrollIntoView({ block: 'nearest' }); }
 }
@@ -2314,9 +2315,6 @@ $('quadro').addEventListener('contextmenu', e => {
   $('menuCopiar').textContent = ehJpg ? '📋 Copiar a foto' : '📋 Copiar a foto (arquivo original)';
   $('menuCopiarJpg').hidden = ehJpg;  // JPG: a cópia já é o JPG
   $('menuRestFoto').hidden = !naDescartadas(f.caminho || '');
-  const np = E.fotos.filter(x => !x.decisao && !x.erro).length;
-  $('menuTodas').disabled = !np;
-  $('menuTodas').textContent = np ? `✅ Confirmar todas as ${np} pendentes…` : '✅ Confirmar todas as pendentes (nenhuma)';
   const m = $('menuCtx');
   m.hidden = false;
   m.style.left = Math.min(e.clientX, innerWidth - m.offsetWidth - 8) + 'px';
@@ -2327,7 +2325,6 @@ $('menuCtx').addEventListener('click', async e => {
   const b = e.target.closest('[data-acao]');
   if (!b) return;
   $('menuCtx').hidden = true;
-  if (b.dataset.acao === 'todas') { confirmarTodas(); return; }
   if (b.dataset.acao === 'marcar') { comecarDesenho(); return; }
   if (b.dataset.acao === 'apagar') {
     if (!aveMenu) return;
@@ -2847,7 +2844,7 @@ function marcarEscolha() {
 }
 
 /* "Só pendentes" ligado: foto decidida sai da tela na hora (fica a próxima pendente). true = tirou alguma */
-/* Botão direito na foto → Confirmar todas as pendentes: cada foto com a resposta que a tela mostraria
+/* Botão direito na pasta → Confirmar todas as pendentes: cada foto com a resposta que a tela mostraria
    escolhida (a já confirmada na sequência, a das tags, a 1ª sugestão; "Sem ave" se nenhuma ave foi detectada).
    Só a ave principal; as outras aves da foto continuam pendentes. */
 async function confirmarTodas() {
@@ -3149,7 +3146,7 @@ function trocarModo(m) {
   mostrar();
   if (m === 'grade') { const t = document.querySelector(`.tile[data-i="${atual}"]`); if (t) t.scrollIntoView({ block: 'center' }); }
 }
-$('btModo').onclick = () => trocarModo(modo === 'uma' ? 'grade' : 'uma');
+$('btModo').onclick = () => preAtivo() ? preTrocarModo() : trocarModo(modo === 'uma' ? 'grade' : 'uma');
 
 /* ---------- Busca de outra espécie ---------- */
 let timerBusca;
