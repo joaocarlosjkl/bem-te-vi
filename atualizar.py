@@ -20,7 +20,7 @@ REPO = "joaocarlosjkl/bem-te-vi"
 API = f"https://api.github.com/repos/{REPO}/releases?per_page=10"
 CABECALHO = {"User-Agent": "Bem-te-vi", "Accept": "application/vnd.github+json"}
 PASTA = Path(tempfile.gettempdir()) / "Bem-te-vi" / "atualizacao"
-MARCA = re.compile(r"montagem:\s*(\d{8}-\d{4})")
+MARCA = re.compile(r"montagem:\s*(\d{8}-\d{4})(?:\s+versao:\s*([\w. ]+?))?\s*-->")
 
 
 def montagem() -> str | None:
@@ -44,7 +44,7 @@ def _ultima_release() -> dict | None:
         exe = next((a for a in rel.get("assets") or [] if a.get("name", "").lower().endswith("-instalador.exe")), None)
         m = MARCA.search(rel.get("body") or "")
         if exe and m:
-            return {"marca": m.group(1), "exe": exe, "nome": rel.get("name") or rel.get("tag_name") or ""}
+            return {"marca": m.group(1), "versao": m.group(2) or "", "exe": exe, "nome": rel.get("name") or rel.get("tag_name") or ""}
     return None
 
 
@@ -58,7 +58,7 @@ def verificar() -> dict:
     if not rel:
         return {**base, "nova": False}
     nova = bool(atual) and rel["marca"] > atual
-    return {**base, "nova": nova, "data_nova": data_legivel(rel["marca"]), "nome": rel["nome"],
+    return {**base, "nova": nova, "data_nova": data_legivel(rel["marca"]), "nome": rel["nome"], "versao": rel["versao"],
             "mb": round((rel["exe"].get("size") or 0) / 1e6)}
 
 

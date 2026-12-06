@@ -3304,7 +3304,7 @@ $('btAtualizar').onclick = async () => {
     if (!r.instalado) { tx.textContent = 'Esta cópia não veio do instalador: a atualização automática só funciona no programa instalado.'; return; }
     if (!r.nova) { tx.textContent = '✓ Você já tem a versão mais nova.'; return; }
     atuInfo = r;
-    tx.textContent = `Há uma versão nova, de ${r.data_nova}${r.mb ? ` (${r.mb} MB)` : ''}.`;
+    tx.textContent = `Há uma versão nova${r.versao ? ': ' + r.versao : ''}, de ${r.data_nova}${r.mb ? ` (${r.mb} MB)` : ''}.`;
     $('btAtualizar').textContent = '⬇ Baixar e instalar';
   } finally { atuOcupado = false; }
 };
