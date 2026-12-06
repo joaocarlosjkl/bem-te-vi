@@ -226,7 +226,7 @@ Sugestões e dúvidas: **bemtevireconhece@gmail.com**
 
 ## Autor, licença e créditos
 
-Criado e mantido por **[joaocarloslf](https://www.instagram.com/joaocarloslf/)**. © 2026 joaocarloslf.
+Criado e mantido por **João Carlos Lopes Ferreira** ([@joaocarloslf](https://www.instagram.com/joaocarloslf/) no Instagram). © 2026 João Carlos Lopes Ferreira.
 Colaboradores em `AUTORES.md`.
 
 Bem-te-vi é software livre, sob a licença **GNU AGPL-3.0** (veja `LICENSE`), a mesma do
@@ -238,3 +238,9 @@ licenças de cada um, está em `CREDITOS.md`.
 - [ExifTool](https://exiftool.org/) (Phil Harvey).
 - Dados: [GBIF](https://www.gbif.org/) (ocorrências), [eBird/Clements](https://www.birds.cornell.edu/clementschecklist/)
   (taxonomia e nomes em português), [IBGE](https://www.ibge.gov.br/) (municípios e malha).
+
+<sub>**Isenção de responsabilidade.** O Bem-te-vi é oferecido "como está", sem garantia de nenhum tipo.
+O uso é por conta e risco de quem usa: o autor e os colaboradores não se responsabilizam pelo uso que se
+faz do programa nem por perdas de fotos, arquivos ou dados, nem por quaisquer outros danos, diretos ou
+indiretos, decorrentes do uso ou da impossibilidade de usar o programa. Mantenha cópias de segurança das
+suas fotos. Veja também as seções 15 e 16 da licença (`LICENSE`).</sub>
