@@ -162,8 +162,9 @@ main{display:flex;flex-wrap:wrap;gap:24px;padding:24px;flex:1}
 .nav-foto:hover{opacity:1;background:rgba(14,16,17,.7)}
 .nav-foto.esq{left:10px}
 .bt-quadros{position:absolute;top:10px;left:10px;z-index:4;width:32px;height:32px;border:0;border-radius:8px;background:rgba(14,16,17,.45);color:#fff;font-size:17px;line-height:1;opacity:.6}
-.bt-quadros:hover{opacity:1;background:rgba(14,16,17,.7)}
-.bt-quadros.off{opacity:.9;color:var(--ambar)}
+.bt-quadros{opacity:.9;font-weight:700;box-shadow:0 1px 4px rgba(0,0,0,.5)}
+.bt-quadros:hover{opacity:1;filter:brightness(1.1)}
+.bt-quadros.off{opacity:.55}
 .sem-quadros #caixas{display:none}
 #previaGrande{position:absolute;max-width:none;max-height:none;pointer-events:none;transform-origin:0 0}
 #previa{transform-origin:0 0}
@@ -713,7 +714,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     <section><h3>Tela</h3><ul>
       <li>Esconda partes da tela com <b>«</b> <b>»</b> <b>▴</b> <b>▾</b>.</li>
       <li>Zoom: roda do mouse; arraste para mover, duplo clique volta.</li>
-      <li><b>▢</b> (ou <kbd>H</kbd>) esconde as marcações da foto.</li>
+      <li><b>▢</b> (ou <kbd>H</kbd>) esconde as marcações da foto. A cor dele é a da bolinha da foto.</li>
       <li>Botão direito na foto: copiar o original ou como JPG.</li>
       <li><b>🏷 Tags desta foto</b>, à direita: o que está gravado nela.</li>
       <li>Na grade: <kbd>Ctrl</kbd> ou <kbd>Shift</kbd> + clique seleciona várias.</li></ul></section>
@@ -2274,6 +2275,7 @@ function mostrar() {
 /* Uma caixa por ave. A selecionada fica verde; as outras, tracejadas (clique na etiqueta para trocar) */
 function posicionarCaixa() {
   const cont = $('caixas');
+  corBotaoQuadros();
   if (modo !== 'uma' || !E || !E.fotos[atual] || !$('previa').naturalWidth) { cont.innerHTML = ''; return; }
   const f = E.fotos[atual];
   const q = $('quadro').getBoundingClientRect(), r = $('previa').getBoundingClientRect();
@@ -2286,6 +2288,33 @@ function posicionarCaixa() {
     return `<div class="caixa${k === aveAtual ? '' : ' outra'}" data-ave="${k}" title="${k === aveAtual ? '' : 'Clique para escolher esta ave'}" style="left:${r.left - q.left + x1 * r.width}px;top:${r.top - q.top + y1 * r.height}px;width:${(x2 - x1) * r.width}px;height:${(y2 - y1) * r.height}px">
       <span data-ave="${k}">${esc(rotuloAve(f, k))}${ok ? `<button type="button" class="ok-cx" data-okave="${k}" title="Confirmar: ${esc(maiusc(nomeMostrado.nome))}">✓</button>` : ''}</span></div>`;
   }).join('');
+  ajustarEtiquetas(q);
+}
+/* A etiqueta fica acima do quadrado; ave encostada na borda (ou grande, ou com zoom) a deixaria fora da foto.
+   Aí ela desce para dentro do quadrado e/ou anda para o lado, até caber; e não fica embaixo do botão ▢. */
+function ajustarEtiquetas(q) {
+  const b = $('btQuadros').getBoundingClientRect(), M = 4;
+  $('caixas').querySelectorAll('.caixa > span').forEach(sp => {
+    const c = sp.parentElement.getBoundingClientRect();
+    if (c.right < q.left || c.left > q.right || c.bottom < q.top || c.top > q.bottom) return;  // ave fora da tela (zoom)
+    const s = sp.getBoundingClientRect();
+    let dx = 0, dy = 0;
+    if (s.top < q.top + M) dy = q.top + M - s.top;              // sem espaço acima: para dentro do quadrado
+    if (s.bottom + dy > q.bottom - M) dy = q.bottom - M - s.bottom;
+    if (s.right > q.right - M) dx = q.right - M - s.right;      // passa da direita: puxa para a esquerda
+    if (s.left + dx < q.left + M) dx = q.left + M - s.left;
+    if (s.left + dx < b.right + M && s.right + dx > b.left && s.top + dy < b.bottom + M && s.bottom + dy > b.top)
+      dx = b.right + M + 2 - s.left;                             // embaixo do botão ▢: anda para a direita
+    if (dx || dy) sp.style.transform = `translate(${Math.round(dx)}px,${Math.round(dy)}px)`;
+  });
+}
+/* Botão ▢ com a cor da bolinha da foto (confirmada, sem ave, desconhecida, precisa confirmar, pendente) */
+function corBotaoQuadros() {
+  const f = E && E.fotos[atual], d = f && f.decisao, bt = $('btQuadros');
+  const cor = d ? COR[d.status] : null;
+  bt.style.background = cor || 'var(--pend)';
+  bt.style.color = cor ? '#0e1011' : '#fff';
+  bt.dataset.situacao = d ? d.status : 'pendente';
 }
 /* Etiqueta de cada ave: a espécie escolhida agora (com a %), a decisão, ou a 1ª sugestão com "?" */
 function rotuloAve(f, k) {
@@ -3359,6 +3388,7 @@ let verQuadros = lerLS('bemtevi.quadros', true);
 function aplicarQuadros() {
   $('quadro').classList.toggle('sem-quadros', !verQuadros);
   $('btQuadros').classList.toggle('off', !verQuadros);
+  $('btQuadros').textContent = verQuadros ? '▢' : '⬚';
   $('btQuadros').title = verQuadros ? 'Esconder as marcações das aves (H)' : 'Mostrar as marcações das aves (H)';
 }
 function alternarQuadros() { verQuadros = !verQuadros; salvarLS('bemtevi.quadros', verQuadros); aplicarQuadros(); msg(verQuadros ? 'Marcações à mostra.' : 'Marcações escondidas (H mostra de novo).', 'ok'); }

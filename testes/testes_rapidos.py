@@ -204,7 +204,21 @@ def caminho_com_acento(d):
     assert ler_xmp(p / "foto.xmp")[1] == 1
 
 
+def com_catalogo_temporario(f):
+    def g(d):
+        antes, prog = C.catalogo.PASTA_CATALOGO, C.programa_de_fotos_aberto
+        C.catalogo.PASTA_CATALOGO = d.parent / (d.name + "__catalogo")  # ao lado, para não aparecer entre as fotos
+        C.programa_de_fotos_aberto = lambda: False
+        try:
+            f(d)
+        finally:
+            C.catalogo.PASTA_CATALOGO, C.programa_de_fotos_aberto = antes, prog
+    g.__name__ = f.__name__
+    return g
+
+
 @teste
+@com_catalogo_temporario  # o registro de renomeações fica no catálogo: nunca no de verdade
 def renomear_padrao_mesmo_segundo_e_sidecar(d):
     import renomear
 
@@ -223,6 +237,7 @@ def renomear_padrao_mesmo_segundo_e_sidecar(d):
 
 
 @teste
+@com_catalogo_temporario  # o registro de renomeações fica no catálogo: nunca no de verdade
 def renomear_com_nome_da_ave(d):
     import renomear
 
@@ -269,19 +284,6 @@ def pasta_de_teste(d: Path, nomes: list[str], gps: dict | None = None):
                       "local_foto": (gps or {}).get(n)})
     (area / "resultados.json").write_text(json.dumps({"pasta": str(fotos), "fotos": lista, "local": None}), encoding="utf-8")
     return C.Pasta(str(fotos), TAX)
-
-
-def com_catalogo_temporario(f):
-    def g(d):
-        antes, prog = C.catalogo.PASTA_CATALOGO, C.programa_de_fotos_aberto
-        C.catalogo.PASTA_CATALOGO = d / "catalogo"
-        C.programa_de_fotos_aberto = lambda: False
-        try:
-            f(d)
-        finally:
-            C.catalogo.PASTA_CATALOGO, C.programa_de_fotos_aberto = antes, prog
-    g.__name__ = f.__name__
-    return g
 
 
 JOAO = {"status": "confirmada", "cientifico": "Furnarius rufus", "nome": "joão-de-barro",
