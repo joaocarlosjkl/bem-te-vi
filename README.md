@@ -238,9 +238,3 @@ licenças de cada um, está em `CREDITOS.md`.
 - [ExifTool](https://exiftool.org/) (Phil Harvey).
 - Dados: [GBIF](https://www.gbif.org/) (ocorrências), [eBird/Clements](https://www.birds.cornell.edu/clementschecklist/)
   (taxonomia e nomes em português), [IBGE](https://www.ibge.gov.br/) (municípios e malha).
-
-<sub>**Isenção de responsabilidade.** O Bem-te-vi é oferecido "como está", sem garantia de nenhum tipo.
-O uso é por conta e risco de quem usa: o autor e os colaboradores não se responsabilizam pelo uso que se
-faz do programa nem por perdas de fotos, arquivos ou dados, nem por quaisquer outros danos, diretos ou
-indiretos, decorrentes do uso ou da impossibilidade de usar o programa. Mantenha cópias de segurança das
-suas fotos. Veja também as seções 15 e 16 da licença (`LICENSE`).</sub>

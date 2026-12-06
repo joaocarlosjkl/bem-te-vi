@@ -10,5 +10,3 @@
 _Ninguém ainda._ Quem contribuir com o projeto entra aqui, com o que fez.
 
 Programas, modelos e dados de terceiros usados pelo Bem-te-vi: veja `CREDITOS.md`.
-
-O programa é oferecido sem nenhuma garantia; o uso é por conta e risco de quem usa (veja a isenção de responsabilidade no fim do `README.md` e as seções 15 e 16 do `LICENSE`).
