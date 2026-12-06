@@ -487,6 +487,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <div class="col" id="blocoAves" style="gap:6px" hidden>
         <span class="rot">Aves nesta foto (clique ou tecla A para trocar)</span>
         <div class="chips" id="avesFoto"></div>
+        <button type="button" class="bt bt-peq bt-verde" id="btTodasAves" hidden title="Cada ave com a espécie que aparece escolhida para ela">✓ Confirmar todas as aves desta foto</button>
       </div>
       <div class="seq" id="seqInfo" hidden></div>
       <div class="estado-foto" id="estadoFoto" hidden></div>
@@ -679,6 +680,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <li>📚 = parecida com fotos que você já confirmou.</li>
       <li>🚩 = marcar para conferir depois.</li>
       <li>Depois do ✓, vai para a próxima pendente (muda em <b>⚙ Configurações</b>).</li>
+      <li>Foto com várias aves: <b>✓ Confirmar as N aves desta foto</b>, no painel.</li>
       <li>Todas de uma vez: botão direito na pasta → <b>✅ Confirmar todas as pendentes</b>.</li></ul></section>
     <section><h3>Gravação</h3><ul>
       <li>Ave, estrelas e local são gravados na hora, num arquivo <b>.xmp</b> ao lado da foto. A foto não muda.</li>
@@ -2621,6 +2623,9 @@ function painel() {
     }).join('');
     $('avesFoto').querySelectorAll('[data-ave]').forEach(b => b.onclick = () => trocarAve(+b.dataset.ave));
   }
+  const nPend = nAves > 1 && !f0.erro ? avesDe(f0).filter((_, i) => !decAve(f0, i + 1)).length : 0;
+  $('btTodasAves').hidden = nPend < 2;
+  if (nPend > 1) $('btTodasAves').textContent = `✓ Confirmar as ${nPend} aves desta foto`;
   $('recorte').style.visibility = f0 ? 'visible' : 'hidden';
   const locs = al.map(i => E.fotos[i].local_usado);
   const L = locs[0];
@@ -2921,6 +2926,41 @@ function seguir(texto) {
   proxima(true);
   msg(texto + ' Indo para a próxima foto.', 'ok');
 }
+
+/* Botão "Confirmar as N aves desta foto": cada ave pendente com a resposta que aparece escolhida para ela
+   (a da ave que está no painel é a escolha atual, se o João clicou noutra sugestão) */
+async function confirmarAvesDaFoto() {
+  const f = E.fotos[atual];
+  if (!f || modo !== 'uma') return;
+  const salvo = { aveAtual, escolha }, plano = [];
+  try {
+    avesDe(f).forEach((_, i) => {
+      const k = i + 1;
+      if (decAve(f, k)) return;
+      aveAtual = k; calcPadraoSemAve(); OPS = opcoes();
+      const p = k === salvo.aveAtual && salvo.escolha ? salvo.escolha : padrao();
+      if (p) plano.push({ k, p });
+    });
+  } finally { aveAtual = salvo.aveAtual; calcPadraoSemAve(); OPS = opcoes(); escolha = salvo.escolha; }
+  if (!plano.length) return;
+  const nomes = [];
+  for (const { k, p } of plano) {
+    const status = p.especial || 'confirmada';
+    const corpo = k === 1 ? { arquivos: [f.arquivo], status } : { arquivo: f.arquivo, ave: idAve(f, k), status };
+    if (!p.especial) Object.assign(corpo, { cientifico: p.cientifico, nome: p.nome, nome_en: p.nome_en || '', ordem: p.ordem || '', familia: p.familia || '' });
+    const r = await api('/api/decidir', corpo);
+    if (!r.ok) { msg(r.erro || 'Erro', 'erro'); break; }
+    if (k === 1) f.decisao = r.decisoes[f.arquivo] || null; else f.decisoes_extras = r.decisoes_extras;
+    E.pendentes_gravar = r.pendentes_gravar;
+    nomes.push(p.especial ? rotuloStatus(p.especial, k).toLowerCase() : maiusc(p.nome));
+  }
+  if (!nomes.length) return;
+  autoGravar([f.arquivo]);
+  desenharArvore();
+  aveAtual = 1;
+  seguir(nomes.length > 1 ? `${nomes.length} aves confirmadas: ${nomes.join(', ')}.` : `Ave confirmada: ${nomes[0]}.`);
+}
+$('btTodasAves').onclick = confirmarAvesDaFoto;
 
 async function decidirOutraAve(status) {
   const f = E.fotos[atual];
