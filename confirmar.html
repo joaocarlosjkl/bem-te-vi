@@ -68,7 +68,8 @@ aside.sem-marc #rotSug,aside.sem-marc #sugestoes,aside.sem-marc #blocoRecentes,a
 .rcard.media .rimg{border-color:var(--borda3)}
 .rcard.alta .rimg{border-color:var(--verde)}
 .rcard.baixa .rimg{border-color:var(--ambar);border-style:dashed}
-.rcard img{width:100%;height:100%;object-fit:cover;display:block}
+.rcard img{width:100%;height:100%;object-fit:contain;display:block}
+.rcard img.mao{position:absolute;width:auto;height:auto;max-width:none;object-fit:fill}
 .rcard .rpct{position:absolute;top:12px;right:12px;background:rgba(0,0,0,.7);color:#fff;font-size:11px;padding:1px 6px;border-radius:9px}
 .rcard .rpct.xmp{background:var(--azul);color:#0e1011}
 .rcard .rtxt{text-align:center;font-size:12px;margin-top:5px;line-height:1.35}
@@ -1590,10 +1591,8 @@ function revData(d) {
 }
 function revImg(it) {
   if (it.recorte) return `<img loading="lazy" src="/cat/${encodeURI(it.recorte)}" alt="">`;
-  if (it.previa && it.caixa) {  // marcada à mão: a prévia, centrada na ave
-    const [a, b, c, d] = it.caixa, x = Math.round(100 * (a + c) / 2), y = Math.round(100 * (b + d) / 2);
-    return `<img loading="lazy" src="/cat/${encodeURI(it.previa)}" style="object-position:${x}% ${y}%" alt="">`;
-  }
+  if (it.previa && it.caixa)  // marcada à mão: a prévia, enquadrada na ave inteira (ajustada ao carregar)
+    return `<img class="mao" loading="lazy" src="/cat/${encodeURI(it.previa)}" data-cx="${it.caixa.join(',')}" onload="revEnquadrar(this)" alt="">`;
   return '';
 }
 /* Botões que aparecem ao passar o mouse (valem para esta ave; se ela estiver selecionada, para todas as selecionadas) */
@@ -1603,6 +1602,21 @@ function revHover(it) {
     <button type="button" class="ok" data-h="confirmada" title="Confirmar (Enter): a espécie está certa. É gravada na foto.">✓</button>
     <button type="button" class="rej" data-h="rejeitada" title="Rejeitar (R): não é essa espécie. Vai para Rejeitadas, para você escolher a certa depois."${it.situacao === 'rejeitada' ? ' disabled' : ''}>✗</button>
     <button type="button" class="ign" data-h="${ign ? 'limpar' : 'ignorada'}" title="${ign ? 'Voltar (I): volta para Sem confirmação.' : 'Ignorar (I): não quero identificar agora. Vai para Ignoradas.'}">${ign ? '↩' : '⊘'}</button></div>`;
+}
+/* Ave marcada à mão (sem recorte salvo): mostra a prévia de modo que o quadrado (com 15% de folga,
+   como os recortes) caiba inteiro no quadro, centrado */
+function revEnquadrar(img) {
+  const W = img.naturalWidth, H = img.naturalHeight;
+  if (!W || !H) return;
+  const [a, b, c, d] = img.dataset.cx.split(',').map(Number);
+  let x1 = a * W, y1 = b * H, x2 = c * W, y2 = d * H;
+  const mw = (x2 - x1) * 0.15, mh = (y2 - y1) * 0.15;
+  x1 = Math.max(0, x1 - mw); y1 = Math.max(0, y1 - mh); x2 = Math.min(W, x2 + mw); y2 = Math.min(H, y2 + mh);
+  const M = Math.max(x2 - x1, y2 - y1);  // lado do quadro, em pixels da prévia
+  img.style.width = (100 * W / M) + '%';
+  img.style.height = (100 * H / M) + '%';
+  img.style.left = (100 * (-x1 + (M - (x2 - x1)) / 2) / M) + '%';
+  img.style.top = (100 * (-y1 + (M - (y2 - y1)) / 2) / M) + '%';
 }
 function revCard(it, i) {
   const s = (it.sugestoes || [])[0], conf = revConf(it), conf2 = it.situacao === 'confirmada';
