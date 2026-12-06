@@ -29,6 +29,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
+import atualizar
 import catalogo
 from taxonomia import Taxonomia, grava_dentro, gravar_xmp
 
@@ -1235,7 +1236,7 @@ class Catalogo:
 
     def info(self):
         return {"raizes": catalogo.raizes(self.config), "atual": self.atual.pasta if self.atual else None,
-                "job": self.estado_job(), "versao": VERSAO, "ultimo_local": self.config.get("ultimo_local"),
+                "job": self.estado_job(), "versao": VERSAO, "montagem": atualizar.data_legivel(atualizar.montagem()), "ultimo_local": self.config.get("ultimo_local"),
                 "ultimo_texto_renomear": self.config.get("ultimo_texto_renomear", ""),
                 "desmembradas": self._desmembradas()}
 
@@ -1981,6 +1982,24 @@ def criar_handler(app: Catalogo):
                 raise ValueError("a foto não está mais nesta pasta")
             return caminho
 
+        def _atualizacao(self, d: dict) -> dict:
+            """Ajuda → Verificar atualização: verificar / baixar / estado / instalar."""
+            acao = d.get("acao")
+            if acao == "verificar":
+                return atualizar.verificar()
+            if acao == "baixar":
+                return BAIXADOR.comecar()
+            if acao == "estado":
+                return {"ok": True, **BAIXADOR.estado()}
+            if acao == "instalar":
+                if app.gravando():
+                    return {"ok": False, "erro": "Ainda gravando as tags nas fotos. Espere terminar e tente de novo."}
+                BAIXADOR.instalar()
+                # Fecha o programa para o instalador poder trocar os arquivos (como o /api/sair)
+                threading.Timer(1.0, lambda: (app.parar_gravacao(), app.srv.shutdown())).start()
+                return {"ok": True}
+            return {"ok": False, "erro": "ação desconhecida"}
+
         @staticmethod
         def _copiar_foto(caminho: str) -> dict:
             """Copia só a foto (sem o .xmp), para colar numa pasta, e-mail, mensagem..."""
@@ -2024,6 +2043,8 @@ def criar_handler(app: Catalogo):
                 }
                 if self.path in rotas:
                     return self._json(rotas[self.path]())
+                if self.path == "/api/atualizacao":
+                    return self._json(self._atualizacao(d))
                 if self.path == "/api/sair":  # um Bem-te-vi aberto depois assume o lugar deste
                     self._json({"ok": True})
                     print("\nFechado: o Bem-te-vi foi aberto de novo em outra janela. Pode fechar esta.")
@@ -2034,6 +2055,9 @@ def criar_handler(app: Catalogo):
             self._resp(404, b"{}")
 
     return H
+
+
+BAIXADOR = atualizar.Baixador()
 
 
 def iniciar_servidor(porta: int):

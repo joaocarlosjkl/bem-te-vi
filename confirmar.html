@@ -657,6 +657,9 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
   <h2 style="margin:0">Ajuda</h2>
   <div class="ajuda" style="margin:2px 0 14px"><b style="color:var(--txt)">Bem-te-vi: catálogo de fotos</b> · versão <span id="versao"></span></div>
   <button class="link-ajuda" type="button" id="abrirTutorial"><span>📖</span><span><b>Como usar o Bem-te-vi</b><br><small>Passo a passo e atalhos do teclado</small></span><span>›</span></button>
+  <div class="linha" style="gap:8px;margin:10px 0 4px;flex-wrap:wrap">
+    <button class="bt bt-peq" type="button" id="btAtualizar">🔄 Verificar atualização</button>
+    <span class="ajuda" id="atuTexto" style="flex:1;min-width:180px"></span></div>
   <div class="sobre">
     <p>Sugestões e dúvidas: <b style="color:var(--txt);user-select:all">bemtevireconhece@gmail.com</b></p>
     <p>Tudo roda no seu computador: as fotos não saem dele.</p>
@@ -3282,7 +3285,53 @@ $('bvAjuda').onclick = () => { $('dlgTutorial').showModal(); };
 $('bvAdd').onclick = () => { $('dlgBoasVindas').close(); $('btAddRaiz').click(); };
 
 /* Ajuda: botão "?" ou F1 */
-$('btAjuda').onclick = () => { $('versao').textContent = (C && C.versao) || ''; $('dlgAjuda').showModal(); };
+$('btAjuda').onclick = () => {
+  $('versao').textContent = ((C && C.versao) || '') + (C && C.montagem ? ` (${C.montagem})` : '');
+  if (!atuOcupado) { $('atuTexto').textContent = ''; $('btAtualizar').textContent = '🔄 Verificar atualização'; atuInfo = null; }
+  $('dlgAjuda').showModal();
+};
+/* Ajuda → Verificar atualização: pergunta ao GitHub; se houver versão nova, baixa o instalador e abre
+   (o programa fecha para o instalador trocar os arquivos; fotos e catálogo ficam como estão) */
+let atuInfo = null, atuOcupado = false;
+$('btAtualizar').onclick = async () => {
+  if (atuOcupado) return;
+  const tx = $('atuTexto');
+  if (atuInfo && atuInfo.nova) return baixarAtualizacao();
+  atuOcupado = true; tx.textContent = 'Procurando…';
+  try {
+    const r = await api('/api/atualizacao', { acao: 'verificar' });
+    if (!r.ok) { tx.textContent = r.erro || 'Não deu para verificar agora.'; return; }
+    if (!r.instalado) { tx.textContent = 'Esta cópia não veio do instalador: a atualização automática só funciona no programa instalado.'; return; }
+    if (!r.nova) { tx.textContent = '✓ Você já tem a versão mais nova.'; return; }
+    atuInfo = r;
+    tx.textContent = `Há uma versão nova, de ${r.data_nova}${r.mb ? ` (${r.mb} MB)` : ''}.`;
+    $('btAtualizar').textContent = '⬇ Baixar e instalar';
+  } finally { atuOcupado = false; }
+};
+async function baixarAtualizacao() {
+  const tx = $('atuTexto');
+  const aviso = JOB && JOB.rodando ? '<p><b>Há uma identificação em andamento:</b> ela para (dá para continuar depois).</p>' : '';
+  $('dlgAjuda').close();
+  const ok = await perguntar('Instalar a versão nova?', `<p>O Bem-te-vi baixa o instalador${atuInfo.mb ? ` (${atuInfo.mb} MB)` : ''}, fecha e abre a instalação. É só seguir os passos.</p>${aviso}<p class="ajuda">Suas fotos, as espécies confirmadas e tudo o que o programa já sabe ficam como estão.</p>`, 'Baixar e instalar');
+  $('dlgAjuda').showModal();
+  if (!ok) return;
+  atuOcupado = true; $('btAtualizar').disabled = true;
+  try {
+    let r = await api('/api/atualizacao', { acao: 'baixar' });
+    if (!r.ok) { tx.textContent = r.erro || 'Não deu para baixar.'; return; }
+    for (;;) {
+      await new Promise(res => setTimeout(res, 500));
+      r = await api('/api/atualizacao', { acao: 'estado' });
+      if (r.fase === 'baixando') tx.textContent = 'Baixando… ' + (r.total ? Math.floor(100 * r.feito / r.total) + '%' : Math.round(r.feito / 1e6) + ' MB');
+      else break;
+    }
+    if (r.fase !== 'pronto') { tx.textContent = r.erro || 'O download parou. Tente de novo.'; return; }
+    tx.textContent = 'Abrindo a instalação…';
+    r = await api('/api/atualizacao', { acao: 'instalar' });
+    if (!r.ok) { tx.textContent = r.erro || 'Não deu para abrir a instalação.'; return; }
+    tx.textContent = 'Abrindo a instalação. O Bem-te-vi vai fechar agora.';
+  } finally { atuOcupado = false; $('btAtualizar').disabled = false; }
+}
 $('fecharAjuda').onclick = () => $('dlgAjuda').close();
 $('abrirTutorial').onclick = () => $('dlgTutorial').showModal();  // por cima: fechar volta para a Ajuda
 $('fecharTutorial').onclick = () => $('dlgTutorial').close();

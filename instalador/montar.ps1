@@ -45,6 +45,12 @@ if (-not (Test-Path "$app\python\python.exe")) { throw 'python.exe não ficou em
 Write-Host '3/4 ExifTool'
 Copy-Item $exiftool (Join-Path $app 'exiftool') -Recurse
 
+# Marca da montagem: o programa instalado compara com a marca das notas da Release no GitHub
+# (comentário <!-- montagem: AAAAMMDD-HHMM -->) para saber se há atualização (atualizar.py).
+$montagem = Get-Date -Format 'yyyyMMdd-HHmm'
+[IO.File]::WriteAllText((Join-Path $app 'montagem.txt'), $montagem)
+Write-Host "   montagem: $montagem  (pôr nas notas da Release: <!-- montagem: $montagem -->)"
+
 Write-Host '4/4 Instalador (Inno Setup)'
 # A versão (ex.: "0.9 Beta") vem do confirmar.py; no nome do arquivo vira "0.9-beta"
 $py = [IO.File]::ReadAllText((Join-Path $raiz 'confirmar.py'))
