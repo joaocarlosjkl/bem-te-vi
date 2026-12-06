@@ -185,6 +185,7 @@ footer.recolhida .mini,footer.recolhida .legenda{display:none}
 .passos li{display:flex;gap:12px;align-items:flex-start;background:var(--card);border:1px solid var(--borda);border-radius:10px;padding:12px 14px}
 .passos li span{flex-shrink:0;width:26px;height:26px;border-radius:50%;background:var(--verde);color:var(--verde-esc);font-weight:700;display:flex;align-items:center;justify-content:center}
 .sobre p{margin:0 0 8px}
+.sobre a{color:var(--verde);text-decoration:underline}
 .sobre{margin-top:18px;padding-top:12px;border-top:1px solid var(--borda);font-size:12px;color:var(--sub);line-height:1.6}
 .barra-prog{height:8px;background:var(--card);border-radius:4px;overflow:hidden}
 .barra-prog div{height:100%;background:var(--verde);transition:width .4s}
@@ -775,7 +776,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     <p>Sugestões e dúvidas: <b style="color:var(--txt);user-select:all">bemtevireconhece@gmail.com</b></p>
     <p>Tudo roda no seu computador: as fotos não saem dele.</p>
     <p>Feito com BioCLIP 2 (MIT), YOLO11 da Ultralytics (AGPL-3.0) e ExifTool. Dados: GBIF.org, eBird.org (Cornell Lab of Ornithology) e IBGE. Lista completa em CREDITOS.md.</p>
-    <p>© 2026 <b style="color:var(--txt)">João Carlos Lopes Ferreira</b>, criador e mantenedor (Instagram: <b style="color:var(--txt);user-select:all">@joaocarloslf</b>). Software livre, licença GNU AGPL-3.0 (arquivo LICENSE), <b>sem nenhuma garantia</b>. Pode usar, modificar e redistribuir, com o código aberto e a mesma licença.</p>
+    <p>© 2026 <a href="#" id="linkInstagram" title="Abrir o Instagram no navegador">@joaocarloslf</a>, criador e mantenedor. Software livre, licença GNU AGPL-3.0 (arquivo LICENSE), <b>sem nenhuma garantia</b>. Pode usar, modificar e redistribuir, com o código aberto e a mesma licença.</p>
   </div>
   <div class="linha-bts"><button class="bt bt-verde" type="button" id="fecharAjuda">Fechar</button></div>
 </dialog>
@@ -3941,6 +3942,7 @@ async function baixarAtualizacao(onde) {
 }
 $('btAtualizar').onclick = () => verificarAtualizacao('ajuda');
 $('bvAtualizar').onclick = () => verificarAtualizacao('bv');
+$('linkInstagram').onclick = e => { e.preventDefault(); api('/api/abrir_site', { qual: 'instagram' }); };
 $('fecharAjuda').onclick = () => $('dlgAjuda').close();
 $('abrirTutorial').onclick = () => $('dlgTutorial').showModal();  // por cima: fechar volta para a Ajuda
 $('fecharTutorial').onclick = () => $('dlgTutorial').close();

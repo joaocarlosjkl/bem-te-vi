@@ -245,7 +245,8 @@ FAZER_BACKUP = False
 # Versão única: aparece no título da janela, no cabeçalho, na Ajuda e no instalador (montar.ps1 lê daqui).
 # 0.9.N Beta: o N sobe a cada instalador publicado. O NOME do arquivo do instalador fica sempre
 # "Bem-te-vi-0.9-beta-instalador.exe" (só maior.menor), para o link de download não mudar. A 1.0 será a 1ª versão final.
-VERSAO = "0.9.4 Beta"
+VERSAO = "0.9.5 Beta"
+SITES = {"instagram": "https://www.instagram.com/joaocarloslf/"}
 
 
 def ler_json(arq: Path, padrao):
@@ -2249,6 +2250,8 @@ def criar_handler(app: Catalogo):
                     "/api/decidir": lambda: self._pasta().decidir(d),
                     "/api/apagar_confirmacoes": lambda: app.apagar_confirmacoes(d),
                     "/api/copia": lambda: app.copia(d),
+                    # links da Ajuda: abrem no navegador do Windows (só os da lista, nunca um endereço vindo da tela)
+                    "/api/abrir_site": lambda: (webbrowser.open(SITES[d.get("qual")]), {"ok": True})[1],
                     "/api/gravar": lambda: self._pasta().gravar(d),
                     "/api/gravar_auto": lambda: app.gravar_auto(d),
                     "/api/local_foto": lambda: self._pasta().definir_local_foto(d),
