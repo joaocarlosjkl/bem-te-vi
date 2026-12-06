@@ -134,6 +134,50 @@ def restaurar(fotos: list[Path]) -> dict:
     return {"feitas": feitas, "erros": erros}
 
 
+def colar(origens: list[Path], destino: Path) -> dict:
+    """Copia para a pasta os arquivos copiados antes (Ctrl+C no Explorer ou "Copiar a foto").
+    Cada foto leva os .xmp dela. Nada é sobrescrito: nome ocupado vira _2, _3... (colar na mesma
+    pasta faz uma cópia). Pastas não são coladas.
+    {"fotos": [novos caminhos das fotos], "outros": nº de outros arquivos, "erros": [textos]}."""
+    import shutil
+
+    arqs = [p for p in origens if p.is_file()]
+    erros = ["Pastas não são coladas, só arquivos."] if any(p.is_dir() for p in origens) else []
+    grupos, vistos = [], set()
+    for f in arqs:  # fotos primeiro, com os .xmp delas
+        if catalogo.eh_foto(f.name):
+            g = [f, *[x for x in acompanham(f) if str(x).lower() not in vistos]]
+            vistos.update(str(x).lower() for x in g)
+            grupos.append(g)
+    grupos += [[p] for p in arqs if str(p).lower() not in vistos]
+    fotos, outros = [], 0
+    for g in grupos:
+        base, n = g[0], 1
+        while True:
+            novos = [destino / (base.stem + (f"_{n}" if n > 1 else "") + x.name[len(base.stem):]) for x in g]
+            if not any(y.exists() for y in novos):
+                break
+            n += 1
+        feitos = []
+        try:
+            for x, y in zip(g, novos):
+                shutil.copy2(x, y)
+                feitos.append(y)
+        except OSError:
+            for y in feitos:  # ou vai tudo, ou nada
+                try:
+                    y.unlink()
+                except OSError:
+                    pass
+            erros.append(f"{base.name}: não consegui copiar.")
+            continue
+        if catalogo.eh_foto(base.name):
+            fotos.append(novos[0])
+        else:
+            outros += 1
+    return {"fotos": fotos, "outros": outros, "erros": erros}
+
+
 def mover(fotos: list[Path], destino: Path) -> dict:
     """Move fotos (com os .xmp) para outra pasta do mesmo disco. Nada é sobrescrito: se o nome já
     existir lá, a foto chega com _2, _3... Outra foto com o mesmo nome (par RAW + JPG) fica.

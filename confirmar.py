@@ -209,6 +209,11 @@ def casa_busca(f: dict, c: dict) -> bool:
                  if (_decisao_da_ave(f, k, a) or {}).get("status") != "sem_ave"]
         if len(vivas) < 2:
             return False
+    if c.get("especies"):  # duas ou mais espécies diferentes na mesma foto
+        sps = {(e.get("cientifico") or e.get("nome") or "").lower()
+               for e in especies_da_foto(f, c["situacao"] == "confirmadas")}
+        if len(sps - {""}) < 2:
+            return False
     lf = f.get("local_usado") or {}
     onde = _norm(" ".join(str(lf.get(k) or "") for k in ("rotulo", "municipio", "uf_nome", "uf")))
     if c["local"] and c["local"] not in onde:
@@ -228,7 +233,7 @@ def criterios(d: dict) -> dict:
     est = d.get("estrelas")
     return {"termos": termos, "local": local, "situacao": d.get("situacao") or "",
             "estrelas": int(est) if est not in (None, "") else None, "op": d.get("op") or ">=",
-            "varias": bool(d.get("varias")), "tipo": d.get("tipo") if d.get("tipo") in ("raw", "jpg") else ""}
+            "varias": bool(d.get("varias")), "especies": bool(d.get("especies")), "tipo": d.get("tipo") if d.get("tipo") in ("raw", "jpg") else ""}
 # Cópia do .xmp (e do JPG) antes de alterar. Desligado por padrão.
 # Desligado, o 2º sidecar (foto.CR3.xmp), depois de juntado ao foto.xmp, vai para a Lixeira.
 FAZER_BACKUP = False
@@ -314,6 +319,17 @@ def copiar_arquivos(caminhos: list[str]) -> None:
                        env=env, capture_output=True, text=True, errors="replace", stdin=subprocess.DEVNULL)
     if r.returncode != 0:
         raise RuntimeError("não deu para copiar: " + (r.stderr.strip().splitlines() or ["erro"])[-1])
+
+
+def arquivos_copiados() -> list[str]:
+    """Arquivos que estão na área de transferência do Windows (copiados no Explorer, por exemplo)."""
+    r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                        "[Console]::OutputEncoding = [Text.Encoding]::UTF8; "
+                        "Get-Clipboard -Format FileDropList | ForEach-Object { $_.FullName }"],
+                       capture_output=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL)
+    if r.returncode != 0:
+        raise RuntimeError("não deu para ler o que foi copiado: " + (r.stderr.strip().splitlines() or ["erro"])[-1])
+    return [x.strip() for x in r.stdout.splitlines() if x.strip()]
 
 
 _GRANDES: dict = {}  # últimas imagens grandes (zoom), por caminho + data
@@ -1652,6 +1668,25 @@ class Catalogo:
         return {"ok": True, "feitas": feitas, "novos": [n for _, n in pares], "erros": r["erros"], "sem_xmp": sem_xmp,
                 "recarregar": self.atual is not a}
 
+    def colar(self, d: dict):
+        """Cola na pasta ({"caminho"}) os arquivos copiados (Ctrl+C no Explorer ou "Copiar a foto").
+        Copia, não move; cada foto leva os .xmp; nada é sobrescrito."""
+        import descartar
+
+        para = catalogo.normalizar(d.get("caminho") or "")
+        if not d.get("caminho") or not os.path.isdir(para):
+            return {"ok": False, "erro": "Pasta não encontrada. Aperte F5 para atualizar."}
+        try:
+            origens = arquivos_copiados()
+        except RuntimeError as e:
+            return {"ok": False, "erro": str(e)}
+        if not origens:
+            return {"ok": False, "erro": "Nada copiado. Copie fotos antes: Ctrl+C no Explorer, ou botão direito na foto → Copiar a foto."}
+        if self.job and self.job["rodando"] and self.job["pasta"].lower() == para.lower():
+            return {"ok": False, "erro": "Esta pasta está sendo identificada. Espere terminar para colar."}
+        r = descartar.colar([Path(p) for p in origens], Path(para))
+        return {"ok": True, "fotos": [str(f) for f in r["fotos"]], "outros": r["outros"], "erros": r["erros"]}
+
     def abrir_explorer(self, d: dict):
         caminho = catalogo.normalizar(d.get("caminho") or "")
         if not os.path.isdir(caminho):
@@ -1980,6 +2015,7 @@ def criar_handler(app: Catalogo):
                     "/api/restaurar": lambda: app.restaurar(d),
                     "/api/mover_fotos": lambda: app.mover_fotos(d),
                     "/api/nova_pasta": lambda: app.nova_pasta(d),
+                    "/api/colar": lambda: app.colar(d),
                     "/api/mudar_pasta": lambda: app.mudar_pasta(d),
                     "/api/copiar_foto": lambda: self._copiar_foto(self._foto_da_tela(d.get("caminho") or "")),
                     "/api/copiar_jpg": lambda: {"ok": True, "copiados": [copiar_como_jpg(self._foto_da_tela(d.get("caminho") or ""))]},

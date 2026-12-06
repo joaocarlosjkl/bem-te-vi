@@ -48,7 +48,7 @@ input::placeholder{color:var(--fraco)}
 .seg{display:flex;border:1px solid var(--borda2);border-radius:8px;overflow:hidden}
 .seg button{background:var(--btn);border:0;padding:6px 10px;font-size:13px;color:var(--sub)}
 .seg button.on{background:var(--verde-bg);color:var(--verde)}
-#btSoPend.on{background:var(--verde-bg);color:var(--verde);border-color:var(--verde)}
+#btSoPend.on,#bEsp.on{background:var(--verde-bg);color:var(--verde);border-color:var(--verde)}
 .barra-busca.ativa{background:var(--verde-bg2)}
 /* Partes recolhíveis (lembradas): barra de busca, painel da direita, miniaturas */
 .bt-rec{background:none;border:1px solid transparent;border-radius:6px;color:var(--fraco);font-size:15px;padding:2px 8px;line-height:1.2}
@@ -119,7 +119,13 @@ footer.recolhida .mini,footer.recolhida .legenda{display:none}
 .barra-prog{height:8px;background:var(--card);border-radius:4px;overflow:hidden}
 .barra-prog div{height:100%;background:var(--verde);transition:width .4s}
 /* Pasta ainda não identificada: as fotos já aparecem */
-.vazio.pre{max-width:none;margin:0;padding:20px 24px 24px}
+.vazio.pre{max-width:none;margin:0;padding:0;gap:0;flex:1}
+.pre-vista{display:flex;flex-wrap:wrap;gap:24px;padding:24px;flex:1;align-items:flex-start}
+.pre-vista .galeria{width:100%;max-height:calc(100vh - 200px);overflow:auto}
+.pre-lado{gap:8px}
+.pmini{width:64px;height:44px;flex-shrink:0;border-radius:6px}
+.pmini img{width:100%;height:100%;aspect-ratio:auto;object-fit:cover}
+.gfoto.atual{border:2px solid var(--txt)}
 .pre-topo{display:flex;flex-direction:column;gap:12px;max-width:640px}
 .linha{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .galeria{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;margin-top:6px}
@@ -411,6 +417,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <select class="campo campo-peq" id="bEst"><option value="">★ qualquer</option><option value="0">sem estrela</option>
         <option value="1">★</option><option value="2">★★</option><option value="3">★★★</option><option value="4">★★★★</option><option value="5">★★★★★</option></select>
     </span>
+    <button class="bt bt-peq" type="button" id="bEsp" title="Só fotos com duas ou mais espécies diferentes (as confirmadas; nas pendentes, a sugestão)">2+ espécies</button>
     <span class="seg" id="bEscopo"><button type="button" data-esc="pasta" class="on">Nesta pasta</button><button type="button" data-esc="catalogo">Catálogo todo</button></span>
     <button class="bt bt-peq" type="button" id="bLimpar" hidden>✕ Limpar</button>
     <span class="sub" id="bInfo"></span>
@@ -537,6 +544,8 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
 <div id="toast" role="status" aria-live="polite"></div>
 <div class="menu-ctx" id="menuPasta" hidden></div>
 <div class="menu-ctx" id="menuCtx" hidden>
+  <button type="button" data-acao="todas" id="menuTodas">✅ Confirmar todas as pendentes…</button>
+  <hr class="sep-menu">
   <button type="button" data-acao="procurar">🔍 Procurar aves de novo nesta foto (mais sensível)</button>
   <button type="button" data-acao="marcar">✏️ Incluir marcação</button>
   <button type="button" data-acao="apagar" id="menuApagar" hidden></button>
@@ -663,14 +672,15 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
   <div class="ajuda-grade">
     <section><h3>Começar</h3><ul>
       <li>Clique em <b>+ Adicionar pasta</b> e abra a pasta no menu.</li>
-      <li>Clique em <b>Identificar</b> para receber as sugestões.</li>
+      <li>Clique em <b>Identificar</b>, escolha o local e receba as sugestões.</li>
       <li>Clique no <b>✓</b> da espécie certa para confirmar.</li></ul></section>
     <section><h3>Confirmar</h3><ul>
       <li>Clicar no nome só escolhe; o <b>✓</b> confirma.</li>
       <li>⚠ = fácil de confundir com outra espécie.</li>
       <li>📚 = parecida com fotos que você já confirmou.</li>
       <li>🚩 = marcar para conferir depois.</li>
-      <li>Depois do ✓, vai para a próxima pendente (muda em <b>⚙ Configurações</b>).</li></ul></section>
+      <li>Depois do ✓, vai para a próxima pendente (muda em <b>⚙ Configurações</b>).</li>
+      <li>Todas de uma vez: botão direito na foto → <b>✅ Confirmar todas as pendentes</b>.</li></ul></section>
     <section><h3>Gravação</h3><ul>
       <li>Ave, estrelas e local são gravados na hora, num arquivo <b>.xmp</b> ao lado da foto. A foto não muda.</li>
       <li><b>⚠ não gravada(s)</b>: feche os outros programas de fotos e clique nele.</li>
@@ -686,10 +696,11 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     <section><h3>Busca</h3><ul>
       <li>Digite a ave, a família ou o local e tecle <kbd>Enter</kbd>.</li>
       <li>Várias palavras: a foto precisa ter todas.</li>
-      <li>Filtre também por situação, tipo de arquivo e estrelas.</li></ul></section>
+      <li>Filtre também por situação, tipo de arquivo, estrelas e <b>2+ espécies</b>.</li></ul></section>
     <section><h3>Pastas</h3><ul>
       <li>Botão direito na pasta: identificar, local, renomear, nova pasta e mais.</li>
       <li>Para mover, arraste a pasta ou as fotos para outra pasta do menu.</li>
+      <li>Para colar fotos copiadas: <kbd>Ctrl</kbd>+<kbd>V</kbd>, ou botão direito na pasta → <b>📋 Colar aqui</b>.</li>
       <li><b>⧉</b> mostra junto as fotos das subpastas.</li>
       <li>Vídeos aparecem entre as fotos (▶). Todos juntos: 🎞, no alto.</li></ul></section>
     <section><h3>Tela</h3><ul>
@@ -808,6 +819,7 @@ async function carregar(semFiltro) {
   fecharMidias();  // estava vendo os vídeos: volta (outra pasta ou "← Fotos")
   if (tipoMidia()) { $('bTipo').value = ''; marcarBotaoBusca(); }  // o filtro Vídeos/Áudios vale só enquanto a vista está aberta
   E = await api('/api/estado');
+  delete $('vazio').dataset.semres;
   E.sequencias = E.sequencias || {};
   E.fotos = E.fotos || [];
   $('pasta').textContent = E.busca ? E.pasta : nomeDe(E.pasta || '');  // só o nome; o caminho fica no "title"
@@ -846,8 +858,9 @@ let avancarAoConfirmar = lerLS('bemtevi.avancar', true);  // ao confirmar, ir pa
 let escopo = 'pasta', timerB = null, buscando = false, tipoMudou = false;
 let ETQ = [];  // etiquetas da busca: {rotulo, valor} — todas precisam bater
 const critB = () => ({ texto: $('bTexto').value.trim(), etiquetas: ETQ.map(e => e.valor), situacao: $('bSit').value,
-  op: $('bOp').value, estrelas: $('bEst').value, varias: false, tipo: tipoFoto() });
-const temCrit = c => !!(c.texto || c.etiquetas.length || c.situacao || c.estrelas !== '' || c.varias || c.tipo);
+  op: $('bOp').value, estrelas: $('bEst').value, varias: false, especies: $('bEsp').classList.contains('on'), tipo: tipoFoto() });
+const temCrit = c => !!(c.texto || c.etiquetas.length || c.situacao || c.estrelas !== '' || c.varias || c.especies || c.tipo);
+$('bEsp').onclick = () => { $('bEsp').classList.toggle('on'); buscar(); };
 /* Tipo de arquivo: RAW/JPG filtram as fotos; Vídeos/Áudios abrem a vista de vídeos e áudios só com esse tipo */
 const tipoFoto = () => ['raw', 'jpg'].includes($('bTipo').value) ? $('bTipo').value : '';
 const tipoMidia = () => ['video', 'audio'].includes($('bTipo').value) ? $('bTipo').value : '';
@@ -906,12 +919,31 @@ async function sugerir() {
 
 /* Mostra só estas fotos da pasta aberta (null = todas) */
 function filtrarPasta(caminhos) {
+  semResultado(null);
   if (caminhos === null) { if (!E.todas) return; E.fotos = E.todas; delete E.todas; }
   else { if (!E.todas) E.todas = E.fotos; const s = new Set(caminhos); E.fotos = E.todas.filter(f => s.has(f.caminho)); }
   sel.clear(); ultimoClique = null; gradeFeita = false; $('mosaico').innerHTML = '';
   const p = E.fotos.findIndex(f => !f.decisao && !f.erro);
   atual = p >= 0 ? p : 0;
   montarFila(); trocarModo(modo);
+}
+
+/* Busca sem nenhuma foto: a tela fica vazia, com o aviso e "Limpar a busca". null = volta ao normal */
+function semResultado(texto) {
+  const v = $('vazio');
+  if (!texto) {
+    if (!v.dataset.semres) return;
+    delete v.dataset.semres; v.hidden = true;
+    if (E && E.identificada && E.fotos.length) { $('principal').hidden = false; $('fila').hidden = modo !== 'uma'; }
+    else { v.dataset.pasta = ''; desenharVazio(); }
+    return;
+  }
+  v.dataset.semres = '1'; v.dataset.pasta = '';
+  v.className = 'vazio'; v.hidden = false;
+  v.innerHTML = `<h2>Nenhuma foto encontrada</h2><p class="sub">${esc(texto)}</p>
+    <div class="linha"><button class="bt" type="button" id="vzLimpar">✕ Limpar a busca</button></div>`;
+  $('principal').hidden = true; $('fila').hidden = true;
+  $('vzLimpar').onclick = limparBusca;
 }
 
 async function buscar() {
@@ -925,6 +957,7 @@ async function buscar() {
   $('bInfo').classList.remove('aviso');
   if (!ativa) {  // sem critérios: tudo de volta
     $('bInfo').textContent = '';
+    semResultado(null);
     if (E && E.busca) { await voltarDaBusca(); return; }
     if (E && E.todas) filtrarPasta(null);
     return;
@@ -936,7 +969,11 @@ async function buscar() {
     if (escopo === 'catalogo') {
       const r = await api('/api/buscar_fotos', { ...c, escopo });
       if (!r.ok) { $('bInfo').textContent = r.erro || 'Erro'; return; }
-      if (!r.total) { $('bInfo').textContent = 'Nenhuma foto encontrada no catálogo.'; return; }
+      if (!r.total) {
+        $('bInfo').classList.add('aviso'); $('bInfo').textContent = '⚠ Nenhuma foto encontrada no catálogo';
+        semResultado('Nenhuma foto do catálogo bate com a busca.');
+        return;
+      }
       await carregar();
       $('bInfo').textContent = `${r.total} foto(s) em ${r.pastas} pasta(s)`;
     } else {
@@ -944,7 +981,7 @@ async function buscar() {
       if (!E || !E.identificada) { $('bInfo').textContent = 'Abra uma pasta já identificada, ou busque no “Catálogo todo”.'; return; }
       const r = await api('/api/buscar_fotos', { ...c, escopo });
       if (!r.ok) { $('bInfo').textContent = r.erro || 'Erro'; return; }
-      if (!r.total && c.situacao === 'pendentes' && !c.texto && !c.etiquetas.length && c.estrelas === '' && !c.varias && !c.tipo) {
+      if (!r.total && c.situacao === 'pendentes' && !c.texto && !c.etiquetas.length && c.estrelas === '' && !c.varias && !c.especies && !c.tipo) {
         $('bSit').value = ''; buscando = false; buscar();
         msg('Nenhuma foto pendente nesta pasta: todas já foram decididas.', 'ok'); return;
       }
@@ -952,10 +989,11 @@ async function buscar() {
         $('bTipo').value = ''; buscando = false; buscar();
         msg(`Nenhuma foto ${c.tipo.toUpperCase()} ${temCrit({ ...c, tipo: '' }) ? 'com estes filtros ' : ''}nesta pasta.`, 'erro'); return;
       }
-      if (!r.total) {  // nada bate: se já havia um filtro, ele fica (ex.: ainda digitando a próxima palavra)
+      if (!r.total) {  // nada bate: a tela fica vazia, com o aviso (antes continuava mostrando as fotos)
         $('bInfo').classList.add('aviso');
-        if (E.todas) { $('bInfo').textContent = '⚠ Nenhuma foto tem tudo isso junto. Continuo mostrando o resultado anterior.'; return; }
-        $('bInfo').textContent = '⚠ Nenhuma foto desta pasta bate com a busca (mostrando todas).'; return;
+        $('bInfo').textContent = '⚠ Nenhuma foto encontrada';
+        semResultado(c.etiquetas.length + !!c.texto > 1 ? 'Nenhuma foto desta pasta tem tudo isso junto.' : 'Nenhuma foto desta pasta bate com a busca.');
+        return;
       }
       filtrarPasta(r.caminhos);
       $('bInfo').textContent = `${r.total} de ${E.todas.length} foto(s)`;
@@ -972,7 +1010,7 @@ async function voltarDaBusca(redesenhar = true) {
 }
 function limparBusca() {
   ETQ = []; desenharEtq(); fecharSug();
-  $('bTexto').value = ''; $('bSit').value = ''; $('bEst').value = ''; $('bOp').value = '>=';
+  $('bTexto').value = ''; $('bSit').value = ''; $('bEst').value = ''; $('bOp').value = '>='; $('bEsp').classList.remove('on');
   if (tipoMidia()) { $('bTipo').value = ''; carregar(true).then(buscar); return; }
   $('bTipo').value = '';
   buscar();
@@ -1117,6 +1155,7 @@ $('arvore').addEventListener('contextmenu', async e => {
   if (nMidias()) itens.push(['tocar', `▶️ Ver / ouvir ${rotuloMidias()}`, false]);
   if (nMidias()) itens.push(['midias', `🎞 Separar áudio e vídeo (${nMidias()})`, false]);
   itens.push(['explorer', '📂 Abrir no Explorer', false]);
+  if (!E.busca) itens.push(['colar', '📋 Colar aqui (Ctrl+V)', rodando && mesma(JOB.pasta, E.pasta)]);
   if (!E.busca) itens.push(['nova_pasta', '📁 Nova pasta…', false]);
   if (!E.busca) itens.push(['renomear_pasta', '✏️ Renomear pasta…', false]);
   if (ehRaiz(c)) itens.push(['tirar', '✖ Remover pasta…', false]);
@@ -1133,7 +1172,7 @@ $('menuPasta').addEventListener('click', async e => {
   if (!b || b.disabled) return;
   $('menuPasta').hidden = true;
   const a = b.dataset.acao, c = E.pasta;
-  if (a === 'identificar') { const bt = $('btIdentificar'); if (bt) bt.click(); }
+  if (a === 'identificar') pedirIdentificacao();
   else if (a === 'recarregar') atualizarTela();
   else if (a === 'atualizar') atualizarPasta();
   else if (a === 'tudo') refazerIdentificacao();
@@ -1144,12 +1183,40 @@ $('menuPasta').addEventListener('click', async e => {
   else if (a === 'explorer') { const r = await api('/api/explorer', { caminho: c }); if (!r.ok) msg(r.erro || 'Erro', 'erro'); }
   else if (a === 'renomear_pasta') renomearPasta(c);
   else if (a === 'nova_pasta') novaPasta(c);
+  else if (a === 'colar') colarNaPasta(c);
   else if (a === 'tirar') {
     if (await perguntar('Remover esta pasta do Bem-te-vi?', `<b>${esc(c)}</b><br><br>Ela e as subpastas saem do menu. <b>Nenhuma foto é apagada</b>, nem o que o Bem-te-vi já sabe delas: dá para adicionar de novo depois com “+ Adicionar pasta”.`, 'Remover')) {
       Object.assign(C, await api('/api/raiz', { acao: 'remover', caminho: c }));
       desenharArvore();
     }
   }
+});
+
+/* ---------- Colar: os arquivos copiados (Ctrl+C no Explorer ou "Copiar a foto") vão para a pasta ---------- */
+let colando = false;
+async function colarNaPasta(c) {
+  if (colando || !c) return;
+  colando = true;
+  try {
+    msg('Colando…');
+    const r = await api('/api/colar', { caminho: c });
+    if (!r.ok) { msg(''); avisar('Não deu para colar', emHtml(r.erro || 'Erro')); return; }
+    const k = r.fotos.length, o = r.outros;
+    const t = [k ? `${k} foto(s)` : '', o ? `${o} outro(s) arquivo(s)` : ''].filter(Boolean).join(' e ');
+    if (k || o) {
+      await recarregarArvore();
+      if (C.atual && mesma(C.atual, c)) await abrirPasta(c);
+    }
+    if (r.erros.length) msg(`${t ? t + ' colado(s). ' : ''}${r.erros[0]}`, 'erro');
+    else msg(`${t} colado(s) em “${nomeDe(c)}”.` + (k && E.identificada && mesma(E.pasta, c) ? ' Para receber sugestões: 📥 no alto da tela.' : ''), 'ok');
+  } finally { colando = false; }
+}
+document.addEventListener('keydown', e => {
+  if (!e.ctrlKey || e.shiftKey || e.altKey || e.code !== 'KeyV' || e.repeat) return;
+  if (document.querySelector('dialog[open]') || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  if (!E || !E.pasta || E.busca) return;
+  e.preventDefault();
+  colarNaPasta(E.pasta);
 });
 
 /* ---------- Renomear e mover pastas (botão direito / arrastar no menu). O catálogo vai junto ---------- */
@@ -1385,6 +1452,7 @@ const btPausa = j => `<button class="bt bt-peq" type="button" data-pausa="${j.pa
 function desenharVazio() {
   if (mdAberta) return;  // vendo os vídeos/áudios: não redesenha por baixo
   const v = $('vazio'), j = JOB;
+  if (v.dataset.semres) return;  // mostrando "Nenhuma foto encontrada" da busca
   v.hidden = false;
   if (!E.pasta) {  // nenhuma pasta aberta
     v.className = 'vazio'; v.dataset.pasta = '';
@@ -1409,58 +1477,141 @@ function desenharVazio() {
       ${dicaMidias()}<div class="msg" id="msgMid"></div>`;
     return;
   }
-  // A galeria só é montada ao abrir a pasta (a parte de cima muda com o progresso)
+  // Mesma cara da pasta identificada: foto grande (ou grade), fita de miniaturas e painel à direita.
+  // As fotos só são montadas ao abrir a pasta (o painel muda com o progresso)
   if (v.dataset.pasta !== E.pasta) {
     v.className = 'vazio pre'; v.dataset.pasta = E.pasta;
-    v.innerHTML = `<div class="pre-topo" id="preTopo"></div><div class="galeria" id="galeria">${arqs.map((a, i) =>
-      `<button type="button" class="gfoto" data-i="${i}" title="${esc(a)}" draggable="true"><img loading="lazy" src="${esc(mini(a))}" alt=""><span>${esc(a)}</span></button>`).join('')}</div>`;
+    preI = Math.min(preI, arqs.length - 1);
+    if (preDe !== E.pasta) { preI = 0; preDe = E.pasta; }
+    v.innerHTML = `<div class="pre-vista">
+      <section class="foto">
+        <div class="quadro" id="preQuadro"><img id="preImg" alt="Foto">
+          <button type="button" class="nav-foto esq" id="preAnt" title="Foto anterior (←)">‹</button>
+          <button type="button" class="nav-foto dir" id="preProx" title="Próxima foto (→)">›</button></div>
+        <div class="info" id="preInfo"></div>
+        <div class="galeria" id="galeria">${arqs.map((a, i) =>
+          `<button type="button" class="gfoto" data-i="${i}" title="${esc(a)}" draggable="true"><img loading="lazy" src="${esc(mini(a))}" alt=""><span>${esc(a)}</span></button>`).join('')}</div>
+      </section>
+      <aside class="pre-lado"><div class="linha" style="justify-content:flex-end">
+        <button class="bt bt-peq" type="button" id="preModo"></button></div>
+        <div class="pre-topo" id="preTopo"></div></aside>
+    </div>
+    <footer class="pre-fita" id="preFita">${arqs.map((a, i) =>
+      `<button type="button" class="gfoto pmini" data-i="${i}" title="${esc(a)}" draggable="true"><img loading="lazy" src="${esc(mini(a))}" alt=""></button>`).join('')}</footer>`;
+    $('preAnt').onclick = () => preIr(preI - 1);
+    $('preProx').onclick = () => preIr(preI + 1);
+    $('preModo').onclick = () => preTrocarModo();
+    $('preQuadro').addEventListener('contextmenu', e => { const a = E.arquivos[preI]; if (a) abrirMenuDel(e, [{ arquivo: a, caminho: caminhoGaleria(a) }]); });
+    $('preFita').addEventListener('wheel', e => { if (e.deltaY) { $('preFita').scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
+    preAplicarModo();
   }
   const t = $('preTopo'), n = arqs.length;
-  const localAntes = $('idUf') ? lerSeletor('id') : (E.local_manual ? E.local_manual.rotulo : (C.ultimo_local || ''));
   if (j && j.rodando && mesma(j.pasta, E.pasta)) {
     const p = j.total ? Math.round(100 * j.feitas / j.total) : 2;
     t.innerHTML = `<h2>${j.pausado ? 'Pausado' : 'Identificando'}: ${esc(nomeDe(E.pasta))}</h2>
       <div class="barra-prog"><div style="width:${p}%"></div></div>
       <div class="linha"><span>${j.total ? `${j.feitas} de ${j.total} fotos` : esc(j.fase)} · ${tempo(j.segundos)}</span>${btPausa(j)}</div>
       <p class="ajuda">${j.pausado ? 'Pausado (a foto que estava sendo analisada termina antes). Clique em Continuar para seguir de onde parou. Se fechar o Bem-te-vi, a identificação desta pasta precisa começar de novo.'
-        : 'Pode olhar as fotos abaixo ou navegar pelas outras pastas enquanto isso. Quando terminar, as sugestões aparecem sozinhas.'}</p>`;
+        : 'Pode olhar as fotos ou navegar pelas outras pastas enquanto isso. Quando terminar, as sugestões aparecem sozinhas.'}</p>`;
+    t.dataset.fila = '';
     return;
   }
   const falhou = j && !j.rodando && j.ok === false && mesma(j.pasta, E.pasta);
   const posFila = ((j && j.fila) || []).findIndex(x => mesma(x.pasta, E.pasta) && !x.so) + 1;
   if (posFila && t.dataset.fila === String(posFila)) return;  // na fila e nada mudou: não redesenha (o seletor fica como está)
   t.dataset.fila = posFila ? String(posFila) : '';
+  const lm = E.local_manual;
   t.innerHTML = `<h2>${esc(nomeDe(E.pasta))}</h2>
-    <p class="sub">${n} foto(s). ${posFila ? `<b style="color:var(--txt)">Na fila para identificar (posição ${posFila}).</b> Começa sozinha quando chegar a vez.` : 'Ainda sem sugestões de espécie: clique em Identificar quando quiser.'}</p>
+    <p class="sub">${n} foto(s). ${posFila ? `<b style="color:var(--txt)">Na fila para identificar (posição ${posFila}).</b> Começa sozinha quando chegar a vez.` : 'Ainda sem sugestões de espécie.'}</p>
+    <div class="linha" style="gap:6px"><span>📍</span><b style="font-weight:500">${lm ? esc(lm.rotulo) : 'Local não escolhido'}</b>
+      ${lm && lm.herdado_de ? `<span class="rot">herdado de “${esc(nomeDe(lm.herdado_de))}”</span>` : ''}</div>
     ${posFila ? `<div class="linha"><button class="bt" type="button" data-tirarfila="${esc(E.pasta)}">Tirar da fila</button></div>` : `
-    <div class="col" style="gap:6px"><span class="rot">Local das fotos sem GPS (as que têm GPS usam o GPS). Sem local, a lista de espécies é a do Brasil todo.</span>
-      ${seletorLocal('id')}</div>
-    <div class="linha"><button class="bt bt-verde" type="button" id="btIdentificar">${j && j.rodando ? `Pôr na fila (${n} fotos)` : `Identificar as ${n} fotos`}</button>
-      <span class="ajuda">Cerca de 1,5 s por foto; dá para pausar. Só lê as fotos, nada é gravado nelas.</span></div>`}
+    <button class="bt bt-verde" type="button" id="btIdentificar">🔍 ${j && j.rodando ? `Pôr na fila (${n} fotos)…` : `Identificar as ${n} fotos…`}</button>
+    <span class="ajuda">Antes de começar, você escolhe o local. Cerca de 1,5 s por foto; dá para pausar. Só lê as fotos, nada é gravado nelas.</span>`}
     ${dicaMidias()}<div class="msg" id="msgMid"></div>
     ${j && j.rodando && !posFila ? `<p class="ajuda">Agora está identificando: ${esc(nomeDe(j.pasta))}. Esta pasta entra na fila e começa sozinha depois.</p>` : ''}
     <div class="msg erro" id="msgId">${falhou ? 'A última tentativa deu erro:' : ''}</div>
     ${falhou ? `<div class="log">${esc((j.ultimas || []).join('\n'))}</div>` : ''}`;
   if (posFila) return;
-  localHerdadoNoSeletor = null;
-  iniciarSeletor('id', localAntes).then(() => {  // herdado e não mudado na tela: a pasta continua herdando
-    if ((E.local_manual || {}).herdado_de && localAntes === E.local_manual.rotulo) localHerdadoNoSeletor = lerSeletor('id');
-  });
-  $('btIdentificar').onclick = async () => {
-    const local = lerSeletor('id');
-    if (local && local !== localHerdadoNoSeletor) {  // o local escolhido fica marcado na pasta (a tag é gravada depois de identificar)
-      const rl = await enviarLocal(local);
-      if (rl.cancelado) return;
-      if (!rl.ok) { $('msgId').textContent = rl.erro || 'Erro'; return; }
-      E.local_manual = rl.local_manual;
-    }
-    const r = await api('/api/identificar', { caminho: E.pasta, local });
-    if (r.ok && local) C.ultimo_local = local;
-    if (!r.ok) { $('msgId').textContent = r.erro || 'Erro'; return; }
-    aposIdentificar(r);
-    desenharVazio();
-  };
+  $('btIdentificar').onclick = pedirIdentificacao;
 }
+
+/* Identificar a pasta (1ª vez): sempre pergunta o local antes (já vem o da pasta ou o último usado) */
+async function pedirIdentificacao() {
+  if (!E || E.identificada || !(E.arquivos || []).length) return;
+  const n = E.arquivos.length, lm = E.local_manual, antes = lm ? lm.rotulo : (C.ultimo_local || '');
+  const html = `<b style="color:var(--txt)">📍 Onde estas fotos foram feitas?</b>` + seletorLocal('pi') +
+    `<div class="ajuda" style="margin:4px 0 12px">Vale para as fotos sem GPS (as com GPS usam o GPS). As sugestões vêm das espécies registradas nesse estado. Sem estado: lista do Brasil todo.</div>` +
+    (lm && lm.herdado_de ? `<div class="ajuda" style="margin:0 0 12px">Veio da pasta <b>${esc(nomeDe(lm.herdado_de))}</b>.</div>` : '') +
+    `<div class="ajuda">Cerca de 1,5 s por foto; dá para pausar. Só lê as fotos, nada é gravado nelas.</div>`;
+  const rodando = JOB && JOB.rodando;
+  const resp = perguntar(`Identificar as ${n} fotos de “${nomeDe(E.pasta)}”?`, html, rodando ? 'Pôr na fila' : 'Identificar');
+  await iniciarSeletor('pi', antes);
+  const herdado = lm && lm.herdado_de && antes === lm.rotulo ? lerSeletor('pi') : null;  // não mudou: continua herdando
+  $('piUf').focus();
+  $('piCid').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('pgOk').click(); } });
+  if (!await resp) return;
+  const local = lerSeletor('pi');
+  if (local && local !== herdado) {  // o local escolhido fica marcado na pasta (a tag é gravada depois de identificar)
+    const rl = await enviarLocal(local);
+    if (rl.cancelado) return;
+    if (!rl.ok) { avisar('Local não reconhecido', emHtml(rl.erro || 'Erro')); return; }
+    E.local_manual = rl.local_manual;
+  }
+  const r = await api('/api/identificar', { caminho: E.pasta, local });
+  if (r.ok && local) C.ultimo_local = local;
+  if (!r.ok) { avisar('Não deu para identificar', emHtml(r.erro || 'Erro')); return; }
+  aposIdentificar(r);
+  desenharVazio();
+}
+
+/* Pasta ainda não identificada: uma foto por vez (com a fita embaixo) ou grade */
+var preI = 0, preDe = null, preModo = lerLS('bemtevi.preModo', 'uma');
+function preAplicarModo() {
+  const uma = preModo === 'uma';
+  $('preQuadro').hidden = !uma; $('preInfo').hidden = !uma; $('preFita').hidden = !uma;
+  $('galeria').hidden = uma;
+  $('preModo').textContent = uma ? '▦ Ver em grade (G)' : '▢ Ver uma por vez (G)';
+  if (uma) preMostrar();
+  else { const g = $('galeria').querySelector(`[data-i="${preI}"]`); if (g) g.scrollIntoView({ block: 'nearest' }); }
+}
+function preTrocarModo(m) {
+  preModo = m || (preModo === 'uma' ? 'grade' : 'uma');
+  salvarLS('bemtevi.preModo', preModo);
+  preAplicarModo();
+}
+function preMostrar() {
+  const arqs = E.arquivos || [];
+  if (!arqs.length || !$('preImg')) return;
+  preI = Math.max(0, Math.min(preI, arqs.length - 1));
+  const a = arqs[preI];
+  $('preImg').src = mini(a, true);
+  $('preInfo').innerHTML = `${esc(a)}<span class="sep">·</span>${preI + 1} de ${arqs.length}<span class="sep">·</span>ainda sem sugestões`;
+  $('preInfo').title = a;
+  document.querySelectorAll('#preFita .gfoto, #galeria .gfoto').forEach(b => b.classList.toggle('atual', +b.dataset.i === preI));
+  const b = $('preFita').querySelector(`[data-i="${preI}"]`), f = $('preFita');
+  if (b) f.scrollLeft = b.offsetLeft - f.clientWidth / 2 + b.offsetWidth / 2;
+}
+function preIr(i) {
+  const n = (E.arquivos || []).length;
+  if (!n) return;
+  preI = (i + n) % n;
+  if (preModo !== 'uma') preTrocarModo('uma'); else preMostrar();
+}
+const preAtivo = () => { const v = $('vazio'); return !v.hidden && v.classList.contains('pre') && !!$('preQuadro') && !mdAberta; };
+document.addEventListener('keydown', e => {
+  if (!preAtivo() || document.querySelector('dialog[open]') || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  const k = e.key;
+  if (k === 'ArrowRight' && preModo === 'uma') preIr(preI + 1);
+  else if (k === 'ArrowLeft' && preModo === 'uma') preIr(preI - 1);
+  else if (k.toLowerCase() === 'g') preTrocarModo();
+  else if (k === 'Home' && preModo === 'uma') preIr(0);
+  else if (k === 'End' && preModo === 'uma') preIr(-1);
+  else if (k === 'Delete' && preModo === 'uma' && !e.repeat) { const a = E.arquivos[preI]; if (a) deletarFotos([{ arquivo: a, caminho: caminhoGaleria(a) }]); }
+  else return;
+  e.preventDefault();
+});
 
 /* ---------- Renomear as fotos da pasta (botão direito na pasta) ---------- */
 let timerRn = null, rnModo = lerLS('bemtevi.rnModo', 'texto');  // texto | ave (nome popular da espécie)
@@ -1739,7 +1890,7 @@ function verFoto(i) {
   $('fgPos').textContent = `${fgI + 1} de ${arqs.length}`;
   if (!$('dlgFoto').open) $('dlgFoto').showModal();
 }
-$('vazio').addEventListener('click', e => { const g = e.target.closest('.gfoto'); if (g) verFoto(+g.dataset.i); });
+$('vazio').addEventListener('click', e => { const g = e.target.closest('.gfoto'); if (g) preIr(+g.dataset.i); });
 $('fgAnt').onclick = () => verFoto(fgI - 1);
 $('fgProx').onclick = () => verFoto(fgI + 1);
 $('fgFechar').onclick = () => $('dlgFoto').close();
@@ -2163,6 +2314,9 @@ $('quadro').addEventListener('contextmenu', e => {
   $('menuCopiar').textContent = ehJpg ? '📋 Copiar a foto' : '📋 Copiar a foto (arquivo original)';
   $('menuCopiarJpg').hidden = ehJpg;  // JPG: a cópia já é o JPG
   $('menuRestFoto').hidden = !naDescartadas(f.caminho || '');
+  const np = E.fotos.filter(x => !x.decisao && !x.erro).length;
+  $('menuTodas').disabled = !np;
+  $('menuTodas').textContent = np ? `✅ Confirmar todas as ${np} pendentes…` : '✅ Confirmar todas as pendentes (nenhuma)';
   const m = $('menuCtx');
   m.hidden = false;
   m.style.left = Math.min(e.clientX, innerWidth - m.offsetWidth - 8) + 'px';
@@ -2173,6 +2327,7 @@ $('menuCtx').addEventListener('click', async e => {
   const b = e.target.closest('[data-acao]');
   if (!b) return;
   $('menuCtx').hidden = true;
+  if (b.dataset.acao === 'todas') { confirmarTodas(); return; }
   if (b.dataset.acao === 'marcar') { comecarDesenho(); return; }
   if (b.dataset.acao === 'apagar') {
     if (!aveMenu) return;
@@ -2692,6 +2847,54 @@ function marcarEscolha() {
 }
 
 /* "Só pendentes" ligado: foto decidida sai da tela na hora (fica a próxima pendente). true = tirou alguma */
+/* Botão direito na foto → Confirmar todas as pendentes: cada foto com a resposta que a tela mostraria
+   escolhida (a já confirmada na sequência, a das tags, a 1ª sugestão; "Sem ave" se nenhuma ave foi detectada).
+   Só a ave principal; as outras aves da foto continuam pendentes. */
+async function confirmarTodas() {
+  const salvo = { modo, atual, aveAtual, fotoDaAve };
+  const grupos = new Map();
+  let n = 0;
+  try {
+    modo = 'uma'; aveAtual = 1;
+    E.fotos.forEach((f, i) => {
+      if (f.decisao || f.erro) return;
+      atual = i; calcPadraoSemAve(); OPS = opcoes();
+      const p = padrao();
+      if (!p) return;
+      const chave = p.especial || p.cientifico;
+      if (!grupos.has(chave)) grupos.set(chave, { p, idx: [] });
+      grupos.get(chave).idx.push(i); n++;
+    });
+  } finally { modo = salvo.modo; atual = salvo.atual; aveAtual = salvo.aveAtual; fotoDaAve = salvo.fotoDaAve; }
+  if (!n) { mostrar(); msg('Nenhuma foto pendente.', 'ok'); return; }
+  const lista = [...grupos.values()].sort((a, b) => b.idx.length - a.idx.length);
+  const nome = p => p.especial ? (p.especial === 'sem_ave' ? 'Sem ave' : 'Ave, espécie desconhecida') : maiusc(p.nome);
+  const extras = lista.reduce((s, g) => s + g.idx.filter(i => avesDe(E.fotos[i]).length > 1).length, 0);
+  const html = `<p style="margin:0 0 8px">${n > 1 ? `As <b>${n}</b> fotos pendentes` : 'A foto pendente'}${E.todas ? ' (da lista filtrada)' : ''} vão ser confirmadas com a resposta que aparece escolhida em cada uma:</p>
+    <div class="log" style="max-height:220px">${lista.slice(0, 15).map(g => `${g.idx.length} × ${esc(nome(g.p))}${g.p.desm || g.p.fora ? '   ⚠ vale conferir' : ''}`).join('\n')}${lista.length > 15 ? `\n… e mais ${lista.length - 15} espécie(s)` : ''}</div>
+    ${extras ? `<p class="ajuda" style="margin:8px 0 0">${extras} foto(s) têm mais de uma ave: só a principal é confirmada; as outras continuam pendentes.</p>` : ''}
+    <p class="ajuda" style="margin:8px 0 0">Dá para mudar depois, foto por foto.</p>`;
+  if (!await perguntar(n > 1 ? `Confirmar ${n} fotos de uma vez?` : 'Confirmar 1 foto?', html, 'Confirmar todas')) { mostrar(); return; }
+  msg('Confirmando…');
+  const feitas = [];
+  for (const g of lista) {
+    const p = g.p, fotos = g.idx.map(i => E.fotos[i]);
+    const corpo = { arquivos: fotos.map(f => f.arquivo), status: p.especial || 'confirmada' };
+    if (!p.especial) Object.assign(corpo, { cientifico: p.cientifico, nome: p.nome, nome_en: p.nome_en || '', ordem: p.ordem || '', familia: p.familia || '' });
+    const r = await api('/api/decidir', corpo);
+    if (!r.ok) { msg(r.erro || 'Erro', 'erro'); break; }
+    fotos.forEach(f => { f.decisao = r.decisoes[f.arquivo] || null; feitas.push(f.arquivo); });
+    E.pendentes_gravar = r.pendentes_gravar;
+  }
+  if (!feitas.length) return;
+  autoGravar(feitas);
+  desenharArvore();
+  gradeFeita = false; $('mosaico').innerHTML = '';
+  const t = tirarDecididas();
+  if (!t) mostrar();
+  if (t !== 'fim') msg(`${feitas.length} foto(s) confirmada(s).`, 'ok');
+}
+
 function tirarDecididas() {
   if ($('bSit').value !== 'pendentes' || !E.todas) return false;
   const resto = E.fotos.filter(f => !f.decisao);
@@ -3154,7 +3357,7 @@ async function abrirLocal(foto) {
   localFoto = foto && foto.caminho ? foto : null;
   $('dlLocSel').innerHTML = seletorLocal('dl');
   const atualL = localFoto ? (localFoto.local_usado || {}).rotulo : E.local_manual ? E.local_manual.rotulo : (localDaIdentificacao() || {}).rotulo || '';
-  await iniciarSeletor('dl', atualL || ($('idUf') ? lerSeletor('id') : '') || C.ultimo_local || '');
+  await iniciarSeletor('dl', atualL || C.ultimo_local || '');
   $('dlgLocalTitulo').textContent = localFoto ? 'Local desta foto' : `Local: ${nomeDe(E.pasta)}`;
   $('dlgLocalAjuda').innerHTML = (localFoto
     ? 'Escolha o estado e, se quiser, a cidade. Vale só para esta foto, mesmo que ela tenha GPS.'
@@ -3182,7 +3385,7 @@ async function salvarLocal(forcado) {
     E.local_manual = r.local_manual;
     $('dlgLocal').close();
     localHerdadoNoSeletor = null;
-    if ($('idUf')) iniciarSeletor('id', (r.local_manual || {}).rotulo || '');
+    if ($('preTopo')) { $('preTopo').dataset.fila = ''; desenharVazio(); }  // o painel mostra o local novo
     msg(texto ? `Local guardado: ${r.local_manual.rotulo}. ` + (E.fotos_no_disco ? 'Vale quando a pasta for identificada; as subpastas herdam.' : 'As subpastas herdam.') : 'Local tirado.', 'ok');
     return;
   }

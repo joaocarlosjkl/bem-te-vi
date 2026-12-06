@@ -626,6 +626,27 @@ def busca_varios_termos_local_e_estrelas(d):
     raw, jpg = dict(so_pardal, caminho="C:/x/a.CR3"), dict(so_pardal, caminho="C:/x/b.JPG")  # tipo de arquivo
     assert C.casa_busca(raw, c(tipo="raw")) and not C.casa_busca(jpg, c(tipo="raw"))
     assert C.casa_busca(jpg, c(tipo="jpg")) and not C.casa_busca(raw, c(tipo="jpg")) and C.casa_busca(raw, c(tipo="video"))
+    # 2+ espécies: duas aves da MESMA espécie não contam
+    dois_pardais = foto(PARDAL, aves=2, extras={"2": {"status": "confirmada", "cientifico": PARDAL[0], "nome": PARDAL[1]}})
+    assert C.casa_busca(duas, c(especies=True)) and not C.casa_busca(so_pardal, c(especies=True))
+    assert not C.casa_busca(dois_pardais, c(especies=True)) and C.casa_busca(dois_pardais, c(varias=True))
+
+
+@teste
+def colar_copia_com_xmp_sem_sobrescrever(d):
+    """Colar: a foto vai com o .xmp; o original fica; colar de novo na mesma pasta vira _2; pasta não é colada."""
+    import descartar
+    origem, destino = d / "origem", d / "destino"
+    origem.mkdir(); destino.mkdir()
+    f = raw_falso(origem, "foto.CR3")
+    (origem / "foto.xmp").write_text("tags", encoding="utf-8")
+    (origem / "notas.txt").write_text("n", encoding="utf-8")
+    r = descartar.colar([f, origem / "notas.txt"], destino)
+    assert r["fotos"] == [destino / "foto.CR3"] and r["outros"] == 1 and not r["erros"]
+    assert (destino / "foto.xmp").read_text(encoding="utf-8") == "tags" and f.exists()
+    r = descartar.colar([f, origem / "foto.xmp", origem], destino)  # o .xmp junto não duplica; a pasta não vai
+    assert r["fotos"] == [destino / "foto_2.CR3"] and r["outros"] == 0 and r["erros"]
+    assert (destino / "foto_2.xmp").exists() and sha(destino / "foto.CR3") == sha(f)
 
 
 @teste
