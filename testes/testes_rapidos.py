@@ -594,9 +594,10 @@ def especie_das_tags_antigas_e_novas(d):
 
 # ---------------------------------------------------------------- busca
 
-def foto(esp=None, sug=None, estrelas=None, local="Leandro Ferreira - MG", extras=None, aves=1, decisao=True):
+def foto(esp=None, sug=None, estrelas=None, local="Leandro Ferreira - MG", extras=None, aves=1, decisao=True, marcada=True):
     d = {"status": "confirmada", "cientifico": esp[0], "nome": esp[1], "familia": esp[2], "ordem": esp[3]} if esp and decisao else None
-    lista = [{"id": "1", "sugestoes": [sug] if sug else []}] + [{"id": str(i + 2), "sugestoes": []} for i in range(aves - 1)]
+    cx = [0.1, 0.1, 0.5, 0.5] if marcada else None
+    lista = [{"id": "1", "caixa": cx, "sugestoes": [sug] if sug else []}] + [{"id": str(i + 2), "caixa": cx, "sugestoes": []} for i in range(aves - 1)]
     return {"decisao": d, "aves": lista, "decisoes_extras": extras or {}, "estrelas": estrelas, "estrelas_xmp": None,
             "local_usado": {"rotulo": local, "municipio": local.split(" - ")[0], "uf_nome": "Minas Gerais", "uf": "MG"}}
 
@@ -625,6 +626,8 @@ def busca_varios_termos_local_e_estrelas(d):
     pend = foto(decisao=False, sug={"cientifico": PARDAL[0], "nome": PARDAL[1], "familia": PARDAL[2], "ordem": PARDAL[3]})
     assert C.casa_busca(pend, c(texto="pardal")) and not C.casa_busca(pend, c(texto="pardal", situacao="confirmadas"))
     assert C.casa_busca(pend, c(situacao="pendentes")) and not C.casa_busca(duas, c(situacao="pendentes"))
+    nada = foto(decisao=False, marcada=False, sug={"cientifico": PARDAL[0], "nome": PARDAL[1]})  # sem marcação: nada a fazer
+    assert not C.casa_busca(nada, c(situacao="pendentes")) and not C.casa_busca(nada, c(situacao="confirmadas"))
     raw, jpg = dict(so_pardal, caminho="C:/x/a.CR3"), dict(so_pardal, caminho="C:/x/b.JPG")  # tipo de arquivo
     assert C.casa_busca(raw, c(tipo="raw")) and not C.casa_busca(jpg, c(tipo="raw"))
     assert C.casa_busca(jpg, c(tipo="jpg")) and not C.casa_busca(raw, c(tipo="jpg")) and C.casa_busca(raw, c(tipo="video"))

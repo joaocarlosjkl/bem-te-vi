@@ -198,7 +198,9 @@ def casa_busca(f: dict, c: dict) -> bool:
         if ext not in (catalogo.EXT_RAW if tipo == "raw" else catalogo.EXT_JPG):
             return False
     decidida = bool(f.get("decisao"))
-    if (c["situacao"] == "confirmadas" and not decidida) or (c["situacao"] == "pendentes" and decidida):
+    # pendente = tem ave marcada e ainda sem decisão (foto sem nenhuma marcação não precisa de nada)
+    marcada = any(a.get("caixa") for a in (f.get("aves") or [{"caixa": f.get("caixa")}]))
+    if (c["situacao"] == "confirmadas" and not decidida) or (c["situacao"] == "pendentes" and (decidida or not marcada)):
         return False
     n = c.get("estrelas")
     if n is not None:

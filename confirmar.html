@@ -32,6 +32,8 @@ input::placeholder{color:var(--fraco)}
 .lateral.recolhida > *:not(.bt-lat){display:none !important}
 .lateral.recolhida .bt-lat{display:block}
 .campo-peq{padding:7px 10px;font-size:13px}
+/* Foto sem nenhuma marcação: nada a decidir (sem sugestões nem busca) */
+aside.sem-marc #rotSug,aside.sem-marc #sugestoes,aside.sem-marc #blocoRecentes,aside.sem-marc label.busca,aside.sem-marc #btSeq{display:none !important}
 /* Abas na borda esquerda: cada uma troca o painel da esquerda (clicar na aberta recolhe) */
 .abas{width:34px;flex-shrink:0;border-right:1px solid var(--borda);display:flex;flex-direction:column;gap:2px;padding-top:6px;background:var(--fundo)}
 .abas button{background:none;border:0;border-left:3px solid transparent;color:var(--sub);padding:12px 0;font-size:13px;writing-mode:vertical-rl;transform:rotate(180deg);display:flex;align-items:center;gap:6px;cursor:pointer}
@@ -261,10 +263,10 @@ aside{flex:1 1 300px;min-width:0;max-width:400px;display:flex;flex-direction:col
 .sug .ok{flex-shrink:0;width:28px;height:28px;border-radius:7px;border:1px solid var(--borda2);background:transparent;color:var(--fraco);font-size:14px;font-weight:700;cursor:pointer}
 .sug.apagada{opacity:.45}
 .sug.apagada:hover{opacity:.85}
-.aviso-sem-ave{display:flex;flex-direction:column;gap:4px;padding:12px 14px;border-radius:10px;background:var(--ambar-bg);border:1px solid var(--ambar);color:var(--ambar);font-size:13px;margin-bottom:4px}
-.aviso-sem-ave b{font-size:15px}
-.aviso-sem-ave span{color:var(--ambar-txt)}
-/* Respostas "Sem ave" e "Ave não identificada": na lista, menores */
+.aviso-sem-ave{display:flex;flex-direction:column;gap:4px;padding:12px 14px;border-radius:10px;background:var(--card);border:1px solid var(--borda2);color:var(--txt);font-size:13px;margin-bottom:4px}
+.aviso-sem-ave b{font-size:14px}
+.aviso-sem-ave span{color:var(--sub)}
+/* Resposta "Ignorar": na lista, menor */
 .sug.esp{padding:4px 10px;font-size:12px}
 .sug.esp .tecla{width:20px;height:20px;font-size:10px}
 .sug.esp .ok{width:24px;height:24px;font-size:12px}
@@ -578,8 +580,8 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
 
       <div class="col">
         <div class="aviso-sem-ave" id="avisoSemAve" hidden>
-          <b>🚫 Nenhuma ave detectada</b>
-          <span><kbd>Enter</kbd> = Sem ave. Se houver ave, escolha uma sugestão abaixo ou inclua uma marcação (botão direito na foto).</span>
+          <b>Nenhuma ave marcada nesta foto</b>
+          <span>Não precisa fazer nada. Se houver uma ave, clique com o botão direito na foto → ✏️ Incluir marcação.</span>
         </div>
         <div class="rot" id="rotSug">Sugestões</div>
         <div class="col" id="sugestoes"></div>
@@ -820,10 +822,10 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <li>Se houver versão nova, o programa baixa, fecha e abre a instalação. Suas fotos e tudo o que ele já sabe ficam como estão.</li></ul></section>
     <section><h3>Cores das bolinhas</h3><ul class="cores">
       <li><span class="ponto" style="background:#7fd4a8"></span> confirmada</li>
-      <li><span class="ponto" style="background:#7aa7e0"></span> sem ave</li>
-      <li><span class="ponto" style="background:#e8eaec"></span> espécie desconhecida</li>
-      <li><span class="ponto" style="background:#f0c27a"></span> precisa confirmar</li>
-      <li><span class="ponto" style="background:#4a4f55"></span> pendente</li></ul></section>
+      <li><span class="ponto" style="background:#9aa1a8"></span> ignorada</li>
+      <li><span class="ponto" style="background:#ec8b8b"></span> rejeitada</li>
+      <li><span class="ponto" style="background:#4a4f55"></span> pendente</li>
+      <li><span class="ponto" style="background:transparent;box-shadow:inset 0 0 0 1px #6c737a"></span> sem marcação (nada a fazer)</li></ul></section>
   </div>
   <h3 class="atalhos-tit">Atalhos do teclado</h3>
   <div class="atalhos">
@@ -835,8 +837,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     <div><kbd>4</kbd> digitar a espécie</div>
     <div><kbd>5</kbd>–<kbd>7</kbd> recentes</div>
     <div><kbd>F</kbd> espécie fora da lista</div>
-    <div><kbd>0</kbd> sem ave</div>
-    <div><kbd>N</kbd> espécie desconhecida</div>
+    <div><kbd>I</kbd> ignorar (não identificar agora)</div>
     <div><kbd>A</kbd> trocar de ave</div>
     <div><kbd>H</kbd> esconder as marcações</div>
     <div><kbd>?</kbd> conferir depois</div>
@@ -864,8 +865,8 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
 
 <script>
 const $ = id => document.getElementById(id);
-const COR = { confirmada: '#7fd4a8', precisa_confirmar: '#f0c27a', nao_identificado: '#e8eaec', sem_ave: '#7aa7e0', rejeitada: '#ec8b8b', ignorada: '#9aa1a8' };
-const ROTULO = { sem_ave: 'Sem ave', nao_identificado: 'Espécie desconhecida', precisa_confirmar: 'Precisa confirmar', rejeitada: 'Rejeitada', ignorada: 'Ignorada' };
+const COR = { confirmada: '#7fd4a8', precisa_confirmar: '#f0c27a', nao_identificado: '#9aa1a8', sem_ave: '#7aa7e0', rejeitada: '#ec8b8b', ignorada: '#9aa1a8' };
+const ROTULO = { sem_ave: 'Sem ave', nao_identificado: 'Ignorada', precisa_confirmar: 'Precisa confirmar', rejeitada: 'Rejeitada', ignorada: 'Ignorada' };
 const FONTE = { gps: 'pelo GPS da foto', 'nome do arquivo': 'pelo nome dos arquivos', digitado: 'escolhido por você', herdado: 'herdado da pasta de cima' };
 let E = null, atual = 0, escolha = null, resultadosBusca = [], ativoBusca = -1;
 let modo = 'uma', sel = new Set(), ultimoClique = null, usarSeq = true, gradeFeita = false;
@@ -937,7 +938,7 @@ async function carregar(semFiltro) {
   await carregarVids();
   const L = E.local;
   $('candidatas').textContent = L ? `Candidatas: espécies com registros em ${L.uf} (GBIF); se não achar, Brasil` : 'Candidatas: espécies com registros no Brasil (GBIF)';
-  const p = E.fotos.findIndex(f => !f.decisao && !f.erro);
+  const p = E.fotos.findIndex(pendente);
   atual = p >= 0 ? p : 0;
   fotoDaAve = -1;
   montarFila();
@@ -1026,7 +1027,7 @@ function filtrarPasta(caminhos) {
   if (caminhos === null) { if (!E.todas) return; E.fotos = E.todas; delete E.todas; }
   else { if (!E.todas) E.todas = E.fotos; const s = new Set(caminhos); E.fotos = E.todas.filter(f => s.has(f.caminho)); }
   sel.clear(); ultimoClique = null; gradeFeita = false; $('mosaico').innerHTML = '';
-  const p = E.fotos.findIndex(f => !f.decisao && !f.erro);
+  const p = E.fotos.findIndex(pendente);
   atual = p >= 0 ? p : 0;
   montarFila(); trocarModo(modo);
 }
@@ -1184,7 +1185,7 @@ function htmlNo(n, raiz) {
 }
 function desenharArvore() {
   if (E && E.identificada && C.atual && !E.subpastas && !E.busca) {  // contagem da pasta aberta sempre em dia
-    const todas = E.todas || E.fotos, n = todas.filter(f => f.decisao).length;
+    const todas = E.todas || E.fotos, n = todas.filter(f => !pendente(f)).length;  // resolvidas (decididas ou sem marcação)
     [C.raizes, ...filhos.values()].flat().forEach(x => { if (mesma(x.caminho, C.atual)) { x.decididas = n; x.identificada = true; x.fotos = Math.max(x.fotos, todas.length); } });
   }
   if ($('buscaPasta').value.trim().length >= 2) return;  // mostrando os resultados da busca
@@ -2307,7 +2308,7 @@ async function refazerIdentificacao() {
   const L = E.local, manter = E.local_manual ? E.local_manual.rotulo : (L && L.fonte === 'digitado' ? L.rotulo : '');
   const novas = (E.fotos_no_disco || 0) - E.fotos.length;
   const texto = (novas > 0 ? `• Inclui ${novas} foto(s) que entraram na pasta depois.\n` : '') +
-    `• As decisões já feitas (confirmadas, sem ave…) são mantidas.\n` +
+    `• As decisões já feitas (confirmadas, ignoradas…) são mantidas.\n` +
     `• As sugestões e as sequências são refeitas.\n` +
     `\nLeva cerca de 1,5 s por foto; dá para pausar no menu à esquerda. Enquanto isso, pode continuar confirmando.`;
   const html = `<b style="color:var(--txt)">📍 Local das fotos</b>` + seletorLocal('rf') +
@@ -2496,14 +2497,17 @@ function comXmp(ops, al) {
 }
 
 /* ---------- Foto em que o YOLO não achou nenhuma ave ---------- */
-// Nenhum quadrado automático (e nenhum à mão): a sugestão veio da foto inteira, provavelmente sem ave
-const semDeteccao = f => !!f && !f.erro && f.conf_deteccao == null && !avesDe(f).some(a => a.caixa);
-let padraoSemAve = false;  // nesta foto, "Sem ave" vem escolhido (Enter = Sem ave)
+// Foto sem nenhuma marcação (nenhuma ave achada, nenhuma à mão): não precisa de nada (não fica pendente).
+// O antigo "Sem ave" saiu do programa; decisões "sem ave" antigas continuam valendo como estão.
+const temMarcacao = f => !!f && avesDe(f).some(a => a.caixa);
+const semDeteccao = f => !!f && !f.erro && !temMarcacao(f);
+const pendente = f => !!f && !f.decisao && !f.erro && temMarcacao(f);
+let padraoSemAve = false;  // (antigo) não é mais usado: fica sempre false
 function calcPadraoSemAve() {
   const f = modo === 'uma' && E.fotos[atual];
-  const d = f && f.decisao;
-  padraoSemAve = !!f && !outraAve() && semDeteccao(f) && !(d && d.status === 'confirmada');
-  $('avisoSemAve').hidden = !padraoSemAve;
+  const nada = !!f && !outraAve() && semDeteccao(f);
+  $('avisoSemAve').hidden = !nada;
+  $('avisoSemAve').closest('aside').classList.toggle('sem-marc', nada);
 }
 
 /* ---------- Várias aves na mesma foto (ave 1 = a maior, a principal) ---------- */
@@ -2555,10 +2559,9 @@ function recentes() {
 function padrao() {
   const al = alvos();
   if (!al.length) return null;
-  // Já respondida como "Sem ave" / "Ave não identificada": essa resposta aparece marcada
+  // Já ignorada (ou "espécie desconhecida", das versões antigas): "Ignorar" aparece marcada
   const dsp = al.map(i => outraAve() ? decAve(E.fotos[atual], aveAtual) : E.fotos[i].decisao);
-  if (dsp.every(d => d && ['sem_ave', 'nao_identificado'].includes(d.status) && d.status === dsp[0].status)) return especial(dsp[0].status);
-  if (padraoSemAve) return especial('sem_ave');  // nenhuma ave detectada: "Sem ave" vem escolhida
+  if (dsp.every(d => d && ['ignorada', 'nao_identificado'].includes(d.status))) return especial('ignorada');
   if (outraAve()) {
     const d = decAve(E.fotos[atual], aveAtual);
     return d && d.status === 'confirmada' ? deDecisao(d) : (OPS.find(o => !o.fora) || OPS[0] || null);
@@ -2667,21 +2670,27 @@ function montarFila() {
   pintarFila();
 }
 
+/* Bolinha da foto: cor da decisão; pendente = cinza; sem marcação = só o contorno (nada a fazer) */
+function pintarPonto(el, f) {
+  const d = f.decisao, nada = !d && semDeteccao(f);
+  el.style.background = d ? COR[d.status] : nada ? 'transparent' : '#4a4f55';
+  el.style.boxShadow = nada ? 'inset 0 0 0 1px #6c737a' : '';
+}
 function pintarFila() {
   agendarTags();  // decisão, estrelas ou gravação mudaram: o painel de tags acompanha
   document.querySelectorAll('.mini').forEach((b, i) => {
     const d = E.fotos[i].decisao;
-    b.querySelector('.ponto').style.background = d ? COR[d.status] : '#4a4f55';
+    pintarPonto(b.querySelector('.ponto'), E.fotos[i]);
     b.classList.toggle('atual', i === atual && vidAtual == null);
     b.classList.toggle('conferir', !!E.fotos[i].conferir);
   });
   document.querySelectorAll('.vmini').forEach(b => b.classList.toggle('atual', +b.dataset.v === vidAtual));
-  const feitas = E.fotos.filter(f => f.decisao).length;
+  const np = E.fotos.filter(pendente).length, pend = `${np} pendente${np === 1 ? '' : 's'}`;
   $('contador').textContent = modo === 'uma' && vidAtual != null
-    ? `Vídeo ${vidAtual + 1} de ${vidsNaTela().length} · ${feitas} de ${E.fotos.length} fotos decididas`
+    ? `Vídeo ${vidAtual + 1} de ${vidsNaTela().length} · ${pend}`
     : modo === 'uma'
-    ? `Foto ${atual + 1} de ${E.fotos.length} · ${feitas} decididas`
-    : `${sel.size} selecionada(s) · ${feitas} de ${E.fotos.length} decididas`;
+    ? `Foto ${atual + 1} de ${E.fotos.length} · ${pend}`
+    : `${sel.size} selecionada(s) · ${pend}`;
   desenharGravar();
 }
 /* Botão de gravar: com a gravação na hora ligada, só aparece se algo não foi gravado */
@@ -3151,9 +3160,14 @@ function painel() {
     al.length > 1 ? `Sugestões (média das ${al.length} fotos)` : nAves > 1 ? 'Sugestões da ave 1 (a maior)' : 'Sugestões desta foto';
   desenharSugestoes();
   const aveMao = modo === 'uma' && f0 && avesDe(f0)[aveAtual - 1].manual;
-  if (aveMao) $('sugestoes').innerHTML = `<div class="sub">Ave marcada à mão: digite o nome em “Outra espécie” (tecla 4).
-    <button type="button" class="link" id="btApagarAve">apagar marcação</button></div>`;
-  if (aveMao) $('btApagarAve').onclick = () => apagarQuadrado();
+  if (aveMao) {  // ave à mão: aviso no lugar do "Sem sugestões" (o "Ignorar" continua embaixo)
+    const nota = document.createElement('div');
+    nota.className = 'sub';
+    nota.innerHTML = 'Ave marcada à mão: digite o nome em “Outra espécie” (tecla 4). <button type="button" class="link" id="btApagarAve">apagar marcação</button>';
+    const vazio = $('sugestoes').querySelector(':scope > .sub');
+    vazio ? vazio.replaceWith(nota) : $('sugestoes').prepend(nota);
+    $('btApagarAve').onclick = () => apagarQuadrado();
+  }
 
   REC = recentes();
   $('blocoRecentes').hidden = !REC.length;
@@ -3165,7 +3179,7 @@ function painel() {
   const si = $('seqInfo');
   $('btSeq').hidden = true;
   if (modo === 'uma' && s) {
-    const k = idxSeq(atual), pend = k.filter(i => !E.fotos[i].decisao && !E.fotos[i].erro);
+    const k = idxSeq(atual), pend = k.filter(i => pendente(E.fotos[i]));
     si.innerHTML = `<span>Sequência: foto ${k.indexOf(atual) + 1} de ${k.length} · ${pend.length} pendente(s)</span>
       <button type="button" class="link" id="btTrocaSug">${usarSeq ? 'ver sugestões só desta foto' : 'ver sugestões da sequência'}</button>`;
     $('btTrocaSug').onclick = () => { usarSeq = !usarSeq; painel(); };
@@ -3203,13 +3217,13 @@ function painel() {
 
 /* Sugestões: clicar no nome escolhe (a etiqueta na foto muda); o ✓ confirma.
    Espécie escolhida pela busca ou pelas Recentes aparece no topo, também com ✓. */
-/* Respostas que não são espécie: entram na mesma lista, menores. Na 2ª, 3ª ave "Sem ave" vira "Não é ave". */
-const especial = (st, k = aveAtual) => ({ especial: st, nome: st === 'sem_ave' ? (k > 1 && modo === 'uma' ? 'Não é ave' : 'Sem ave') : 'Ave, espécie desconhecida' });
+/* Resposta que não é espécie: "Ignorar" (não identificar agora), na mesma lista, menor */
+const especial = st => ({ especial: 'ignorada', nome: 'Ignorar' });
 function linhaEspecial(st) {
-  const o = especial(st), tecla = st === 'sem_ave' ? '0' : 'N';
-  return `<div class="sug esp" data-e="${st}" role="button" tabindex="-1">
-    <span class="tecla">${tecla}</span><span class="nomes"><b>${esc(o.nome)}</b></span>
-    <button type="button" class="ok" title="Confirmar: ${esc(o.nome)}">✓</button></div>`;
+  const o = especial(st);
+  return `<div class="sug esp" data-e="ignorada" role="button" tabindex="-1" title="Ignorar (I): não quero identificar agora. Vai para Ignoradas, na aba Aves.">
+    <span class="tecla">I</span><span class="nomes"><b>⊘ ${esc(o.nome)}</b> <span class="xmp" style="display:inline">não identificar agora</span></span>
+    <button type="button" class="ok" title="Ignorar esta ave">✓</button></div>`;
 }
 
 function desenharSugestoes() {
@@ -3229,13 +3243,10 @@ function desenharSugestoes() {
       <button type="button" class="ok" data-ok="${i}" title="Confirmar ${esc(maiusc(o.nome))}">✓</button>
     </div>`;
   const especies = (extra ? linha(extra, -1, '•') : '') + OPS.map((o, i) => linha(o, i, o.fora ? 'F' : i + 1)).join('');
-  if (!especies && outraAve() && avesDe(E.fotos[atual])[aveAtual - 1].manual) return;  // ave à mão: texto próprio
   const temAlvo = alvos().length > 0;
-  // Sem ave detectada: "Sem ave" sobe para o topo (e vem escolhida); senão fica embaixo, com a outra resposta
-  const html = padraoSemAve
-    ? linhaEspecial('sem_ave') + '<div class="sep-resp">ou, se houver ave:</div>' + especies + linhaEspecial('nao_identificado')
+  const html = semDeteccao(E.fotos[atual]) && modo === 'uma' && !outraAve() ? ''
     : (especies || '<div class="sub">Sem sugestões. Digite o nome em “Outra espécie”.</div>')
-      + (temAlvo ? '<div class="sep-resp">ou:</div>' + linhaEspecial('nao_identificado') + linhaEspecial('sem_ave') : '');
+      + (temAlvo ? '<div class="sep-resp">ou:</div>' + linhaEspecial('ignorada') : '');
   $('sugestoes').innerHTML = html;
   const deI = b => b.dataset.e ? especial(b.dataset.e) : (+b.dataset.i === -1 ? extra : OPS[+b.dataset.i]);
   $('sugestoes').querySelectorAll('.sug').forEach(b => b.onclick = e => {
@@ -3248,7 +3259,7 @@ function desenharSugestoes() {
 /* Fotos que o botão "Confirmar na sequência" pega: as pendentes da sequência + a atual */
 function alvosSeq() {
   if (!seqDe(atual)) return [atual];
-  return idxSeq(atual).filter(i => i === atual || (!E.fotos[i].decisao && !E.fotos[i].erro));
+  return idxSeq(atual).filter(i => i === atual || pendente(E.fotos[i]));
 }
 
 /* ---------- Estrelas (0 a 5) ---------- */
@@ -3340,13 +3351,13 @@ function marcarEscolha() {
   $('btSeq').disabled = !escolha;
   $('btConferir').disabled = !n;
   $('ajuda').innerHTML = modo === 'uma'
-    ? '<kbd>1</kbd>–<kbd>3</kbd> escolher · <kbd>5</kbd>–<kbd>9</kbd> recentes · <kbd>4</kbd> digitar outra · <kbd>Enter</kbd> confirmar · <kbd>Shift</kbd>+<kbd>Enter</kbd> confirmar a sequência · <kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>5</kbd> estrelas · <kbd>0</kbd> sem ave · <kbd>N</kbd> espécie desconhecida · <kbd>?</kbd> conferir depois · <kbd>←</kbd> <kbd>→</kbd> anterior/próxima · <kbd>A</kbd> outra ave da foto · <kbd>H</kbd> esconder/mostrar marcações · <kbd>Ctrl</kbd>+<kbd>Z</kbd> desfazer · <kbd>Del</kbd> deletar · <kbd>G</kbd> grade'
-    : '<kbd>1</kbd>–<kbd>3</kbd> escolher · <kbd>5</kbd>–<kbd>9</kbd> recentes · <kbd>4</kbd> digitar outra · <kbd>Enter</kbd> confirmar as selecionadas · <kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>5</kbd> estrelas · <kbd>0</kbd> sem ave · <kbd>N</kbd> espécie desconhecida · <kbd>?</kbd> conferir depois · <kbd>Ctrl</kbd>+<kbd>Z</kbd> desfazer · <kbd>Del</kbd> deletar · <kbd>Esc</kbd> limpar seleção · <kbd>G</kbd> uma foto';
+    ? '<kbd>1</kbd>–<kbd>3</kbd> escolher · <kbd>5</kbd>–<kbd>9</kbd> recentes · <kbd>4</kbd> digitar outra · <kbd>Enter</kbd> confirmar · <kbd>Shift</kbd>+<kbd>Enter</kbd> confirmar a sequência · <kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>5</kbd> estrelas · <kbd>I</kbd> ignorar · <kbd>?</kbd> conferir depois · <kbd>←</kbd> <kbd>→</kbd> anterior/próxima · <kbd>A</kbd> outra ave da foto · <kbd>H</kbd> esconder/mostrar marcações · <kbd>Ctrl</kbd>+<kbd>Z</kbd> desfazer · <kbd>Del</kbd> deletar · <kbd>G</kbd> grade'
+    : '<kbd>1</kbd>–<kbd>3</kbd> escolher · <kbd>5</kbd>–<kbd>9</kbd> recentes · <kbd>4</kbd> digitar outra · <kbd>Enter</kbd> confirmar as selecionadas · <kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>5</kbd> estrelas · <kbd>I</kbd> ignorar · <kbd>?</kbd> conferir depois · <kbd>Ctrl</kbd>+<kbd>Z</kbd> desfazer · <kbd>Del</kbd> deletar · <kbd>Esc</kbd> limpar seleção · <kbd>G</kbd> uma foto';
 }
 
 /* "Só pendentes" ligado: foto decidida sai da tela na hora (fica a próxima pendente). true = tirou alguma */
 /* Botão direito na pasta → Confirmar todas as pendentes: cada foto com a resposta que a tela mostraria
-   escolhida (a já confirmada na sequência, a das tags, a 1ª sugestão; "Sem ave" se nenhuma ave foi detectada).
+   escolhida (a já confirmada na sequência, a das tags, a 1ª sugestão). Foto sem marcação fica de fora.
    Só a ave principal; as outras aves da foto continuam pendentes. */
 async function confirmarTodas() {
   const salvo = { modo, atual, aveAtual, fotoDaAve };
@@ -3355,7 +3366,7 @@ async function confirmarTodas() {
   try {
     modo = 'uma'; aveAtual = 1;
     E.fotos.forEach((f, i) => {
-      if (f.decisao || f.erro) return;
+      if (!pendente(f)) return;
       atual = i; calcPadraoSemAve(); OPS = opcoes();
       const p = padrao();
       if (!p) return;
@@ -3366,7 +3377,7 @@ async function confirmarTodas() {
   } finally { modo = salvo.modo; atual = salvo.atual; aveAtual = salvo.aveAtual; fotoDaAve = salvo.fotoDaAve; }
   if (!n) { mostrar(); msg('Nenhuma foto pendente.', 'ok'); return; }
   const lista = [...grupos.values()].sort((a, b) => b.idx.length - a.idx.length);
-  const nome = p => p.especial ? (p.especial === 'sem_ave' ? 'Sem ave' : 'Ave, espécie desconhecida') : maiusc(p.nome);
+  const nome = p => p.especial ? 'Ignorar' : maiusc(p.nome);
   const extras = lista.reduce((s, g) => s + g.idx.filter(i => avesDe(E.fotos[i]).length > 1).length, 0);
   const html = `<p style="margin:0 0 8px">${n > 1 ? `As <b>${n}</b> fotos pendentes` : 'A foto pendente'}${E.todas ? ' (da lista filtrada)' : ''} vão ser confirmadas com a resposta que aparece escolhida em cada uma:</p>
     <div class="log" style="max-height:220px">${lista.slice(0, 15).map(g => `${g.idx.length} × ${esc(nome(g.p))}${g.p.desm || g.p.fora ? '   ⚠ vale conferir' : ''}`).join('\n')}${lista.length > 15 ? `\n… e mais ${lista.length - 15} espécie(s)` : ''}</div>
@@ -3395,7 +3406,7 @@ async function confirmarTodas() {
 
 function tirarDecididas() {
   if ($('bSit').value !== 'pendentes' || !E.todas) return false;
-  const resto = E.fotos.filter(f => !f.decisao);
+  const resto = E.fotos.filter(pendente);
   if (resto.length === E.fotos.length) return false;
   if (!resto.length) {  // acabaram as pendentes: volta a mostrar todas
     $('bSit').value = ''; buscar();
@@ -3475,11 +3486,11 @@ async function decidirOutraAve(status) {
 }
 
 async function decidir(status, idx) {
-  // A escolha pode ser uma resposta especial (Sem ave / Ave não identificada): confirmar = decidir isso
+  // A escolha pode ser a resposta especial (Ignorar): confirmar = decidir isso
   if (status === 'confirmada' && escolha && escolha.especial) status = escolha.especial;
   if (outraAve() && !idx) return decidirOutraAve(status);
-  idx = (idx || alvos()).filter(i => !E.fotos[i].erro);
-  if (!idx.length) return;
+  idx = (idx || alvos()).filter(i => !E.fotos[i].erro && (status === 'limpar' || temMarcacao(E.fotos[i])));
+  if (!idx.length) { if (status !== 'limpar') msg('Nenhuma ave marcada: não precisa fazer nada nesta foto.'); return; }
   const corpo = { arquivos: idx.map(i => E.fotos[i].arquivo), status };
   if (status === 'confirmada') {
     if (!escolha) return;
@@ -3498,7 +3509,7 @@ async function decidir(status, idx) {
     // A próxima pendente depois da última decidida fica selecionada (com "Só pendentes" a decidida sai da tela)
     const filtro = $('bSit').value === 'pendentes' && !!E.todas;
     const ult = Math.max(...idx);
-    const prox = (filtro || avancarAoConfirmar) ? E.fotos.slice(ult + 1).find(f => !f.decisao && !f.erro) : null;
+    const prox = (filtro || avancarAoConfirmar) ? E.fotos.slice(ult + 1).find(pendente) : null;
     if (filtro || avancarAoConfirmar) sel.clear();
     const t = tirarDecididas();
     if (prox) {
@@ -3518,7 +3529,7 @@ function proxima(soPendente) {
   const n = E.fotos.length;
   for (let k = 1; k <= n; k++) {
     const i = (atual + k) % n;
-    if (!soPendente || (!E.fotos[i].decisao && !E.fotos[i].erro)) { atual = i; mostrar(); return; }
+    if (!soPendente || pendente(E.fotos[i])) { atual = i; mostrar(); return; }
   }
   if (soPendente) { mostrar(); msg('Todas as fotos foram decididas.' + (gravarAuto ? '' : ' Clique em "Gravar tags" quando quiser.'), 'ok'); }
 }
@@ -3528,7 +3539,7 @@ function rotuloTile(f) {
   const d = f.decisao;
   if (d) return `<b>${esc(d.status === 'confirmada' ? maiusc(d.nome) : ROTULO[d.status])}</b>`;
   if (f.xmp_especie) return `<em>${esc(maiusc(f.xmp_especie.nome))} (XMP)</em>`;
-  if (semDeteccao(f)) return '<em style="color:var(--ambar)">Sem ave?</em>';
+  if (semDeteccao(f)) return '<em style="color:var(--fraco)">sem marcação</em>';
   const sq = f.grupo != null && E.sequencias[String(f.grupo)];
   const s = ((sq && sq.fotos.length > 1 ? sq.sugestoes : f.sugestoes) || [])[0];
   return `<em>${esc(s ? maiusc(s.nome) + '?' : (f.erro ? 'erro' : '—'))}</em>`;
@@ -3582,7 +3593,7 @@ function atualizarGrade() {
     t.classList.toggle('sel', sel.has(i));
     t.classList.toggle('atual', i === atual && !sel.size);
     t.querySelector('.marca').textContent = sel.has(i) ? '✓' : '';
-    t.querySelector('.ponto').style.background = d ? COR[d.status] : '#4a4f55';
+    pintarPonto(t.querySelector('.ponto'), f);
     t.querySelector('.nm').innerHTML = rotuloTile(f);
     t.querySelector('.st').innerHTML = estTile(f);
     t.querySelector('.ok-t').hidden = !!f.decisao || !sugTile(f);
@@ -3606,8 +3617,8 @@ $('segImg').addEventListener('click', e => {
 
 /* Espécie mostrada na miniatura de uma foto pendente (a que o ✓ confirma) */
 function sugTile(f) {
+  if (semDeteccao(f)) return null;  // sem marcação: nada a confirmar
   if (f.xmp_especie) return { ...f.xmp_especie, nome_pt: true };
-  if (semDeteccao(f)) return { semAve: true, nome: 'Sem ave' };  // nenhuma ave detectada
   const sq = f.grupo != null && E.sequencias[String(f.grupo)];
   return ((sq && sq.fotos.length > 1 ? sq.sugestoes : f.sugestoes) || [])[0] || null;
 }
@@ -3617,7 +3628,6 @@ $('mosaico').addEventListener('click', e => {
   e.stopImmediatePropagation();  // não mexe na seleção
   const i = +b.dataset.okt, s = sugTile(E.fotos[i]);
   if (!s) return;
-  if (s.semAve) { decidir('sem_ave', [i]); return; }
   escolha = s;
   decidir('confirmada', [i]);
 }, true);
@@ -3882,9 +3892,8 @@ document.addEventListener('keydown', e => {
   else if (k === 'Enter' && e.shiftKey && modo === 'uma') { if (escolha) decidir('confirmada', outraAve() ? undefined : alvosSeq()); e.preventDefault(); }
   else if ((k === 'h' || k === 'H') && modo === 'uma') alternarQuadros();
   else if ((k === 'a' || k === 'A') && modo === 'uma') { const n = avesDe(E.fotos[atual]).length; if (n > 1) trocarAve(aveAtual % n + 1); }
-  else if (k === 'Enter') { decidir(padraoSemAve && !escolha && modo === 'uma' ? 'sem_ave' : 'confirmada'); e.preventDefault(); }
-  else if (k === '0') { decidir('sem_ave'); e.preventDefault(); }
-  else if (k === 'n' || k === 'N') decidir('nao_identificado');
+  else if (k === 'Enter') { decidir('confirmada'); e.preventDefault(); }
+  else if (k === 'i' || k === 'I') decidir('ignorada');
   else if (k === '?') alternarConferir();
   else if (k === 'g' || k === 'G') trocarModo(modo === 'uma' ? 'grade' : 'uma');
   else if (k === 'Escape' && modo === 'grade') { sel.clear(); mostrar(); }
@@ -4120,7 +4129,7 @@ $('btGravar').onclick = async () => {
       </ol></div>`;
   if (v.programa_aberto) corpo += `<p class="aviso" style="font-size:14px;margin:12px 0 0">⚠ Há um <b>programa de fotos aberto</b> agora. Feche para poder gravar.</p>`;
   corpo += `<details class="detalhes-gravar"><summary>O que vai acontecer</summary><ul>
-      <li>Espécie, local e estrelas vão para as tags. Numa foto “sem ave”, só o local.</li>
+      <li>Espécie, local e estrelas vão para as tags.</li>
       <li>Tags de ave antigas dessas fotos (ex.: <b>Biota › Animais › Aves › …</b>) saem; as outras tags (locais, pessoas…) ficam.</li>
       <li><b>As fotos</b> (RAW e JPG) nunca são alteradas: as tags vão para o arquivo <b>foto.xmp</b> ao lado.</li>
       ${v.fazer_backup ? '<li>Antes, uma cópia do .xmp vai para a pasta <b>backup_xmp</b>.</li>'

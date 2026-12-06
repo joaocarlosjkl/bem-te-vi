@@ -99,7 +99,8 @@ como estão). Funciona a partir da 0.9.1; antes disso, instale a versão nova po
   confirmar várias de uma vez, "Só pendentes".
 - **Estrelas**: `Shift`+`1`–`5` (`Shift`+`0` tira). Lê as estrelas que já existem (do XMP ou de
   dentro da foto) e grava nos campos de estrelas mais usados.
-- **Sem ave** (`0`), **ave, espécie desconhecida** (`N`), **🚩 conferir depois** (`?`).
+- **⊘ Ignorar** (`I`): não identificar esta ave agora (fica em "Ignoradas", na aba Aves). **🚩 conferir depois** (`?`).
+- Foto sem nenhuma ave marcada não precisa de nada: não fica pendente. Se houver uma ave que o programa não achou, botão direito na foto → **✏️ Incluir marcação**.
 - **Busca e filtros**: `tuim`, `Psittacidae`, `pardal e rolinha` (as duas na mesma foto),
   `beija-flor em Leandro Ferreira` (espécie + local), tipo de arquivo (RAW, JPG, vídeos, áudios),
   estrelas ≥ = ≤, situação (confirmadas ou pendentes), **2+ espécies** (fotos com duas ou mais
@@ -161,7 +162,7 @@ Campos: `digiKam:TagsList`, `MicrosoftPhoto:LastKeywordXMP`, `lr:hierarchicalSub
   `Biota|Animais|Aves|…`), para não duplicar. As outras tags (locais, pessoas, eventos…) ficam.
 - Se a foto tiver também o sidecar `foto.CR3.xmp` (criado por alguns programas), fica um só: as tags
   dele (menos as de ave) passam para o `foto.xmp` e ele vai para a Lixeira.
-- Foto marcada "Sem ave" recebe só o local. Gravar só estrelas não mexe nas tags.
+- Gravar só estrelas não mexe nas tags.
 - Se a foto já tinha uma espécie nas tags, ela aparece como 1ª opção.
 - Rótulo próprio para a família (ex.: `Thraupidae (Sanhaços, Tiês, Saíras)`): preencha
   `familias.csv`.

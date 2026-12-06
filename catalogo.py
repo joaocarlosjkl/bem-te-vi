@@ -87,6 +87,28 @@ def fotos_fora(dados: Path) -> set[str]:
     return {c for c in _ler_json(dados / "descartadas.json", {}) if not os.path.exists(c)}
 
 
+_CACHE_SEM_MARCACAO = {}
+
+
+def sem_marcacao(dados: Path) -> set[str]:
+    """Fotos da pasta sem nenhuma marcação (nenhuma ave achada nem marcada à mão): não precisam de
+    decisão. Guardado pela data dos arquivos (o resultados.json pode ser grande)."""
+    arqs = [dados / "resultados.json", dados / "aves_manuais.json", dados / "aves_apagadas.json"]
+    chave = tuple(os.path.getmtime(a) if a.exists() else 0 for a in arqs)
+    c = _CACHE_SEM_MARCACAO.get(str(dados))
+    if c and c[0] == chave:
+        return c[1]
+    res, manuais, apagadas = _ler_json(arqs[0], {}), _ler_json(arqs[1], {}), _ler_json(arqs[2], {})
+    nada = set()
+    for f in res.get("fotos") or []:
+        aves = f.get("aves") or [{"caixa": f.get("caixa")}]
+        fora = set(apagadas.get(f["caminho"], []))
+        if not manuais.get(f["caminho"]) and not any(a.get("caixa") and str(i + 1) not in fora for i, a in enumerate(aves)):
+            nada.add(f["caminho"])
+    _CACHE_SEM_MARCACAO[str(dados)] = (chave, nada)
+    return nada
+
+
 def _resumo(caminho: str) -> dict:
     """Informações de uma pasta para a árvore: fotos, subpastas, se já foi identificada e quantas decididas."""
     fotos, tem_sub, pode_juntar = 0, False, False
@@ -107,7 +129,8 @@ def _resumo(caminho: str) -> dict:
         acessivel = False
     dados = pasta_dados(caminho)
     identificada = (dados / "resultados.json").exists()
-    decididas = len(_ler_json(dados / "confirmacoes.json", {}).keys() - fotos_fora(dados)) if identificada else 0
+    # "decididas" = resolvidas: com decisão ou sem nenhuma marcação (não precisam de nada)
+    decididas = len((_ler_json(dados / "confirmacoes.json", {}).keys() | sem_marcacao(dados)) - fotos_fora(dados)) if identificada else 0
     return {"caminho": normalizar(caminho), "nome": Path(caminho).name or caminho, "fotos": fotos,
             "tem_sub": tem_sub, "pode_juntar": pode_juntar, "identificada": identificada, "decididas": decididas, "acessivel": acessivel}
 
