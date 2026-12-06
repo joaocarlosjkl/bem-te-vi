@@ -136,6 +136,14 @@ como estão). Funciona a partir da 0.9.1; antes disso, instale a versão nova po
   para desligar a pergunta). Para trazer de volta: abra "Descartadas", botão direito na foto →
   "↩ Restaurar".
 - **Desfazer**: `Ctrl+Z` desfaz uma confirmação.
+- **Refazer a identificação** (botão direito na pasta): pergunta se mantém ou apaga as confirmações
+  da pasta. Apagando, as fotos voltam a ficar pendentes e a espécie sai também do `.xmp`
+  (estrelas, local e marcações à mão ficam).
+- **Cópia de segurança** (⚙ Configurações): escolha uma pasta (de preferência em outro disco ou na
+  nuvem) e o programa guarda lá, uma vez por dia, o que sabe das suas fotos: confirmações, marcações,
+  locais, lista de pastas (um arquivo pequeno; as fotos não vão). Para trazer de volta, por exemplo
+  depois de formatar o computador: instale, ⚙ → "Restaurar uma cópia". Se as fotos estiverem em
+  outro lugar, o programa pergunta onde estão agora. Prévias e recortes são refeitos das fotos.
 
 Os arquivos de trabalho (prévias, recortes, sugestões, decisões) ficam em `catalogo/`, dentro
 da pasta do programa. Nas pastas de fotos só entra o `foto.xmp`
@@ -191,6 +199,7 @@ RAW e JPG intocados, tags e estrelas, caminhos com acento, busca.
 - `revisao.py`: a aba Aves (as aves de todas as pastas).
 - `renomear.py`: renomear as fotos de uma pasta.
 - `descartar.py`: deletar, restaurar, mover (também para outro disco) e colar fotos (com os `.xmp`).
+- `copia.py`: cópia de segurança do catálogo (fazer, restaurar, reconectar pastas).
 - `atualizar.py`: "Verificar atualização" (procura a versão nova nas Releases deste repositório).
 - `bioclip_aves.py`: baixa do BioCLIP 2 só a parte das aves.
 - `janela.pyw`: a janela própria do programa.

@@ -314,13 +314,23 @@ def raizes(config: dict) -> list[dict]:
     return [_resumo(r) for r in config["raizes"]]
 
 
-def escolher_pasta_windows() -> str:
+def escolher_pasta_windows(titulo: str = "Bem-te-vi: escolha uma pasta de fotos") -> str:
     """Abre a janela do Windows para escolher uma pasta. Devolve '' se cancelar."""
-    codigo = ("import tkinter as tk; from tkinter import filedialog; r = tk.Tk(); r.withdraw(); "
-              "r.attributes('-topmost', True); print(filedialog.askdirectory(title='Bem-te-vi: escolha uma pasta de fotos') or '')")
-    r = subprocess.run([sys.executable, "-c", codigo], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    codigo = ("import sys, tkinter as tk; from tkinter import filedialog; r = tk.Tk(); r.withdraw(); "
+              "r.attributes('-topmost', True); print(filedialog.askdirectory(title=sys.argv[1]) or '')")
+    r = subprocess.run([sys.executable, "-c", codigo, titulo], capture_output=True, text=True, encoding="utf-8", errors="replace")
     escolhida = (r.stdout or "").strip()
     return normalizar(escolhida) if escolhida else ""
+
+
+def escolher_copia_windows() -> str:
+    """Janela do Windows para escolher um arquivo de cópia de segurança (.zip). '' se cancelar."""
+    codigo = ("import tkinter as tk; from tkinter import filedialog; r = tk.Tk(); r.withdraw(); "
+              "r.attributes('-topmost', True); print(filedialog.askopenfilename(title='Bem-te-vi: escolha a cópia de segurança', "
+              "filetypes=[('Cópia do Bem-te-vi', 'Bem-te-vi-copia-*.zip'), ('Arquivos zip', '*.zip')]) or '')")
+    r = subprocess.run([sys.executable, "-c", codigo], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    escolhido = (r.stdout or "").strip()
+    return normalizar(escolhido) if escolhido else ""
 
 
 # ---------- Renomear / mover pastas: o catálogo acompanha o caminho novo ----------

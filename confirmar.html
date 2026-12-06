@@ -746,6 +746,18 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     <div class="ajuda" style="margin-top:6px">A pasta “Descartadas” é criada dentro da pasta da foto. O arquivo .xmp vai junto.</div>
   </div>
   <div class="cfg-grupo" style="margin-top:12px">
+    <b>Cópia de segurança</b>
+    <div class="ajuda" style="margin:4px 0 6px">Guarda o que o programa sabe das suas fotos (confirmações, marcações, locais, pastas) num arquivo pequeno. As fotos não vão. Escolha uma pasta em outro disco ou na nuvem.</div>
+    <div class="ajuda" id="cpPasta" style="color:var(--txt);word-break:break-all"></div>
+    <div class="cfg-opcoes"><label><input type="checkbox" id="cfgCopiaAuto"> Fazer sozinho uma vez por dia (ao abrir o programa)</label></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
+      <button class="bt bt-peq" type="button" id="cpEscolher">📁 Escolher a pasta…</button>
+      <button class="bt bt-peq" type="button" id="cpFazer">💾 Fazer agora</button>
+      <button class="bt bt-peq" type="button" id="cpRestaurar">↩ Restaurar uma cópia…</button>
+    </div>
+    <div class="ajuda" id="cpInfo" style="margin-top:6px"></div>
+  </div>
+  <div class="cfg-grupo" style="margin-top:12px">
     <b>Ao abrir o programa</b>
     <div class="cfg-opcoes"><label><input type="checkbox" id="cfgBoasVindas"> Mostrar a tela de boas-vindas</label></div>
   </div>
@@ -811,6 +823,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <li>Botão direito na pasta: identificar, local, renomear, nova pasta e mais.</li>
       <li>Para mover, arraste a pasta ou as fotos para outra pasta do menu. Para outro disco também: aí é copiado e conferido antes (demora mais).</li>
       <li>Para colar fotos copiadas: <kbd>Ctrl</kbd>+<kbd>V</kbd>, ou botão direito na pasta → <b>📋 Colar aqui</b>.</li>
+      <li><b>♻️ Refazer a identificação</b> pergunta se mantém ou apaga as confirmações da pasta (apagando, a espécie sai também do .xmp).</li>
       <li><b>⧉</b> mostra junto as fotos das subpastas.</li>
       <li>Vídeos aparecem entre as fotos (▶). Todos juntos: 🎞, no alto.</li></ul></section>
     <section><h3>Tela</h3><ul>
@@ -825,6 +838,9 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <li>Com várias selecionadas na grade, deleta todas.</li>
       <li>Vão para a pasta “Descartadas” ou para a Lixeira: escolha em <b>⚙ Configurações</b>.</li>
       <li>Para trazer de volta: abra “Descartadas”, botão direito na foto → <b>↩ Restaurar</b>.</li></ul></section>
+    <section><h3>Cópia de segurança</h3><ul>
+      <li>Em <b>⚙ Configurações</b>, escolha uma pasta em outro disco ou na nuvem: o programa guarda lá, uma vez por dia, o que sabe das suas fotos.</li>
+      <li>Computador novo ou formatado: instale e use <b>↩ Restaurar uma cópia</b>. Se as fotos mudaram de lugar, ele pergunta onde estão.</li></ul></section>
     <section><h3>Atualizar</h3><ul>
       <li><b>🔄 Verificar atualização</b>, na Ajuda (<kbd>F1</kbd>) ou na tela de boas-vindas.</li>
       <li>Se houver versão nova, o programa baixa, fecha e abre a instalação. Suas fotos e tudo o que ele já sabe ficam como estão.</li></ul></section>
@@ -3798,6 +3814,7 @@ $('btConfig').onclick = () => {
   for (const r of document.querySelectorAll('#cfgDel input')) r.checked = r.value === delDestino();
   $('cfgDelPerguntar').checked = delPerguntar();
   $('dlgConfig').showModal();
+  desenharCopia();
 };
 $('cfgTema').addEventListener('change', e => { tema = e.target.value; salvarLS('bemtevi.tema', tema); aplicarTema(); });
 $('cfgGravar').addEventListener('change', e => { gravarAuto = e.target.checked; salvarLS('bemtevi.gravarSozinho', gravarAuto); desenharGravar(); });
@@ -3805,6 +3822,47 @@ $('cfgAvancar').addEventListener('change', e => { avancarAoConfirmar = e.target.
 $('cfgDel').addEventListener('change', e => salvarLS('bemtevi.delDestino', e.target.value));
 $('cfgDelPerguntar').addEventListener('change', e => salvarLS('bemtevi.delPerguntar', e.target.checked));
 $('cfgFechar').onclick = () => $('dlgConfig').close();
+
+/* Cópia de segurança (copia.py): pasta escolhida, automática 1x por dia, restaurar */
+const dataHora = iso => iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4) + ' ' + iso.slice(11, 16) : '';
+async function desenharCopia(texto) {
+  const r = await api('/api/copia', { acao: 'estado' });
+  $('cpPasta').textContent = r.pasta ? '📁 ' + r.pasta : 'Nenhuma pasta escolhida: as cópias ainda não estão sendo feitas.';
+  $('cfgCopiaAuto').checked = !!r.auto;
+  $('cfgCopiaAuto').disabled = $('cpFazer').disabled = !r.pasta;
+  $('cpInfo').textContent = texto || (r.ultima ? 'Última cópia: ' + dataHora(r.ultima) + '.' : '');
+}
+$('cpEscolher').onclick = async () => {
+  $('cpInfo').textContent = 'Escolha a pasta na janela do Windows…';
+  const r = await api('/api/copia', { acao: 'escolher' });
+  if (r.cancelado) return desenharCopia();
+  desenharCopia(r.ok ? `Cópia feita (${r.mb} MB). As próximas serão guardadas nessa pasta.` : '⚠ ' + (r.erro || 'Erro'));
+};
+$('cpFazer').onclick = async () => {
+  $('cpInfo').textContent = 'Fazendo a cópia…';
+  const r = await api('/api/copia', { acao: 'fazer' });
+  desenharCopia(r.ok ? `Cópia feita agora (${r.mb} MB).` : '⚠ ' + (r.erro || 'Erro'));
+};
+$('cfgCopiaAuto').addEventListener('change', e => api('/api/copia', { acao: 'auto', auto: e.target.checked }));
+$('cpRestaurar').onclick = async () => {
+  if (JOB && JOB.rodando) { avisar('Restaurar', 'Espere terminar a identificação.'); return; }
+  $('cpInfo').textContent = 'Escolha o arquivo da cópia na janela do Windows…';
+  const a = await api('/api/copia', { acao: 'escolher_arquivo' });
+  if (a.cancelado) return desenharCopia();
+  if (!a.ok) return desenharCopia('⚠ ' + (a.erro || 'Erro'));
+  const ok = await perguntar('Restaurar a cópia?', emHtml(`Cópia de ${dataHora(a.data)}, com ${a.raizes.length} pasta(s) no menu.\n\n` +
+    `O que o programa sabe hoje é trocado pelo que está na cópia. Nada se perde: o catálogo de agora fica guardado dentro da pasta do programa (catalogo, “antes_de_restaurar”).\n\nAs fotos não mudam.`), 'Restaurar');
+  if (!ok) return desenharCopia();
+  const r = await api('/api/copia', { acao: 'restaurar', arquivo: a.arquivo });
+  if (!r.ok) { avisar('Não restaurei', emHtml(r.erro || 'Erro')); return desenharCopia(); }
+  for (const velho of r.faltando || []) {  // pasta que mudou de lugar (outro disco, outro nome)
+    const nome = velho.split(String.fromCharCode(92)).pop();
+    const q = await perguntar('Pasta não encontrada', emHtml(`A pasta “${nome}” não está mais em:\n${velho}\n\nSe ela mudou de lugar (outro disco, outro nome), mostre onde está agora: o que o programa sabe dela vai junto.`), 'Mostrar onde está', 'Pular');
+    if (q) await api('/api/copia', { acao: 'reconectar', velho });
+  }
+  msg('Cópia restaurada.', 'ok');
+  setTimeout(() => location.reload(), 800);
+};
 
 /* Boas-vindas: abre junto com o programa; a caixinha (nela ou em Configurações) liga e desliga */
 function querBoasVindas() { return lerLS('bemtevi.boasVindas', true); }

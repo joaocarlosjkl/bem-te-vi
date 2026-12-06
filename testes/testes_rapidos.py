@@ -17,6 +17,7 @@ import sys
 import tempfile
 import time
 import traceback
+import zipfile
 from datetime import datetime
 from pathlib import Path
 
@@ -340,6 +341,55 @@ def refazer_com_apagar_tira_as_decisoes_e_a_especie_do_xmp(d):
     assert q._gravar(set(cams))["ok"]
     assert sorted(hs(Path(ca).with_suffix(".xmp"))) == sorted(arvore + ["Pessoas|Ana"]), "a espécie gravada não saiu"
     assert not q._a_gravar(), "ficou pendente depois de apagar"
+
+
+@teste
+def copia_de_seguranca_faz_restaura_e_reconecta(d):
+    """Cópia (sem prévias), "formatou" e as fotos voltaram em outro lugar: restaura, reconecta e
+    refaz a prévia e o recorte que faltam."""
+    import catalogo as K
+    import copia
+    antes = K.PASTA_CATALOGO, K.ARQ_CONFIG
+    K.PASTA_CATALOGO, K.ARQ_CONFIG = d / "cat", d / "cat" / "config.json"
+    try:
+        velha = d / "fotos" / "Viagem"
+        velha.mkdir(parents=True)
+        foto = jpg_de_teste(velha, "a.JPG")
+        V = K.normalizar(str(velha))
+        area = K.pasta_dados(V)
+        (area / "previas").mkdir(parents=True)
+        (area / "previas" / "a.jpg").write_bytes(b"x")
+        (area / "resultados.json").write_text(json.dumps({"pasta": V, "fotos": [
+            {"arquivo": "a.JPG", "caminho": str(foto), "previa": "previas/a.jpg", "recorte": "recortes/a.jpg",
+             "aves": [{"caixa": [0.1, 0.1, 0.6, 0.7], "recorte": "recortes/a.jpg", "sugestoes": []}]}]}), encoding="utf-8")
+        (area / "confirmacoes.json").write_text(json.dumps({str(foto): JOAO}), encoding="utf-8")
+        K.salvar_config({"raizes": [V], "ultima": V, "copia": {"pasta": str(d / "copias")}})
+        (d / "copias").mkdir()
+        r = copia.fazer(str(d / "copias"), "teste")
+        assert r["ok"], r
+        nomes = zipfile.ZipFile(r["arquivo"]).namelist()
+        assert any(n.endswith("confirmacoes.json") for n in nomes) and not any("previas" in n for n in nomes), nomes
+        assert not copia.fazer(str(K.PASTA_CATALOGO))["ok"], "cópia dentro do próprio catálogo"
+        # "formatou": catálogo some; as fotos voltam do backup em outro lugar
+        shutil.rmtree(K.PASTA_CATALOGO)
+        nova = d / "backup" / "Viagem 2025"
+        nova.parent.mkdir()
+        velha.rename(nova)
+        K.salvar_config({"raizes": [], "ultima": None, "copia": {"pasta": "X"}})
+        r = copia.restaurar(r["arquivo"])
+        assert r["ok"] and r["faltando"] == [V], r
+        assert K.ler_config()["copia"]["pasta"] == "X", "a pasta das cópias desta instalação mudou"
+        assert copia.reconectar(V, str(nova))["ok"]
+        N = K.normalizar(str(nova))
+        assert K.ler_config()["raizes"] == [N], K.ler_config()
+        area2 = K.pasta_dados(N)
+        dec = json.loads((area2 / "confirmacoes.json").read_text(encoding="utf-8"))
+        assert list(dec) == [str(nova / "a.JPG")], dec
+        assert C.refazer_imagem(area2, "previas/a.jpg") and C.refazer_imagem(area2, "recortes/a.jpg")
+        assert (area2 / "previas" / "a.jpg").stat().st_size > 100 and (area2 / "recortes" / "a.jpg").is_file()
+        assert not C.refazer_imagem(area2, "../fora.jpg")
+    finally:
+        K.PASTA_CATALOGO, K.ARQ_CONFIG = antes
 
 
 @teste

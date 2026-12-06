@@ -32,6 +32,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 import atualizar
 import catalogo
+import copia
 from taxonomia import Taxonomia, grava_dentro, gravar_xmp
 
 AQUI = Path(__file__).parent
@@ -244,7 +245,7 @@ FAZER_BACKUP = False
 # Versão única: aparece no título da janela, no cabeçalho, na Ajuda e no instalador (montar.ps1 lê daqui).
 # 0.9.N Beta: o N sobe a cada instalador publicado. O NOME do arquivo do instalador fica sempre
 # "Bem-te-vi-0.9-beta-instalador.exe" (só maior.menor), para o link de download não mudar. A 1.0 será a 1ª versão final.
-VERSAO = "0.9.3 Beta"
+VERSAO = "0.9.4 Beta"
 
 
 def ler_json(arq: Path, padrao):
@@ -339,6 +340,48 @@ def arquivos_copiados() -> list[str]:
 
 
 _GRANDES: dict = {}  # últimas imagens grandes (zoom), por caminho + data
+
+
+_IMG_TRAVA = threading.Lock()
+
+
+def refazer_imagem(area: Path, rel: str) -> bool:
+    """Prévia ou recorte que falta na área de uma pasta (catálogo restaurado de uma cópia de segurança,
+    que não leva as imagens): refaz da foto, igual à identificação. Devolve True se refez."""
+    rel = rel.replace(chr(92), "/")
+    if not rel.endswith(".jpg") or not rel.startswith(("previas/", "recortes/")):
+        return False
+    res = ler_json(area / "resultados.json", None)
+    if not res:
+        return False
+    foto = caixa = None
+    for f in res.get("fotos") or []:
+        if f.get("previa") == rel:
+            foto = f["caminho"]
+            break
+        a = next((a for a in (f.get("aves") or []) if a.get("recorte") == rel and a.get("caixa")), None)
+        if a or (f.get("recorte") == rel and f.get("caixa")):
+            foto, caixa = f["caminho"], (a or f)["caixa"]
+            break
+    if not foto or not os.path.isfile(foto):
+        return False
+    with _IMG_TRAVA:
+        dst = area / rel
+        if dst.is_file():  # outro pedido já refez
+            return True
+        from identificar import abrir_imagem
+        img = abrir_imagem(Path(foto))
+        if caixa:
+            img = img.crop((int(caixa[0] * img.width), int(caixa[1] * img.height),
+                            int(caixa[2] * img.width), int(caixa[3] * img.height)))
+            img.thumbnail((1024, 1024))
+        else:
+            img.thumbnail((1600, 1600))
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        tmp = dst.with_suffix(".tmp")
+        img.save(tmp, "JPEG", quality=90 if caixa else 85)
+        os.replace(tmp, dst)
+    return True
 
 
 def jpeg_grande(caminho: str) -> bytes:
@@ -1251,6 +1294,71 @@ class Catalogo:
         self.grav_erro = None  # {"n", "texto"}
         if self.config.get("ultima") and os.path.isdir(self.config["ultima"]):
             self.atual = Pasta(self.config["ultima"], self.tax)
+        self.copia_trava = threading.Lock()
+        if copia.precisa_fazer(copia.ajustes(self.config)):  # cópia de segurança automática: uma por dia
+            threading.Thread(target=self._fazer_copia, daemon=True).start()
+
+    # ---------- Cópia de segurança (copia.py) ----------
+    def _fazer_copia(self) -> dict:
+        if not self.copia_trava.acquire(blocking=False):
+            return {"ok": False, "erro": "Já estou fazendo uma cópia. Espere um pouco."}
+        try:
+            aj = copia.ajustes(self.config)
+            r = copia.fazer(aj["pasta"], VERSAO)
+            if r["ok"]:
+                self.config["copia"] = {**copia.ajustes(self.config), "ultima": r["data"]}
+                self._salvar()
+            return r
+        finally:
+            self.copia_trava.release()
+
+    def copia(self, d: dict):
+        acao, aj = d.get("acao"), copia.ajustes(self.config)
+        if acao == "estado":
+            return {"ok": True, **aj}
+        if acao == "escolher":
+            pasta = catalogo.escolher_pasta_windows("Bem-te-vi: pasta para as cópias de segurança")
+            if not pasta:
+                return {"ok": False, "cancelado": True}
+            self.config["copia"] = {**aj, "pasta": pasta}
+            self._salvar()
+            return self._fazer_copia()  # a 1ª já sai na hora
+        if acao == "auto":
+            self.config["copia"] = {**aj, "auto": bool(d.get("auto"))}
+            self._salvar()
+            return {"ok": True}
+        if acao == "fazer":
+            return self._fazer_copia()
+        if acao == "escolher_arquivo":
+            arq = catalogo.escolher_copia_windows()
+            if not arq:
+                return {"ok": False, "cancelado": True}
+            try:
+                info = copia.ler_info(arq)
+            except Exception:  # noqa: BLE001 — zip estragado, outro arquivo...
+                return {"ok": False, "erro": "Este arquivo não é uma cópia de segurança do Bem-te-vi."}
+            return {"ok": True, "arquivo": arq, "data": info.get("data"), "raizes": info.get("raizes", []),
+                    "versao": info.get("versao")}
+        if acao == "restaurar":
+            if self.job and self.job.get("rodando") or self.fila:
+                return {"ok": False, "erro": "Espere terminar a identificação antes de restaurar."}
+            if self.grav_fila or self.grav_agora:
+                return {"ok": False, "erro": "Espere terminar a gravação antes de restaurar."}
+            with self.copia_trava:
+                r = copia.restaurar(d.get("arquivo") or "")
+            if r.get("ok"):
+                self.config = catalogo.ler_config()
+                self.atual = None
+            return r
+        if acao == "reconectar":
+            velho = d.get("velho") or ""
+            novo = catalogo.escolher_pasta_windows(f"Bem-te-vi: onde está agora a pasta “{os.path.basename(velho)}”?")
+            if not novo:
+                return {"ok": False, "cancelado": True}
+            r = copia.reconectar(velho, novo)
+            self.config = catalogo.ler_config()
+            return {**r, "novo": novo}
+        return {"ok": False, "erro": "ação desconhecida"}
 
     def _salvar(self):
         with TRAVA:
@@ -2064,6 +2172,9 @@ def criar_handler(app: Catalogo):
                 if u.path.startswith("/cat/"):  # recortes de qualquer pasta (aba Aves: catálogo todo)
                     base = (catalogo.PASTA_CATALOGO / "pastas").resolve()
                     arq = (base / unquote(u.path[len("/cat/"):])).resolve()
+                    if base in arq.parents and not arq.is_file() and len(arq.relative_to(base).parts) > 2:
+                        partes = arq.relative_to(base).parts
+                        refazer_imagem(base / partes[0], "/".join(partes[1:]))
                     if base in arq.parents and arq.is_file():
                         return self._resp(200, arq.read_bytes(), mimetypes.guess_type(arq.name)[0] or "image/jpeg", "max-age=3600")
                     return self._resp(404, b"{}")
@@ -2078,6 +2189,8 @@ def criar_handler(app: Catalogo):
                 if u.path.startswith("/saida/") and app.atual:
                     base = app.atual.saida
                     arq = (base / unquote(u.path[len("/saida/"):])).resolve()
+                    if base in arq.parents and not arq.is_file():  # catálogo restaurado de uma cópia: refaz
+                        refazer_imagem(base, arq.relative_to(base).as_posix())
                     if base in arq.parents and arq.is_file():
                         tipo = mimetypes.guess_type(arq.name)[0] or "application/octet-stream"
                         # Imagens podem ficar no cache do navegador; o endereço leva a pasta e a
@@ -2135,6 +2248,7 @@ def criar_handler(app: Catalogo):
                                                  {"ok": True})[1],
                     "/api/decidir": lambda: self._pasta().decidir(d),
                     "/api/apagar_confirmacoes": lambda: app.apagar_confirmacoes(d),
+                    "/api/copia": lambda: app.copia(d),
                     "/api/gravar": lambda: self._pasta().gravar(d),
                     "/api/gravar_auto": lambda: app.gravar_auto(d),
                     "/api/local_foto": lambda: self._pasta().definir_local_foto(d),
