@@ -73,6 +73,13 @@ input::placeholder{color:var(--fraco)}
 .rcard .rtxt .rarq{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rcard .rtxt .rdata{color:var(--sub);font-size:11px}
 .rcard .rtxt .rloc{color:var(--azul);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rcard .rimg{position:relative}
+.rhov{position:absolute;left:6px;right:6px;bottom:6px;display:none;grid-template-columns:repeat(3,1fr);gap:4px}
+.rcard:hover:not(.tem-box) .rhov{display:grid}
+.rhov button{background:rgba(20,22,24,.88);border:1px solid var(--borda2);border-radius:6px;padding:5px 0;font-size:15px;cursor:pointer;color:#e8eaec}
+.rhov button:hover:not(:disabled){border-color:#fff}
+.rhov button:disabled{opacity:.4;cursor:default}
+.rhov .ok{color:#7fd4a8} .rhov .rej{color:#ec8b8b} .rhov .ign{color:#c9cdd1}
 .rbox{margin-top:6px;background:var(--fundo);border:1px solid var(--borda2);border-radius:8px;padding:6px;cursor:default}
 .rbox .rcampo{position:relative;display:flex;align-items:center;gap:4px}
 .rbox input{flex:1;min-width:0;background:var(--card);border:1px solid var(--borda2);border-radius:6px;color:var(--txt);padding:6px 8px;font-size:13px}
@@ -1500,6 +1507,7 @@ if (lerLS('bemtevi.menuRecolhido', false)) $('lateral').classList.add('recolhida
 
 /* ---------- Abas da esquerda (Pastas | Aves) e a revisão das aves do catálogo todo ---------- */
 let aba = 'pastas', REV = null, revVista = 'pend', revSel = new Set(), revAncora = null, revEsc = null, revMudou = false;
+let revUltimo = null;  // a última ave clicada: é nela que fica a caixa com os botões
 let revLimiar = lerLS('bemtevi.revLimiar', 0.5), revOrdem = [];
 const revChave = it => it.caminho + '#' + it.ave;
 const revConf = it => { const s = (it.sugestoes || [])[0]; return !s ? 0 : (s.score == null ? 1 : s.score); };
@@ -1587,13 +1595,21 @@ function revImg(it) {
   }
   return '';
 }
+/* Botões que aparecem ao passar o mouse (valem para esta ave; se ela estiver selecionada, para todas as selecionadas) */
+function revHover(it) {
+  const ign = it.situacao === 'ignorada';
+  return `<div class="rhov">
+    <button type="button" class="ok" data-h="confirmada" title="Confirmar (Enter): a espécie está certa. É gravada na foto.">✓</button>
+    <button type="button" class="rej" data-h="rejeitada" title="Rejeitar (R): não é essa espécie. Vai para Rejeitadas, para você escolher a certa depois."${it.situacao === 'rejeitada' ? ' disabled' : ''}>✗</button>
+    <button type="button" class="ign" data-h="${ign ? 'limpar' : 'ignorada'}" title="${ign ? 'Voltar (I): volta para Sem confirmação.' : 'Ignorar (I): não quero identificar agora. Vai para Ignoradas.'}">${ign ? '↩' : '⊘'}</button></div>`;
+}
 function revCard(it, i) {
   const s = (it.sugestoes || [])[0], conf = revConf(it), conf2 = it.situacao === 'confirmada';
   const cls = conf2 ? 'alta' : conf < revLimiar ? 'baixa' : conf < 0.8 ? 'media' : 'alta';
   const pct = conf2 || !s ? '' : s.do_xmp ? '<span class="rpct xmp" title="Já estava nas tags da foto">tags</span>'
     : `<span class="rpct" title="Confiança da sugestão">${Math.round(100 * conf)}%</span>`;
   return `<div class="rcard ${cls}" data-i="${i}" title="${esc(it.arquivo)}${it.n_aves > 1 ? ` · ave ${esc(it.ave)} de ${it.n_aves}` : ''}">
-    <div class="rimg">${revImg(it)}</div>${pct}
+    <div class="rimg">${revImg(it)}${revHover(it)}</div>${pct}
     <div class="rtxt"><div class="rarq">${esc(it.arquivo)}</div><div class="rdata">${esc(revData(it.data))}</div>
     <div class="rloc">${esc(it.local || '')}</div></div></div>`;
 }
@@ -1634,19 +1650,28 @@ function revClique(i, e) {
   } else if (e.ctrlKey) {
     revSel.has(k) ? revSel.delete(k) : revSel.add(k);
     revAncora = revSel.has(k) ? k : [...revSel].pop() || null;
-    revEsc = null; revPintarSel(); return;
+    revUltimo = revAncora; revEsc = null; revPintarSel(); return;
   } else { revSel = new Set([k]); revAncora = k; }
   if (!e.shiftKey) revAncora = k;
-  revEsc = null;
+  revUltimo = k; revEsc = null;
   revPintarSel();
 }
 function revSelGrupo(i) {
   const g = revGrupo(revOrdem[i]);
   revSel = new Set(revOrdem.filter(it => revGrupo(it) === g).map(revChave));
-  revAncora = revChave(revOrdem[i]); revEsc = null; revPintarSel();
+  revAncora = revUltimo = revChave(revOrdem[i]); revEsc = null; revPintarSel();
 }
 $('revCorpo').addEventListener('click', e => {
   if (e.target.closest('.rbox')) return;
+  const hb = e.target.closest('.rhov button');
+  if (hb) {
+    const it = revOrdem[+hb.closest('.rcard').dataset.i], k = revChave(it);
+    if (!revSel.has(k)) {  // ave fora da seleção: só ela, com a sugestão dela
+      revSel = new Set([k]); revAncora = revUltimo = k; revEsc = revEspPadrao([it]);
+    } else if (revUltimo !== k) { revEsc = revEsc || revEspPadrao(revAlvos()); }
+    revDecidir(hb.dataset.h);
+    return;
+  }
   const cab = e.target.closest('.rev-cab');
   if (cab) { const c = cab.parentElement.querySelector('.rcard'); if (c) revSelGrupo(+c.dataset.i); return; }
   const c = e.target.closest('.rcard');
@@ -1666,10 +1691,11 @@ function revEspPadrao(alvos) {
 }
 function revPintarSel() {
   document.querySelectorAll('#revCorpo .rcard').forEach(c => c.classList.toggle('sel', revSel.has(revChave(revOrdem[+c.dataset.i]))));
-  document.querySelectorAll('#revCorpo .rbox').forEach(b => b.remove());
+  document.querySelectorAll('#revCorpo .rbox').forEach(b => { b.parentElement.classList.remove('tem-box'); b.remove(); });
   const alvos = revAlvos();
   if (!alvos.length) return;
-  const ai = revAncora != null ? revIdx(revAncora) : revIdx(revChave(alvos[0]));
+  const dono = [revUltimo, revAncora].find(k => k && revSel.has(k)) || revChave(alvos[alvos.length - 1]);
+  const ai = revIdx(dono);
   const card = document.querySelector(`#revCorpo .rcard[data-i="${ai}"]`);
   if (!card) return;
   if (!revEsc) revEsc = revEspPadrao(alvos);
@@ -1688,6 +1714,7 @@ function revPintarSel() {
       <button type="button" class="ign" id="revIgn" title="${ign ? 'Voltar (I): volta para Sem confirmação.' : 'Ignorar (I): não quero identificar agora. Vai para Ignoradas.'}">${ign ? '↩' : '⊘'}</button>
     </div>${alvos.length > 1 ? `<div class="rqtd">${alvos.length} selecionadas</div>` : ''}${conf && alvos.length === 1 ? '<div class="rqtd">Confirmada. Troque o nome e tecle ✓ para mudar.</div>' : ''}`;
   card.appendChild(box);
+  card.classList.add('tem-box');
   $('revOk').onclick = () => revDecidir('confirmada');
   $('revRej').onclick = () => revDecidir('rejeitada');
   $('revIgn').onclick = () => revDecidir(ign ? 'limpar' : 'ignorada');
@@ -1759,7 +1786,7 @@ async function revDecidir(status) {
     }
     // a seleção passa para a próxima ave que continua na tela (o fluxo não para)
     const prox = antes.slice(ultimo + 1).find(it => revNaVista(it)) || antes.slice(0, ultimo).reverse().find(it => revNaVista(it));
-    revSel = new Set(prox ? [revChave(prox)] : []); revAncora = prox ? revChave(prox) : null; revEsc = null;
+    revSel = new Set(prox ? [revChave(prox)] : []); revAncora = revUltimo = prox ? revChave(prox) : null; revEsc = null;
     const topo = $('revCorpo').scrollTop;
     desenharArvAves(); desenharRevisao();
     $('revCorpo').scrollTop = topo;
@@ -1778,7 +1805,8 @@ $('revCorpo').addEventListener('contextmenu', e => {
   if (!c || e.target.closest('.rbox')) return;
   e.preventDefault();
   const i = +c.dataset.i, k = revChave(revOrdem[i]);
-  if (!revSel.has(k)) { revSel = new Set([k]); revAncora = k; revEsc = null; revPintarSel(); }
+  if (!revSel.has(k)) { revSel = new Set([k]); revAncora = k; revEsc = null; }
+  if (revUltimo !== k) { revUltimo = k; revPintarSel(); }
   revCtx = revOrdem[i];
   const m = $('menuRev');
   m.querySelector('[data-a="apagar"]').textContent = revSel.size > 1 ? `🗑 Apagar ${revSel.size} marcações` : '🗑 Apagar marcação';
@@ -1827,7 +1855,7 @@ window.addEventListener('keydown', e => {
   else if (k === 'Escape') { revSel.clear(); revAncora = null; revPintarSel(); }
   else if (k === 'ArrowRight' || k === 'ArrowLeft') {
     e.preventDefault();
-    const a = revAncora != null ? revIdx(revAncora) : -1, j = Math.max(0, Math.min(revOrdem.length - 1, a + (k === 'ArrowRight' ? 1 : -1)));
+    const base = revUltimo || revAncora, a = base != null ? revIdx(base) : -1, j = Math.max(0, Math.min(revOrdem.length - 1, a + (k === 'ArrowRight' ? 1 : -1)));
     if (revOrdem[j]) revClique(j, { shiftKey: e.shiftKey, ctrlKey: false });
   }
 }, true);
