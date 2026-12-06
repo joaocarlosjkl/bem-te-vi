@@ -17,3 +17,6 @@ testes/resultados/
 # Anotações de trabalho com caminhos e dados pessoais; backup pessoal
 CLAUDE.md
 Backup.bat
+
+# copias do catalogo antes de testar ramos
+catalogo_copia_*/
