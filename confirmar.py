@@ -335,7 +335,7 @@ FAZER_BACKUP = False
 # Versão única: aparece no título da janela, no cabeçalho, na Ajuda e no instalador (montar.ps1 lê daqui).
 # Versão do programa (título, Ajuda, instalador). Cada versão publicada ganha uma Release própria no GitHub;
 # o arquivo do instalador tem sempre o mesmo nome (Bem-te-vi-instalador.exe), para o link "latest" não mudar.
-VERSAO = "1.0.1"
+VERSAO = "1.0.2"
 SITES = {"instagram": "https://www.instagram.com/joaocarloslf/"}
 
 
