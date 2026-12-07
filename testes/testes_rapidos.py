@@ -977,6 +977,18 @@ def gravar_espera_arquivo_aberto_por_outro(d):
             assert time.time() - t0 < 3
 
 
+@teste
+def janela_de_pasta_devolve_acentos(d):
+    """O caminho escolhido na janela do Windows chega com os acentos (antes: "Jo�o" e "pasta não existe")."""
+    import catalogo as K
+    env = {k: os.environ.pop(k) for k in ("PYTHONUTF8", "PYTHONIOENCODING") if k in os.environ}
+    try:
+        nome = "C:/Fotos/João/Ação ç ñ ü"
+        assert K._rodar_janela("import sys; print(sys.argv[1])", nome) == nome
+    finally:
+        os.environ.update(env)
+
+
 # ---------------------------------------------------------------- execução
 
 def rodar() -> dict:

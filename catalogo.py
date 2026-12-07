@@ -346,12 +346,21 @@ def raizes(config: dict) -> list[dict]:
     return [_resumo(r) for r in config["raizes"]]
 
 
+def _rodar_janela(codigo: str, *args: str) -> str:
+    """Roda um pedacinho de Python à parte (janela do Windows) e devolve o que ele imprimiu.
+    A saída vai SEMPRE em UTF-8: sem isso, num Windows comum, acentos do caminho chegavam estragados
+    ("Jo�o") e a pasta "não existia"."""
+    env = dict(os.environ, PYTHONIOENCODING="utf-8")
+    r = subprocess.run([sys.executable, "-c", codigo, *args], capture_output=True, text=True,
+                       encoding="utf-8", errors="replace", env=env)
+    return (r.stdout or "").strip()
+
+
 def escolher_pasta_windows(titulo: str = "Bem-te-vi: escolha uma pasta de fotos") -> str:
     """Abre a janela do Windows para escolher uma pasta. Devolve '' se cancelar."""
     codigo = ("import sys, tkinter as tk; from tkinter import filedialog; r = tk.Tk(); r.withdraw(); "
               "r.attributes('-topmost', True); print(filedialog.askdirectory(title=sys.argv[1]) or '')")
-    r = subprocess.run([sys.executable, "-c", codigo, titulo], capture_output=True, text=True, encoding="utf-8", errors="replace")
-    escolhida = (r.stdout or "").strip()
+    escolhida = _rodar_janela(codigo, titulo)
     return normalizar(escolhida) if escolhida else ""
 
 
@@ -360,8 +369,7 @@ def escolher_copia_windows() -> str:
     codigo = ("import tkinter as tk; from tkinter import filedialog; r = tk.Tk(); r.withdraw(); "
               "r.attributes('-topmost', True); print(filedialog.askopenfilename(title='Bem-te-vi: escolha a cópia de segurança', "
               "filetypes=[('Cópia do Bem-te-vi', 'Bem-te-vi-copia-*.zip'), ('Arquivos zip', '*.zip')]) or '')")
-    r = subprocess.run([sys.executable, "-c", codigo], capture_output=True, text=True, encoding="utf-8", errors="replace")
-    escolhido = (r.stdout or "").strip()
+    escolhido = _rodar_janela(codigo)
     return normalizar(escolhido) if escolhido else ""
 
 
