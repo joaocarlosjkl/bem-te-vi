@@ -2,7 +2,8 @@
 Taxonomia (nomes em português, ordem, família, gênero) e gravação das tags no XMP.
 
 - Nomes e classificação: taxonomia pública do eBird em pt_BR (dados/ebird_taxonomia_pt_BR.csv).
-- Tags: árvore Aves|<Ordem>|<Família>|<Gênero>|<Nome comum (Nome científico)>
+- Tags: árvore Biota|<Reino>|<Classe>|<Ordem>|<Família>|<Gênero>|<Nome comum (Nome científico)>
+  (ex.: Biota|Animalia|Aves|Turdidae...); níveis científicos, só a espécie com o nome popular
   (Classe > Ordem > Família > Gênero > Espécie), gravada no sidecar `foto.xmp` (nome
   lidos pelos programas de fotos) nos campos digiKam:TagsList,
   MicrosoftPhoto:LastKeywordXMP, lr:hierarchicalSubject e dc:subject.
@@ -40,7 +41,10 @@ ARQ_EBIRD_EN = PASTA_DADOS / "ebird_taxonomia_en.csv"
 # Opcional: rótulo de cada família na árvore de tags (ex.: Thraupidae;Thraupidae (Sanhaços, Tiês, Saíras))
 ARQ_FAMILIAS = Path(__file__).parent / "familias.csv"
 
-RAIZ = ["Aves"]
+# Raiz da árvore: Biota > Reino > Classe (níveis científicos; só a espécie leva o nome popular).
+# Antes da 0.9.6 a árvore começava em "Aves|..." (ARVORE_ANTERIOR): o programa troca sozinho.
+RAIZ = ["Biota", "Animalia", "Aves"]
+ARVORE_ANTERIOR = ["Aves"]
 EXT_FOTOS = {".cr3", ".cr2", ".nef", ".arw", ".dng", ".orf", ".rw2", ".jpg", ".jpeg", ".tif", ".tiff", ".png"}
 
 
@@ -259,7 +263,7 @@ def sidecar_extra(foto: Path) -> Path | None:
 
 
 def especie_das_tags(tags: list[str], tax: "Taxonomia") -> dict | None:
-    """Espécie que já está nas tags de uma foto (árvore antiga Biota|Animais|Aves|... ou a nova Aves|...).
+    """Espécie que já está nas tags de uma foto (Biota|Animalia|Aves|..., Aves|... ou Biota|Animais|Aves|...).
 
     Pega a tag de ave mais funda e reconhece "Nome (Nome científico)" ou só o nome comum.
     """
@@ -480,15 +484,26 @@ def ler_tags_xmp(xmp: Path, exiftool: str | None = None) -> dict[str, list[str]]
 
 
 def eh_tag_ave(niveis: list[str]) -> bool:
-    """Tag de ave: árvore antiga (Biota|Animais|Aves|...) ou a nova (Aves|...)."""
-    return niveis[:3] == ["Biota", "Animais", "Aves"] or niveis[:1] == ["Aves"]
+    """Tag de ave: a árvore atual (Biota|Animalia|Aves|...), a anterior do Bem-te-vi (Aves|...)
+    ou a de outros acervos (Biota|Animais|Aves|...)."""
+    return (niveis[:3] in (["Biota", "Animalia", "Aves"], ["Biota", "Animais", "Aves"])
+            or niveis[:1] == ARVORE_ANTERIOR)
+
+
+def tem_arvore_anterior(tags: list[str]) -> bool:
+    """Tags gravadas pelo Bem-te-vi com a árvore anterior (Aves|...): precisam ser regravadas."""
+    return any(t.split("|")[:1] == ARVORE_ANTERIOR for t in tags or [])
+
+
+# Níveis de cima que só saem se nada mais ficar embaixo deles (ex.: um mamífero na mesma foto)
+PAIS_BIOTA = (("Biota", "Animalia"), ("Biota", "Animais"), ("Biota",))
 
 
 def tags_ave_a_remover(existentes: dict[str, list[str]], campos: dict | None = None) -> list[str]:
     """Argumentos do exiftool que tiram as tags de ave que já estão no .xmp (ou dentro do JPG).
 
-    Tira tudo de Biota|Animais|Aves para baixo (e a árvore nova Aves|...). Biota|Animais e Biota
-    saem só se não sobrar outra tag embaixo deles (ex.: um mamífero na mesma foto). No dc:Subject
+    Tira tudo de Biota|Animalia|Aves e Biota|Animais|Aves para baixo (e a árvore anterior Aves|...).
+    Biota|Animalia, Biota|Animais e Biota saem só se não sobrar outra tag embaixo deles (ex.: um mamífero na mesma foto). No dc:Subject
     e no IPTC sai o nome solto (ex.: "Aves", "Saíra-amarela (...)"), se nenhuma tag que fica usar
     o mesmo nome. Todas as outras tags (locais, pessoas, eventos...) ficam.
     """
@@ -499,7 +514,7 @@ def tags_ave_a_remover(existentes: dict[str, list[str]], campos: dict | None = N
             caminhos |= {tuple(t.split(sep)) for t in existentes.get(campo, [])}
     sair = {c for c in caminhos if eh_tag_ave(list(c))}
     ficam = caminhos - sair
-    for pai in (("Biota", "Animais"), ("Biota",)):
+    for pai in PAIS_BIOTA:
         if pai in ficam and not any(len(c) > len(pai) and c[:len(pai)] == pai for c in ficam):
             ficam.discard(pai)
             sair.add(pai)
@@ -526,7 +541,7 @@ def tags_ave_da_foto(existentes: dict[str, list[str]]) -> list[str]:
     caminhos = {tuple(t.split(sep)) for campo, sep in CAMPOS_TAGS.items() if sep for t in existentes.get(campo, [])}
     sair = {c for c in caminhos if eh_tag_ave(list(c))}
     ficam = caminhos - sair
-    for pai in (("Biota", "Animais"), ("Biota",)):
+    for pai in PAIS_BIOTA:
         if sair and pai in ficam and not any(len(c) > len(pai) and c[:len(pai)] == pai for c in ficam):
             ficam.discard(pai)
             sair.add(pai)
@@ -660,7 +675,10 @@ def gravar_xmp(foto: Path, novas: list[str], antigas: list[str], pasta_backup: P
     tags_atuais, estrelas_atuais = ler_xmp(xmp, exiftool)
     aves_antes += tags_ave_da_foto(tags_atuais)
     if mexer_tags and limpar_aves and ao_tirar_aves:
-        de_fora = [t for t in dict.fromkeys(aves_antes) if t not in antigas and t not in novas]
+        # As que não são nossas. Os níveis de cima (Biota, Biota|Animais...) contam mesmo se a árvore
+        # nova também os usa: estavam na foto antes e voltam se a confirmação for desfeita.
+        topo = {"|".join(p) for p in PAIS_BIOTA}
+        de_fora = [t for t in dict.fromkeys(aves_antes) if t not in antigas and (t not in novas or t in topo)]
         if de_fora:
             ao_tirar_aves(de_fora)
     estrelas_escolhidas = estrelas

@@ -136,7 +136,8 @@ def tags_de_ave_antigas_saem_e_as_outras_ficam(d):
           "-XMP-dc:Subject+=Aves", "-XMP-dc:Subject+=Lavras Novas", str(x)])
     gravar_xmp(foto, TAX.caminho_tags("Stilpnia cayana") + LOCAL, [], None)
     h = hs(x)
-    assert not any(t.startswith("Biota") for t in h), f"sobrou árvore antiga: {h}"
+    assert not any(t.startswith(("Biota|Animais", "Aves")) for t in h), f"sobrou árvore antiga: {h}"
+    assert "Biota|Animalia|Aves|Passeriformes|Thraupidae|Stilpnia|Saíra-amarela (Stilpnia cayana)" in h, h
     assert "Brasil|Minas Gerais|Ouro Preto|Lavras Novas" in h, "o local antigo (com Lugar) sumiu"
     assert len(h) == len(set(h)), "tag repetida"
 
@@ -181,7 +182,7 @@ def dois_xmp_viram_um(d):
     assert not b.exists() and (d / "bk" / "foto.CR3.xmp").exists(), "o 2º xmp não saiu da pasta"
     h = hs(a)
     assert "Pessoas|Rita" in h, "a tag do 2º xmp não veio"
-    assert not any(t.startswith("Biota") for t in h), "a árvore antiga de ave do 2º xmp veio junto"
+    assert not any(t.startswith("Biota|Animais") for t in h), "a árvore antiga de ave do 2º xmp veio junto"
     assert ler_xmp(a)[1] == 5, "as estrelas do 2º xmp não vieram"
 
 
@@ -319,6 +320,30 @@ def desfazer_devolve_as_tags_de_ave_antigas(d):
     p._gravar({c})
     assert sorted(hs(x)) == sorted(arvore + ["Pessoas|Ana"]), hs(x)
     assert sha(Path(c)) == s, "o RAW mudou"
+
+
+@teste
+@com_catalogo_temporario
+def arvore_anterior_e_trocada_pela_biota_sem_tirar_o_mamifero(d):
+    """Foto gravada pelo Bem-te-vi com a árvore anterior (Aves|...): ao abrir a pasta ela é mandada
+    gravar de novo e fica só com Biota|Animalia|Aves|...; um mamífero (Biota|Animalia|Mammalia) e as
+    outras tags ficam."""
+    p = pasta_de_teste(d, ["a.CR3"])
+    c = next(iter(p.por_caminho))
+    x = Path(c).with_suffix(".xmp")
+    velha = ["Aves", "Aves|Passeriformes", "Aves|Passeriformes|Furnariidae", "Aves|Passeriformes|Furnariidae|Furnarius",
+             "Aves|Passeriformes|Furnariidae|Furnarius|João-de-barro (Furnarius rufus)"]
+    mamifero = ["Biota", "Biota|Animalia", "Biota|Animalia|Mammalia", "Biota|Animalia|Mammalia|Primates"]
+    por_tags(p, "a.xmp", velha + mamifero + ["Pessoas|Ana"])
+    p.decisoes[c] = JOAO
+    p.gravadas[c] = {"tags": list(velha), "dentro": False}
+    assert p.estado()["local_por_gravar"] == ["a.CR3"], "a foto com a árvore anterior não foi mandada gravar"
+    assert p._gravar({c})["ok"]
+    h = hs(x)
+    assert not any(t.split("|")[0] == "Aves" for t in h), h
+    assert "Biota|Animalia|Aves|Passeriformes|Furnariidae|Furnarius|João-de-barro (Furnarius rufus)" in h, h
+    assert set(mamifero + ["Pessoas|Ana"]) <= set(h), h
+    assert p.estado()["local_por_gravar"] == [] and not p._a_gravar(), "continua pendente depois de trocar"
 
 
 @teste

@@ -164,8 +164,11 @@ da pasta do programa. Nas pastas de fotos só entra o `foto.xmp`
 
 ## Tags gravadas
 
-Classe > Ordem > Família > Gênero > Espécie, cada nível como uma tag:
-`Aves|Passeriformes|Turdidae|Turdus|Sabiá-laranjeira (Turdus rufiventris)`.
+Biota > Reino > Classe > Ordem > Família > Gênero > Espécie, cada nível como uma tag:
+`Biota|Animalia|Aves|Passeriformes|Turdidae|Turdus|Sabiá-laranjeira (Turdus rufiventris)`.
+Os níveis ficam com o nome científico; só a espécie leva o nome popular em português, quando existe.
+(Até a 0.9.5 a árvore começava em `Aves|…`: ao abrir a pasta, o programa troca sozinho a das
+fotos confirmadas.)
 Local no mesmo formato: `Brasil|Minas Gerais|Leandro Ferreira`.
 
 Campos: `digiKam:TagsList`, `MicrosoftPhoto:LastKeywordXMP`, `lr:hierarchicalSubject` e

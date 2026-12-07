@@ -245,7 +245,7 @@ FAZER_BACKUP = False
 # Versão única: aparece no título da janela, no cabeçalho, na Ajuda e no instalador (montar.ps1 lê daqui).
 # 0.9.N Beta: o N sobe a cada instalador publicado. O NOME do arquivo do instalador fica sempre
 # "Bem-te-vi-0.9-beta-instalador.exe" (só maior.menor), para o link de download não mudar. A 1.0 será a 1ª versão final.
-VERSAO = "0.9.5 Beta"
+VERSAO = "0.9.6 Beta"
 SITES = {"instagram": "https://www.instagram.com/joaocarloslf/"}
 
 
@@ -605,9 +605,13 @@ class Pasta:
         sem_local = sum(1 for f in fotos if not f["local_usado"])
         a_gravar = self._a_gravar()
         # local marcado antes de identificar (ou fotos novas): a tela manda gravar ao abrir
+        # ... e as confirmadas gravadas com a árvore de tags anterior (Aves|...): trocadas pela atual sozinhas
+        # (decisão desfeita continua esperando a pessoa mandar gravar, como antes)
+        from taxonomia import tem_arvore_anterior
         por_local = [self.por_caminho[c]["arquivo"] for c, _, tags, _ in a_gravar
-                     if tags and self.local_marcado(c)
-                     and (not self._decidida(c) or (self.local_manual or {}).get("herdado_de"))]
+                     if (tags and self.local_marcado(c)
+                         and (not self._decidida(c) or (self.local_manual or {}).get("herdado_de")))
+                     or (tags and self._decidida(c) and tem_arvore_anterior((self.gravadas.get(c) or {}).get("tags")))]
         return {"pasta": self.pasta, "identificada": True, "local": self.local_pasta(), "fotos_sem_local": sem_local,
                 "local_proprio": self.local_proprio(),
                 "tem_sub": tem_subpastas(self.pasta),
