@@ -978,6 +978,54 @@ def gravar_espera_arquivo_aberto_por_outro(d):
 
 
 @teste
+def informacoes_autor_legenda_e_padrao(d):
+    """Aba 📝: campos gravados no .xmp; o autor padrão só entra onde não há autor (nunca troca o de outra pessoa)."""
+    from taxonomia import CAMPOS_INFO, ler_xmp_varios
+
+    def info(x):
+        i = {}
+        ler_xmp(x, info=i)
+        return i
+    pad = {"autor": "Fulano de Tal", "copyright": "© 2026 Fulano"}
+    # 1) foto sem autor: estrela + padrão
+    a = raw_falso(d, "a.CR3")
+    gravar_xmp(a, [], [], None, estrelas=2, mexer_tags=False, padrao=pad)
+    assert info(d / "a.xmp") == pad, info(d / "a.xmp")
+    # 2) foto de outra pessoa: o autor dela fica; os campos escolhidos entram (acento, vários autores)
+    b = raw_falso(d, "b.CR3")
+    exif(["-XMP-dc:Creator=Outra Pessoa", str(d / "b.xmp")])
+    escolhidos = {"titulo": "Ninho", "legenda": "Casal levando  capim\npara o ninho", "lugar": "Serra do Cipó"}
+    gravar_xmp(b, [], [], None, mexer_tags=False, info=escolhidos, padrao=pad)
+    i = info(d / "b.xmp")
+    assert i["autor"] == "Outra Pessoa" and i["copyright"] == "© 2026 Fulano", i
+    assert i["legenda"] == "Casal levando capim para o ninho" and i["lugar"] == "Serra do Cipó", i
+    gravar_xmp(b, [], [], None, mexer_tags=False, info={"autor": "Ana; Beto", "legenda": ""})
+    i = info(d / "b.xmp")
+    assert i["autor"] == "Ana; Beto" and "legenda" not in i and i["titulo"] == "Ninho", i
+    # 3) nada a gravar: o padrão sozinho não cria .xmp
+    c = raw_falso(d, "c.CR3")
+    gravar_xmp(c, [], [], None, mexer_tags=False, padrao=pad)
+    assert not (d / "c.xmp").exists(), "o padrão sozinho criou um .xmp"
+    # 4) leitura em lote (painel) traz as informações
+    lidos = ler_xmp_varios([d / "b.xmp"])
+    assert next(iter(lidos.values()))["info"]["titulo"] == "Ninho"
+    assert set(CAMPOS_INFO) == {"autor", "copyright", "titulo", "legenda", "lugar"}
+
+
+@teste
+@com_catalogo_temporario
+def informacoes_pela_pasta_e_regravacao(d):
+    """Escolhidas na tela: ficam pendentes, são gravadas uma vez, e o que já foi gravado não volta à fila."""
+    p = pasta_de_teste(d, ["x.CR3"])
+    c = str(d / "fotos" / "x.CR3")
+    p.definir_info([c], {"titulo": "Teste", "autor": "Eu"})
+    assert [x[0] for x in p._a_gravar()] == [c] and p._a_gravar()[0][4] == {"titulo": "Teste", "autor": "Eu"}
+    p._gravar({c})
+    assert not p._a_gravar(), "ficou pendente depois de gravar"
+    assert p.info_foto(c)["valores"]["titulo"] == "Teste"
+
+
+@teste
 def janela_de_pasta_devolve_acentos(d):
     """O caminho escolhido na janela do Windows chega com os acentos (antes: "Jo�o" e "pasta não existe")."""
     import catalogo as K

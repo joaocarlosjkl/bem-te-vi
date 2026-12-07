@@ -450,7 +450,7 @@ def migrar_dados(velho: str, novo: str) -> int:
 
 # ---------- Mover fotos entre pastas: o que o Bem-te-vi sabe de cada uma vai junto ----------
 POR_FOTO = ("confirmacoes.json", "gravadas.json", "estrelas.json", "aves_extras.json", "aves_manuais.json",
-            "conferir.json", "aves_apagadas.json", "locais_fotos.json", "aves_antes.json")
+            "conferir.json", "aves_apagadas.json", "locais_fotos.json", "aves_antes.json", "info.json")
 
 
 def _salvar_json(arq: Path, dados):

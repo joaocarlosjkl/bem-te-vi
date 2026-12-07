@@ -41,6 +41,17 @@ aside.sem-marc #rotSug,aside.sem-marc #sugestoes,aside.sem-marc #blocoRecentes,a
 .abas button.on{color:var(--txt);border-left:0;border-right:3px solid var(--verde);background:var(--card)}
 .abas button .ic{transform:rotate(90deg)}
 .abas ~ .lateral.recolhida{width:0;border-right:0}
+/* Abas da direita (🐦 Aves | 📝 Informações), na borda do painel; clicar na aberta recolhe o painel */
+main{position:relative;padding-right:58px !important}
+.abas-dir{position:absolute;right:0;top:0;bottom:0;border-right:0;border-left:1px solid var(--borda)}
+.abas-dir button{transform:none;border-left:0;border-right:3px solid transparent}
+.abas-dir button.on{border-right:0;border-left:3px solid var(--verde)}
+.abas-dir button .ic{transform:none}
+main.com-video .abas-dir{display:none}
+aside.so-info > :not(#ladoInfo):not(.cab-painel){display:none !important}
+.info-campo .campo{width:100%;box-sizing:border-box}
+.info-campo .campo.mudou{border-color:var(--ambar)}
+.info-campo .campo::placeholder{color:var(--sub);opacity:.75;font-style:italic}
 .abas ~ .lateral.recolhida .bt-lat{display:none !important}
 .lateral.aves > *:not(.lat-aves){display:none !important}
 .lateral:not(.aves) > .lat-aves{display:none}
@@ -454,6 +465,9 @@ dialog.ajuda-dlg{max-width:1100px;width:calc(100% - 48px);max-height:calc(100vh 
 .link-ajuda b{color:var(--verde)}
 .link-ajuda small{color:var(--sub)}
 dialog label{display:flex;gap:8px;align-items:center;margin:10px 0}
+dialog label.cfg-campo{margin:2px 0}
+dialog label.cfg-campo .rot{width:74px;flex-shrink:0}
+dialog label.cfg-campo .campo{flex:1}
 .cfg-grupo{border:1px solid var(--borda);border-radius:10px;padding:12px 14px}
 .cfg-opcoes{display:flex;gap:18px;flex-wrap:wrap}
 .cfg-opcoes label{margin:8px 0 0;cursor:pointer}
@@ -576,7 +590,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
 
     <button type="button" class="bt-rec abrir-painel" id="abrirPainel" title="Mostrar o painel (sugestões, estrelas, botões)">«</button>
     <aside>
-      <div style="display:flex;justify-content:flex-end;margin:-10px 0 -12px"><button type="button" class="bt-rec" id="recPainel" title="Recolher o painel (a foto fica maior; o teclado continua funcionando)">»</button></div>
+      <div class="cab-painel" style="display:flex;justify-content:flex-end;margin:-10px 0 -12px"><button type="button" class="bt-rec" id="recPainel" title="Recolher o painel (a foto fica maior; o teclado continua funcionando)">»</button></div>
       <div class="topo">
         <img class="recorte" id="recorte" alt="Recorte da ave">
         <div class="col" style="justify-content:center;gap:3px;min-width:0">
@@ -627,7 +641,23 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
         <summary><b>🏷 Tags desta foto</b> <span id="tagsResumo"></span></summary>
         <div id="tagsLista"></div>
       </details>
+      <div class="col" id="ladoInfo" style="gap:10px" hidden>
+        <b>📝 Informações</b>
+        <div class="rot" id="infoAlvo"></div>
+        <div class="col" id="infoCampos" style="gap:10px">
+          <label class="col info-campo" style="gap:4px"><span class="rot">Autor</span><input class="campo" data-info="autor" autocomplete="off"></label>
+          <label class="col info-campo" style="gap:4px"><span class="rot">Copyright</span><input class="campo" data-info="copyright" autocomplete="off"></label>
+          <label class="col info-campo" style="gap:4px"><span class="rot">Título</span><input class="campo" data-info="titulo" autocomplete="off"></label>
+          <label class="col info-campo" style="gap:4px"><span class="rot">Legenda</span><input class="campo" data-info="legenda" autocomplete="off"></label>
+          <label class="col info-campo" style="gap:4px"><span class="rot">Lugar</span><input class="campo" data-info="lugar" autocomplete="off" placeholder="ex.: Serra do Cipó, Parque do Ibirapuera"></label>
+        </div>
+        <div class="ajuda" id="infoAjuda"></div>
+      </div>
     </aside>
+    <nav class="abas abas-dir" id="abasDir" aria-label="Painel">
+      <button type="button" data-lado="aves" title="Aves: sugestões, estrelas e tags"><span class="ic">🪶</span> Aves</button>
+      <button type="button" data-lado="info" title="Informações: autor, copyright, título, legenda e lugar"><span class="ic">📝</span> Informações</button>
+    </nav>
   </main>
 
   <footer id="fila" hidden></footer>
@@ -756,6 +786,15 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     <div class="ajuda" style="margin-top:6px">Desligado: nada é gravado até você clicar em “Gravar tags”, no alto da tela.</div>
   </div>
   <div class="cfg-grupo" style="margin-top:12px">
+    <b>Autor das fotos</b>
+    <div class="col" style="gap:6px;margin-top:6px">
+      <label class="cfg-campo"><span class="rot">Autor</span><input class="campo campo-peq" id="cfgAutor" autocomplete="off" placeholder="Seu nome"></label>
+      <label class="cfg-campo"><span class="rot">Copyright</span><input class="campo campo-peq" id="cfgCopy" autocomplete="off" placeholder="ex.: © 2026 Seu nome"></label>
+    </div>
+    <div class="cfg-opcoes"><label><input type="checkbox" id="cfgAutorLigado"> Gravar nas fotos que ainda não têm autor</label></div>
+    <div class="ajuda" style="margin-top:6px">Vai junto quando a foto é gravada. Foto com autor (de outra pessoa) fica como está; para mudar uma foto, use a aba 📝 Informações, à direita.</div>
+  </div>
+  <div class="cfg-grupo" style="margin-top:12px">
     <b>Ao confirmar</b>
     <div class="cfg-opcoes"><label><input type="checkbox" id="cfgAvancar"> Ir para a próxima foto pendente</label></div>
     <div class="ajuda" style="margin-top:6px">Desligado: fica na mesma foto. Com “Só pendentes” ligado, a foto confirmada sai da lista e aparece a próxima.</div>
@@ -833,6 +872,9 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <li>A espécie vira uma árvore de tags: <b>Biota › Animalia › Aves › ordem › família › gênero › espécie</b>.</li>
       <li><b>⚠ não gravada(s)</b>: feche os outros programas de fotos e clique nele.</li>
       <li>Para gravar só quando quiser: <b>⚙ Configurações</b>.</li></ul></section>
+    <section><h3>Informações (autor, legenda…)</h3><ul>
+      <li>Na borda direita, <b>📝 Informações</b>: autor, copyright, título, legenda e lugar da foto. Na grade, vale para todas as selecionadas.</li>
+      <li>Seu nome como autor: <b>⚙ Configurações</b>. Ele vai nas fotos sem autor; foto de outra pessoa fica com o autor dela.</li></ul></section>
     <section><h3>Local</h3><ul>
       <li>Foto com GPS usa o GPS.</li>
       <li>Sem GPS: botão direito na pasta → <b>📍 Local</b>. As subpastas sem local próprio herdam.</li>
@@ -3969,7 +4011,13 @@ $('btConfig').onclick = () => {
   $('cfgDelPerguntar').checked = delPerguntar();
   $('dlgConfig').showModal();
   desenharCopia();
+  api('/api/info_padrao', {}).then(r => { $('cfgAutor').value = r.autor || ''; $('cfgCopy').value = r.copyright || ''; $('cfgAutorLigado').checked = r.ligado !== false; });
 };
+async function salvarPadraoInfo() {
+  await api('/api/info_padrao', { salvar: true, autor: $('cfgAutor').value, copyright: $('cfgCopy').value, ligado: $('cfgAutorLigado').checked });
+  if (ladoAtual === 'info') mostrarInfo();
+}
+['cfgAutor', 'cfgCopy', 'cfgAutorLigado'].forEach(id => $(id).addEventListener('change', salvarPadraoInfo));
 $('cfgTema').addEventListener('change', e => { tema = e.target.value; salvarLS('bemtevi.tema', tema); aplicarTema(); });
 $('cfgGravar').addEventListener('change', e => { gravarAuto = e.target.checked; salvarLS('bemtevi.gravarSozinho', gravarAuto); desenharGravar(); });
 $('cfgAvancar').addEventListener('change', e => { avancarAoConfirmar = e.target.checked; salvarLS('bemtevi.avancar', avancarAoConfirmar); });
@@ -4258,7 +4306,7 @@ $('dlgLocalSalvar').onclick = () => salvarLocal();
 const CAM = new Map();
 /* ---------- Tags desta foto: o que já está na foto e o que muda no próximo "Gravar tags" ---------- */
 var timerTags = null;  // var: pintarFila pode chamar antes desta linha rodar
-function agendarTags() { clearTimeout(timerTags); timerTags = setTimeout(mostrarTags, 120); }
+function agendarTags() { clearTimeout(timerTags); timerTags = setTimeout(() => { mostrarTags(); if (ladoAtual === 'info') mostrarInfo(); }, 120); }
 $('blocoTags').open = lerLS('bemtevi.tagsAberto', true);
 $('blocoTags').addEventListener('toggle', () => salvarLS('bemtevi.tagsAberto', $('blocoTags').open));
 async function mostrarTags() {
@@ -4292,6 +4340,82 @@ async function mostrarTags() {
   if (muda && r.pendente) h += '<div class="rot" style="margin-top:4px">+ entra e − sai quando gravar.</div>';
   $('tagsLista').innerHTML = h;
 }
+
+/* ---------- Painel da direita: abas 🪶 Aves | 📝 Informações ---------- */
+var ladoAtual = lerLS('bemtevi.lado', 'aves');
+function trocarLado(qual) {
+  ladoAtual = qual; salvarLS('bemtevi.lado', qual);
+  document.querySelectorAll('#abasDir button').forEach(b => b.classList.toggle('on', b.dataset.lado === qual));
+  $('principal').querySelector('aside').classList.toggle('so-info', qual === 'info');
+  $('ladoInfo').hidden = qual !== 'info';
+  if (qual === 'info') mostrarInfo();
+}
+$('abasDir').onclick = e => {
+  const b = e.target.closest('button[data-lado]');
+  if (!b) return;
+  const recolhido = $('principal').classList.contains('sem-painel');
+  if (!recolhido && b.dataset.lado === ladoAtual) return recolher('painel', true);  // clicar na aberta recolhe
+  if (recolhido) recolher('painel', false);
+  trocarLado(b.dataset.lado);
+};
+/* Fotos do painel: a da tela (uma por vez) ou as selecionadas na grade */
+function fotosDoPainel() {
+  if (!E || !E.identificada || !E.fotos.length) return [];
+  if (modo === 'grade') return (sel.size ? [...sel].sort((a, b) => a - b) : [atual]).map(i => E.fotos[i]).filter(f => f && f.caminho && !f.erro);
+  const f = vidAtual == null && E.fotos[atual];
+  return f && f.caminho && !f.erro ? [f] : [];
+}
+const ROT_INFO = { autor: 'Autor', copyright: 'Copyright', titulo: 'Título', legenda: 'Legenda', lugar: 'Lugar' };
+let infoFotos = [];
+async function mostrarInfo() {
+  const fotos = fotosDoPainel(), marca = tagsMarca();
+  infoFotos = fotos;
+  $('infoCampos').hidden = !fotos.length;
+  if (!fotos.length) {
+    $('infoAlvo').textContent = E && E.fotos && E.fotos.length && !E.identificada ? 'Identifique a pasta para preencher as informações das fotos.' : 'Nenhuma foto escolhida.';
+    $('infoAjuda').textContent = '';
+    return;
+  }
+  $('infoAlvo').textContent = fotos.length === 1 ? nomeDe(fotos[0].arquivo) : `${fotos.length} fotos selecionadas`;
+  let r;
+  try { r = await api('/api/info_fotos', { caminhos: fotos.map(f => f.caminho) }); } catch { return; }
+  if (!r || r.ok === false || marca !== tagsMarca()) return;
+  for (const inp of document.querySelectorAll('#infoCampos [data-info]')) {
+    if (document.activeElement === inp) continue;  // não apaga o que a pessoa está digitando
+    const k = inp.dataset.info, v = r.valores[k];
+    inp.value = v == null ? '' : v;
+    inp.dataset.orig = inp.value;
+    inp.classList.remove('mudou');
+    const pad = (k === 'autor' || k === 'copyright') && r.padrao[k] ? r.padrao[k] + ' (padrão)' : '';
+    inp.placeholder = v == null ? '(vários)' : pad || (k === 'lugar' ? 'ex.: Serra do Cipó, Parque do Ibirapuera' : '');
+    inp.title = v == null ? 'As fotos selecionadas têm valores diferentes. Digite para trocar em todas.' : '';
+  }
+  $('infoAjuda').innerHTML = (r.pendente && !gravarAuto ? '<span style="color:var(--ambar)">Ainda não gravado: “Gravar tags”, no alto.</span> ' : '')
+    + (fotos.length > 1 ? 'O que você digitar vale para todas as selecionadas.' : 'Selecione várias fotos na grade (G) para mudar todas de uma vez.')
+    + ((r.padrao.autor || r.padrao.copyright) ? ' Em cinza: o padrão de ⚙ Configurações, gravado nas fotos sem autor.' : ' Autor padrão: ⚙ Configurações.');
+}
+async function salvarCampoInfo(inp) {
+  const k = inp.dataset.info, v = inp.value.trim();
+  if (v === (inp.dataset.orig || '') || !infoFotos.length) return;
+  const caminhos = infoFotos.map(f => f.caminho);
+  const r = await api('/api/info_definir', { caminhos, campos: { [k]: v } });
+  if (!r.ok) { msg(r.erro || 'Não deu para guardar.', 'erro'); return; }
+  inp.dataset.orig = v; inp.classList.remove('mudou');
+  if (r.pendentes_gravar != null) { E.pendentes_gravar = r.pendentes_gravar; desenharGravar(); }
+  if (gravarAuto) enviarGravacao(caminhos);
+  msg(`${ROT_INFO[k]}: ${v ? 'guardado' : 'apagado'}${caminhos.length > 1 ? ` em ${caminhos.length} fotos` : ''}.`, 'ok');
+  agendarTags();
+}
+for (const inp of document.querySelectorAll('#infoCampos [data-info]')) {
+  inp.addEventListener('change', () => salvarCampoInfo(inp));
+  inp.addEventListener('input', () => inp.classList.toggle('mudou', inp.value.trim() !== (inp.dataset.orig || '')));
+  inp.addEventListener('keydown', e => {
+    e.stopPropagation();  // as teclas da tela (Enter, R, I, G…) não valem aqui
+    if (e.key === 'Enter') { e.preventDefault(); inp.blur(); }
+    if (e.key === 'Escape') { inp.value = inp.dataset.orig || ''; inp.classList.remove('mudou'); inp.blur(); }
+  });
+}
+setTimeout(() => trocarLado(ladoAtual));  // depois do resto da tela estar pronto
 
 /* O que está na tela agora (para não pintar o painel com a resposta de uma foto antiga) */
 const tagsMarca = () => modo + '|' + atual + '|' + [...sel].join(',') + '|' + (E && E.fotos.length);

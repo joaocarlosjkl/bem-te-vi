@@ -568,6 +568,10 @@ class Pasta:
         # Local marcado numa foto só (vale mais que o GPS e que o da pasta): {caminho: local ou {"tirado": true}}
         self.arq_locais = self.saida / "locais_fotos.json"
         self.locais_fotos = ler_json(self.arq_locais, {})
+        # Informações escolhidas na aba 📝 (autor, copyright, título, legenda, lugar): {caminho: {campo: texto}}
+        # "" = apagar o campo do .xmp. Vão para o .xmp na gravação (como as estrelas).
+        self.arq_info = self.saida / "info.json"
+        self.info_fotos = ler_json(self.arq_info, {})
         # Tags de ave que a foto já tinha e saíram ao gravar a confirmação (voltam se ela for desfeita)
         self.arq_antes = self.saida / "aves_antes.json"
         self.aves_antes = ler_json(self.arq_antes, {})
@@ -727,7 +731,7 @@ class Pasta:
         # ... e as confirmadas gravadas com a árvore de tags anterior (Aves|...): trocadas pela atual sozinhas
         # (decisão desfeita continua esperando a pessoa mandar gravar, como antes)
         from taxonomia import tem_arvore_anterior
-        por_local = [self.por_caminho[c]["arquivo"] for c, _, tags, _ in a_gravar
+        por_local = [self.por_caminho[c]["arquivo"] for c, _, tags, _, _ in a_gravar
                      if (tags and self.local_marcado(c)
                          and (not self._decidida(c) or (self.local_manual or {}).get("herdado_de")))
                      or (tags and self._decidida(c) and tem_arvore_anterior((self.gravadas.get(c) or {}).get("tags")))]
@@ -813,7 +817,7 @@ class Pasta:
         entram, saem = set(), set()
         est_nova = None
         if pend:
-            _, _, tags, est_nova = pend[0]
+            _, _, tags, est_nova, _ = pend[0]
             if tags is not None:
                 novas = folhas(tags + self._devolver(caminho))
                 antigas = folhas(self.gravadas.get(caminho, {}).get("tags") or [])
@@ -929,6 +933,34 @@ class Pasta:
             salvar_json(self.arq_conferir, self.conferir)
         return {"ok": True, "conferir": {a: liga for a in arquivos}}
 
+    def info_foto(self, caminho: str) -> dict:
+        """Aba 📝: o que vale para a foto em cada campo. O escolhido na tela (ainda não gravado ou já
+        gravado) vale mais que o que está no .xmp (foto.xmp, depois foto.CR3.xmp). Só leitura."""
+        from taxonomia import ler_xmp_varios
+
+        chave = lambda p: os.path.normcase(os.path.abspath(str(p)))
+        xs = self.candidatos_xmp().get(caminho, [])
+        lidos = ler_xmp_varios(xs) if xs else {}
+        no_xmp = {}
+        for x in reversed(xs):  # o foto.xmp vale mais: lido por último
+            no_xmp.update(lidos.get(chave(x), {}).get("info") or {})
+        nosso = self.info_fotos.get(caminho) or {}
+        return {"valores": {**no_xmp, **nosso}, "no_xmp": no_xmp,
+                "pendente": bool(self._info_pendente(caminho, self.gravadas.get(caminho, {})))}
+
+    def definir_info(self, caminhos: list[str], campos: dict) -> dict:
+        """Aba 📝: guarda os campos escolhidos para estas fotos ("" = apagar do .xmp). Gravados como as estrelas."""
+        from taxonomia import CAMPOS_INFO, texto_info
+
+        if any(c not in self.por_caminho for c in caminhos):
+            raise ValueError("foto desconhecida")
+        campos = {k: texto_info(v) for k, v in campos.items() if k in CAMPOS_INFO}
+        with TRAVA:
+            for c in caminhos:
+                self.info_fotos[c] = {**(self.info_fotos.get(c) or {}), **campos}
+            salvar_json(self.arq_info, self.info_fotos)
+        return {"ok": True}
+
     def definir_estrelas(self, d: dict):
         """Estrelas (0 a 5) de uma ou várias fotos. Só vão para o XMP no "Gravar tags"."""
         caminhos = {f["arquivo"]: f["caminho"] for f in self.resultados["fotos"]}
@@ -973,7 +1005,7 @@ class Pasta:
 
     def por_gravar_do_local(self, tirando: bool) -> list[str]:
         """Fotos cuja tag de local muda com o local que vale agora (marcado aqui ou herdado)."""
-        return [c for c, _, tags, _ in self._a_gravar()
+        return [c for c, _, tags, _, _ in self._a_gravar()
                 if tags is not None and (tirando or self._decidida(c) or self.local_marcado(c))]
 
     def definir_local_foto(self, d: dict):
@@ -1091,10 +1123,15 @@ class Pasta:
             salvar_json(self.arq_extras, self.extras)
         return cams
 
+    def _info_pendente(self, caminho: str, grav: dict) -> dict:
+        """Informações escolhidas na tela que ainda não foram gravadas."""
+        feitas = grav.get("info") or {}
+        return {k: v for k, v in (self.info_fotos.get(caminho) or {}).items() if feitas.get(k) != v}
+
     def _a_gravar(self, so: set | None = None):
-        """Fotos com algo ainda não gravado no XMP: tags (confirmada ou "sem ave") que mudaram
-        e/ou estrelas novas. Itens: (caminho, foto, tags ou None, estrelas ou None);
-        None = esta parte não muda. `so`: só estes caminhos (gravação na hora)."""
+        """Fotos com algo ainda não gravado no XMP: tags (confirmada ou "sem ave") que mudaram,
+        estrelas novas e/ou informações (aba 📝). Itens: (caminho, foto, tags ou None, estrelas ou None,
+        informações {} ); None = esta parte não muda. `so`: só estes caminhos (gravação na hora)."""
         if not self.identificada:
             return []
         from localidade import tags_local
@@ -1122,8 +1159,9 @@ class Pasta:
             est = self.estrelas.get(caminho)
             if est is not None and grav.get("estrelas") == est and not refazer:
                 est = None
-            if tags is not None or est is not None:
-                lista.append((caminho, Path(caminho), tags, est))
+            inf = self._info_pendente(caminho, grav)
+            if tags is not None or est is not None or inf:
+                lista.append((caminho, Path(caminho), tags, est, inf))
         return lista
 
     def verificar(self):
@@ -1157,7 +1195,9 @@ class Pasta:
         feitas, erros = [], []
         carimbo = datetime.now().strftime("%Y%m%d_%H%M%S")
         backups = set()
-        for arq, foto, tags, est in self._a_gravar(so):
+        padrao = catalogo.ler_config().get("info_padrao") or {}
+        padrao = padrao if padrao.get("ligado", True) else {}
+        for arq, foto, tags, est, inf in self._a_gravar(so):
             antes = self.gravadas.get(arq, {})
             # Backup ao lado das fotos: <pasta da foto>\backup_xmp\<data_hora>\
             pasta_bkp = foto.parent / "backup_xmp" / carimbo
@@ -1169,7 +1209,8 @@ class Pasta:
                 devolver = self._devolver(arq)
                 xmp = gravar_xmp(foto, (tags or []) + devolver, antes.get("tags") or [], backup, pasta_extra=backup,
                                  estrelas=est, mexer_tags=tags is not None, limpar_aves=self._decidida(arq),
-                                 ao_tirar_aves=lambda ts, c=arq: self._guardar_aves_antes(c, ts))
+                                 ao_tirar_aves=lambda ts, c=arq: self._guardar_aves_antes(c, ts),
+                                 info=inf, padrao=padrao)
                 if devolver:
                     self.aves_antes.pop(arq, None)
                     with TRAVA:
@@ -1177,6 +1218,7 @@ class Pasta:
                 self.gravadas[arq] = {"tags": tags if tags is not None else antes.get("tags"),
                                       "estrelas": est if est is not None else antes.get("estrelas"),
                                       "dentro": grava_dentro(foto),  # JPG com GRAVAR_DENTRO_DO_JPG: também dentro
+                                      "info": {**(antes.get("info") or {}), **inf},
                                       "xmp": xmp, "em": datetime.now().isoformat(timespec="seconds")}
                 feitas.append(arq)
             except Exception as e:
@@ -1499,6 +1541,50 @@ class Catalogo:
             from taxonomia import alertas_desmembradas
             self._desm = alertas_desmembradas(self.tax)
         return self._desm
+
+    # ---- aba 📝 Informações ----
+    def _donos(self, caminhos: list[str]) -> dict:
+        """{Pasta: [caminhos]} das fotos da tela (pasta aberta, subpastas juntas ou busca)."""
+        a = self.atual
+        pastas = [p for _, p in a.itens] if isinstance(a, Visao) else [a] if a else []
+        out = {}
+        for c in caminhos:
+            p = next((x for x in pastas if c in x.por_caminho), None)
+            if p is None:
+                raise ValueError("foto desconhecida")
+            out.setdefault(id(p), (p, []))[1].append(c)
+        return out
+
+    def info_fotos(self, d: dict) -> dict:
+        """Valores de cada campo nas fotos pedidas: o texto, se todas têm o mesmo; None se diferem."""
+        from taxonomia import CAMPOS_INFO
+
+        caminhos = (d.get("caminhos") or [])[:500]
+        lidos = [p.info_foto(c) for p, cs in self._donos(caminhos).values() for c in cs]
+        valores = {}
+        for k in CAMPOS_INFO:
+            vs = {r["valores"].get(k, "") for r in lidos}
+            valores[k] = vs.pop() if len(vs) == 1 else None
+        padrao = self.config.get("info_padrao") or {}
+        return {"ok": True, "n": len(lidos), "valores": valores, "pendente": any(r["pendente"] for r in lidos),
+                "padrao": padrao if padrao.get("ligado", True) else {}}
+
+    def definir_info(self, d: dict) -> dict:
+        for p, cs in self._donos(d.get("caminhos") or []).values():
+            p.definir_info(cs, d.get("campos") or {})
+        a = self.atual
+        return {"ok": True, "pendentes_gravar": a._pendentes() if isinstance(a, Visao) else len(a._a_gravar())}
+
+    def info_padrao(self, d: dict) -> dict:
+        """Autor e copyright de Configurações (vão nas fotos que ainda não têm, ao gravar)."""
+        from taxonomia import texto_info
+
+        if d.get("salvar"):
+            self.config["info_padrao"] = {"autor": texto_info(d.get("autor")), "copyright": texto_info(d.get("copyright")),
+                                          "ligado": bool(d.get("ligado", True))}
+            with TRAVA:
+                catalogo.salvar_config(self.config)
+        return {"ok": True, **{"autor": "", "copyright": "", "ligado": True, **(self.config.get("info_padrao") or {})}}
 
     # ---- gravação na hora ----
     def gravar_auto(self, d: dict):
@@ -2395,6 +2481,9 @@ def criar_handler(app: Catalogo):
                     "/api/estrelas": lambda: self._pasta().definir_estrelas(d),
                     "/api/ave_manual": lambda: self._pasta().ave_manual(d),
                     "/api/conferir": lambda: self._pasta().marcar_conferir(d),
+                    "/api/info_fotos": lambda: app.info_fotos(d),
+                    "/api/info_definir": lambda: app.definir_info(d),
+                    "/api/info_padrao": lambda: app.info_padrao(d),
                     "/api/separar_midias": lambda: app.separar_midias(d),
                     "/api/explorer": lambda: app.abrir_explorer(d),
                     "/api/buscar_fotos": lambda: app.buscar(d),

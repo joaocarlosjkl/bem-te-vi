@@ -91,6 +91,8 @@ como estão). Funciona a partir da 0.9.1; antes disso, instale a versão nova po
   (`I`: tira a marcação); na caixa do nome dá para trocar a espécie (só as do estado da foto). Seleção com
   `Ctrl`/`Shift`+clique ou pelo nome do grupo, para decidir várias de uma vez. "Incertas"
   reúne as rejeitadas e as sugestões abaixo de um limite que você escolhe. Botão direito: abrir a foto na pasta.
+- **📝 Informações** (aba na borda direita): autor, copyright, título, legenda e lugar da foto
+  (ou de todas as selecionadas na grade). Seu nome como autor padrão: ⚙ Configurações.
 - **Sequências**: fotos seguidas da mesma ave (até 20 s entre uma e outra e recortes
   parecidos) formam uma sequência; a sugestão usa todas juntas e `Shift+Enter` confirma todas.
 - **Confirmar todas as pendentes** (botão direito na pasta): cada foto com a espécie que aparece
@@ -185,6 +187,10 @@ Campos: `digiKam:TagsList`, `MicrosoftPhoto:LastKeywordXMP`, `lr:hierarchicalSub
 - Se a foto tiver também o sidecar `foto.CR3.xmp` (criado por alguns programas), fica um só: as tags
   dele (menos as de ave) passam para o `foto.xmp` e ele vai para a Lixeira.
 - Gravar só estrelas não mexe nas tags.
+- **Informações** (aba 📝, na borda direita; uma foto ou as selecionadas na grade): autor
+  (`dc:creator`), copyright (`dc:rights`), título (`dc:title`), legenda (`dc:description`) e lugar
+  (`Iptc4xmpCore:Location`). Autor e copyright padrão ficam em ⚙ Configurações e só entram nas
+  fotos que ainda não têm autor, quando a foto é gravada: o autor de outra pessoa nunca é trocado.
 - Se a foto já tinha uma espécie nas tags, ela aparece como 1ª opção.
 - Rótulo próprio para a família (ex.: `Thraupidae (Sanhaços, Tiês, Saíras)`): preencha
   `familias.csv`.
