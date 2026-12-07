@@ -66,8 +66,10 @@ def fazer(destino: str, versao: str = "") -> dict:
         with zipfile.ZipFile(parcial, "w", zipfile.ZIP_DEFLATED) as z:
             z.writestr("copia.json", json.dumps(info, ensure_ascii=False, indent=1))
             for p, rel in _arquivos():
-                try:
-                    z.write(p, "catalogo/" + rel)
+                try:  # lido de uma vez: o arquivo fica aberto só um instante (o programa pode estar gravando)
+                    zi = zipfile.ZipInfo.from_file(p, "catalogo/" + rel)
+                    zi.compress_type = zipfile.ZIP_DEFLATED
+                    z.writestr(zi, Path(p).read_bytes())
                 except OSError:
                     pass  # arquivo sendo trocado neste instante: vai na próxima cópia
         os.replace(parcial, final)

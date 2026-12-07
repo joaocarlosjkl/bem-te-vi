@@ -260,7 +260,7 @@ def salvar_json(arq: Path, dados):
     arq.parent.mkdir(parents=True, exist_ok=True)  # pasta ainda sem identificar (ex.: local escolhido antes)
     tmp = arq.with_suffix(".tmp")
     tmp.write_text(json.dumps(dados, ensure_ascii=False, indent=1), encoding="utf-8")
-    tmp.replace(arq)
+    catalogo.trocar_arquivo(tmp, arq)  # espera um instante se outro programa estiver com ele aberto
 
 
 def processos_abertos() -> set[str]:

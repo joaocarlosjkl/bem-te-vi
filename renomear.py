@@ -172,7 +172,7 @@ def atualizar_catalogo(pasta: Path, nomes: dict[str, str]):
     def salvar(nome, dados):
         tmp = area / (nome + ".tmp")
         tmp.write_text(json.dumps(dados, ensure_ascii=False, indent=1), encoding="utf-8")
-        tmp.replace(area / nome)
+        catalogo.trocar_arquivo(tmp, area / nome)
 
     movs_img = []  # (origem, destino) das prévias/recortes/miniaturas: movidos no fim, em duas etapas
 

@@ -882,6 +882,40 @@ def pasta_do_resultado_igual_a_ler_tudo(d):
     assert K.pasta_do_resultado(d / "nao_existe.json") is None
 
 
+@teste
+def gravar_espera_arquivo_aberto_por_outro(d):
+    """No Windows, trocar um arquivo que outro programa está lendo dá "Acesso negado". A gravação
+    espera um instante e consegue (antes: erro e a decisão não era salva)."""
+    import threading
+    import catalogo as K
+    from confirmar import salvar_json
+    arq = d / "confirmacoes.json"
+    arq.write_text("{}", encoding="utf-8")
+    aberto = threading.Event()
+
+    def segurar():
+        with open(arq, "rb"):
+            aberto.set()
+            time.sleep(0.25)
+    th = threading.Thread(target=segurar)
+    th.start()
+    aberto.wait()
+    salvar_json(arq, {"foto.CR3": {"status": "confirmada"}})  # tem de esperar o outro soltar
+    th.join()
+    assert json.loads(arq.read_text(encoding="utf-8")) == {"foto.CR3": {"status": "confirmada"}}
+    assert not list(d.glob("*.tmp"))
+    # arquivo preso o tempo todo: desiste com o erro (não fica esperando para sempre)
+    tmp = d / "x.tmp"
+    tmp.write_text("1", encoding="utf-8")
+    with open(arq, "rb"):
+        t0 = time.time()
+        try:
+            K.trocar_arquivo(tmp, arq)
+            assert False, "deveria desistir"
+        except PermissionError:
+            assert time.time() - t0 < 3
+
+
 # ---------------------------------------------------------------- execução
 
 def rodar() -> dict:

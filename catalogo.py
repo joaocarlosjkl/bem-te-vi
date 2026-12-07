@@ -33,6 +33,21 @@ PASTA_DESCARTADAS = "Descartadas"
 NAO_JUNTAR = IGNORAR | {PASTA_DESCARTADAS.lower()}
 
 
+def trocar_arquivo(tmp, destino):
+    """Põe o arquivo novo (tmp) no lugar do destino. No Windows a troca é recusada ("Acesso negado")
+    enquanto outro programa está com o destino aberto por um instante (antivírus, indexador da
+    busca, a cópia de segurança lendo): tenta de novo por até 1 s antes de desistir."""
+    import time
+    for i in range(20):
+        try:
+            os.replace(tmp, destino)
+            return
+        except PermissionError:
+            if i == 19:
+                raise
+            time.sleep(0.05)
+
+
 def _ler_json(arq: Path, padrao):
     try:
         return json.loads(arq.read_text(encoding="utf-8-sig"))  # aceita arquivo salvo com BOM (Bloco de Notas)
@@ -68,7 +83,7 @@ def salvar_config(c: dict):
     PASTA_CATALOGO.mkdir(exist_ok=True)
     tmp = ARQ_CONFIG.with_suffix(".tmp")
     tmp.write_text(json.dumps(c, ensure_ascii=False, indent=1), encoding="utf-8")
-    tmp.replace(ARQ_CONFIG)
+    trocar_arquivo(tmp, ARQ_CONFIG)
 
 
 def normalizar(caminho: str) -> str:
@@ -387,7 +402,7 @@ def _reescrever(arq: Path, velho: str, novo: str):
         saida = json.dumps(_trocar_em(json.loads(texto), velho, novo), ensure_ascii=False, indent=1)
     tmp = arq.with_suffix(arq.suffix + ".tmp")
     tmp.write_text(saida, encoding="utf-8")
-    tmp.replace(arq)
+    trocar_arquivo(tmp, arq)
 
 
 def migrar_dados(velho: str, novo: str) -> int:
@@ -434,7 +449,7 @@ def _salvar_json(arq: Path, dados):
     arq.parent.mkdir(parents=True, exist_ok=True)
     tmp = arq.with_suffix(arq.suffix + ".tmp")
     tmp.write_text(json.dumps(dados, ensure_ascii=False, indent=1), encoding="utf-8")
-    tmp.replace(arq)
+    trocar_arquivo(tmp, arq)
 
 
 def levar_dados_fotos(pares: list[tuple[str, str]]):
