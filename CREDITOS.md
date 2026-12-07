@@ -22,6 +22,7 @@ Learning*. NeurIPS 2025. https://arxiv.org/abs/2505.23883
   aves. Fonte: [eBird.org](https://ebird.org). Baixados no computador de cada usuário pela API do
   eBird, para uso pessoal e não comercial, conforme os
   [termos da API do eBird](https://www.birds.cornell.edu/home/ebird-api-terms-of-use/).
+  A instalação baixa a versão mais recente da lista (em dezembro de 2026, a v2026).
   Clements, J. F., P. C. Rasmussen, T. S. Schulenberg, M. J. Iliff, J. A. Gerbracht, D. Lepage,
   A. Spencer, S. M. Billerman, B. L. Sullivan, M. Smith e C. L. Wood. *The eBird/Clements
   checklist of Birds of the World*. https://www.birds.cornell.edu/clementschecklist/download/

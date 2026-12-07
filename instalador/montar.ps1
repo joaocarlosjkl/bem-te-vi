@@ -47,17 +47,16 @@ Copy-Item $exiftool (Join-Path $app 'exiftool') -Recurse
 
 # Marca da montagem: o programa instalado compara com a marca das notas da Release no GitHub
 # (comentário <!-- montagem: AAAAMMDD-HHMM -->) para saber se há atualização (atualizar.py).
-# A versão (ex.: "0.9.1 Beta") vem do confirmar.py; no nome do arquivo fica só "0.9-beta" (o link não muda)
+# A versão (ex.: "1.0") vem do confirmar.py; o nome do arquivo é sempre Bem-te-vi-instalador.exe (o link não muda)
 $py = [IO.File]::ReadAllText((Join-Path $raiz 'confirmar.py'))
 if ($py -notmatch '(?m)^VERSAO = "([^"]+)"') { throw 'VERSAO não encontrada no confirmar.py' }
 $versao = $Matches[1]
-if ($versao -notmatch '^(\d+\.\d+)') { throw "VERSAO fora do padrão: $versao" }
-$versaoArq = $Matches[1] + $(if ($versao -match 'beta') { '-beta' } else { '' })
+if ($versao -notmatch '^\d+\.\d+') { throw "VERSAO fora do padrão: $versao" }
 $montagem = Get-Date -Format 'yyyyMMdd-HHmm'
 [IO.File]::WriteAllText((Join-Path $app 'montagem.txt'), $montagem)
 Write-Host "   pôr nas notas da Release: <!-- montagem: $montagem versao: $versao -->"
 
 Write-Host '4/4 Instalador (Inno Setup)'
-& $iscc /Q "/DVersao=$versao" "/DVersaoArq=$versaoArq" (Join-Path $PSScriptRoot 'bem-te-vi.iss')
+& $iscc /Q "/DVersao=$versao" (Join-Path $PSScriptRoot 'bem-te-vi.iss')
 if ($LASTEXITCODE) { throw "ISCC falhou ($LASTEXITCODE)" }
 Get-ChildItem $build -Filter '*.exe' | ForEach-Object { '{0}  {1:N1} MB' -f $_.Name, ($_.Length / 1MB) }

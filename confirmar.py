@@ -331,9 +331,9 @@ def criterios(d: dict) -> dict:
 # Desligado, o 2º sidecar (foto.CR3.xmp), depois de juntado ao foto.xmp, vai para a Lixeira.
 FAZER_BACKUP = False
 # Versão única: aparece no título da janela, no cabeçalho, na Ajuda e no instalador (montar.ps1 lê daqui).
-# 0.9.N Beta: o N sobe a cada instalador publicado. O NOME do arquivo do instalador fica sempre
-# "Bem-te-vi-0.9-beta-instalador.exe" (só maior.menor), para o link de download não mudar. A 1.0 será a 1ª versão final.
-VERSAO = "0.9.6 Beta"
+# Versão do programa (título, Ajuda, instalador). Cada versão publicada ganha uma Release própria no GitHub;
+# o arquivo do instalador tem sempre o mesmo nome (Bem-te-vi-instalador.exe), para o link "latest" não mudar.
+VERSAO = "1.0"
 SITES = {"instagram": "https://www.instagram.com/joaocarloslf/"}
 
 

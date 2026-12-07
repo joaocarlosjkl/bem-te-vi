@@ -42,7 +42,7 @@ ARQ_EBIRD_EN = PASTA_DADOS / "ebird_taxonomia_en.csv"
 ARQ_FAMILIAS = Path(__file__).parent / "familias.csv"
 
 # Raiz da árvore: Biota > Reino > Classe (níveis científicos; só a espécie leva o nome popular).
-# Antes da 0.9.6 a árvore começava em "Aves|..." (ARVORE_ANTERIOR): o programa troca sozinho.
+# Antes da 1.0 a árvore começava em "Aves|..." (ARVORE_ANTERIOR): o programa troca sozinho.
 RAIZ = ["Biota", "Animalia", "Aves"]
 ARVORE_ANTERIOR = ["Aves"]
 EXT_FOTOS = {".cr3", ".cr2", ".nef", ".arw", ".dng", ".orf", ".rw2", ".jpg", ".jpeg", ".tif", ".tiff", ".png"}

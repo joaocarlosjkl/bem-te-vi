@@ -7,8 +7,8 @@ para o estado onde a foto foi tirada (Brasil).
 
 Você só confirma: um clique (ou `Enter`) por foto, ou uma sequência inteira de uma vez.
 
-> **Versão de teste (0.9 Beta).** Funciona e já foi usada num acervo real, mas ainda está em
-> desenvolvimento. Teste primeiro numa cópia de uma pasta de fotos.
+> **Versão 1.0**, a primeira depois da fase de testes (Beta), já usada num acervo real.
+> Como com qualquer programa que mexe nos seus arquivos, mantenha uma cópia de segurança das fotos.
 
 *Bird species suggestions for your photo folders (Brazil), confirmed by you and written as
 standard XMP tags. Runs locally on Windows. Interface in Portuguese.*
@@ -26,8 +26,9 @@ standard XMP tags. Runs locally on Windows. Interface in Portuguese.*
 
 ## Instalar (Windows 10 ou 11, 64 bits)
 
-Baixe o `Bem-te-vi-0.9-beta-instalador.exe` (~36 MB) na página **Releases** deste repositório e
-rode. Ele não pede senha de administrador e instala só para o seu usuário. Já vem com o Python e
+Baixe o [`Bem-te-vi-instalador.exe`](https://github.com/joaocarlosjkl/bem-te-vi/releases/latest/download/Bem-te-vi-instalador.exe)
+(~36 MB; sempre a versão mais nova, também na página **Releases** deste repositório) e rode.
+Ele não pede senha de administrador e instala só para o seu usuário. Já vem com o Python e
 o ExifTool.
 
 O instalador ainda não tem assinatura digital, então o Windows pode mostrar "O Windows protegeu
@@ -213,7 +214,7 @@ RAW e JPG intocados, tags e estrelas, caminhos com acento, busca.
 - `instalador/`: monta o instalador (`montar.ps1` + `bem-te-vi.iss`, Inno Setup).
 - `testes/`: testes rápidos de segurança e teste de acerto.
 
-## Limitações conhecidas (Beta)
+## Limitações conhecidas
 
 - Só Windows 10 ou 11 (64 bits). Linux e Mac: talvez no futuro.
 - Interface só em português; listas de espécies e locais só do Brasil.

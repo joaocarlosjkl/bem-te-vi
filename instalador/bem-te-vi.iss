@@ -3,7 +3,7 @@
 ; das fontes oficiais pelo preparar.py, logo depois de copiar os arquivos.
 ; Montar: powershell -File instalador\montar.ps1   (prepara build\app e chama o ISCC)
 
-; A versão vem do confirmar.py (VERSAO): o montar.ps1 passa /DVersao e /DVersaoArq
+; A versão vem do confirmar.py (VERSAO): o montar.ps1 passa /DVersao
 #ifndef Versao
   #error Monte pelo instalador\montar.ps1 (ele passa a versão)
 #endif
@@ -24,7 +24,7 @@ DefaultGroupName=Bem-te-vi
 DisableProgramGroupPage=yes
 LicenseFile=..\LICENSE
 OutputDir=..\build
-OutputBaseFilename=Bem-te-vi-{#VersaoArq}-instalador
+OutputBaseFilename=Bem-te-vi-instalador
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
