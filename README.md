@@ -185,6 +185,10 @@ Campos: `digiKam:TagsList`, `MicrosoftPhoto:LastKeywordXMP`, `lr:hierarchicalSub
   dele (menos as de ave) passam para o `foto.xmp` e ele vai para a Lixeira.
 - Gravar só estrelas não mexe nas tags.
 - Se a foto já tinha uma espécie nas tags, ela aparece como 1ª opção.
+- Se a espécie foi gravada pelo próprio Bem-te-vi (a árvore acima), a foto volta **confirmada** ao
+  identificar a pasta de novo, sem regravar nada: por exemplo, depois de formatar o computador sem
+  cópia de segurança, ou com fotos vindas de outro computador. Com várias aves na foto, cada espécie
+  vai para a ave que a tem entre as sugestões; na dúvida, a foto fica pendente.
 - Rótulo próprio para a família (ex.: `Thraupidae (Sanhaços, Tiês, Saíras)`): preencha
   `familias.csv`.
 
