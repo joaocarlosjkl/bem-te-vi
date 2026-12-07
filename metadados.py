@@ -87,13 +87,15 @@ def ler_metadados(fotos: list[Path]) -> dict[Path, dict]:
 TAGS_HIERARQUICAS = ["XMP-lr:HierarchicalSubject", "XMP-digiKam:TagsList", "XMP-microsoft:LastKeywordXMP"]
 
 
-def ler_dentro_das_fotos(fotos: list[Path], arq_cache: Path, so_cache: bool = False) -> dict[str, dict]:
+def ler_dentro_das_fotos(fotos: list[Path], arq_cache: Path, so_cache: bool = False,
+                         stats: dict | None = None) -> dict[str, dict]:
     """Estrelas e tags gravadas DENTRO de cada foto (muitos programas gravam dentro do JPG;
     a câmera põe as estrelas dentro do CR3). Só leitura.
 
     Ler isso é lento (~60 ms por foto), então fica guardado em `arq_cache` e só é relido
     quando a foto muda (data de modificação ou tamanho). `so_cache=True`: não lê nada novo.
     Devolve {caminho normalizado: {"estrelas": n ou None, "tags": [...], "mtime": t}}.
+    `stats`: data e tamanho já listados (taxonomia.listar_arquivos), no lugar de um os.stat por foto.
     """
     import os
 
@@ -106,13 +108,19 @@ def ler_dentro_das_fotos(fotos: list[Path], arq_cache: Path, so_cache: bool = Fa
     chave = lambda p: os.path.normcase(os.path.abspath(str(p)))
     out, ler = {}, []
     for f in fotos:
-        try:
-            st = os.stat(f)
-        except OSError:
-            continue
-        c, marca = chave(f), [st.st_mtime, st.st_size]
+        c = chave(f)
+        if stats is not None:
+            if c not in stats:
+                continue
+            marca = list(stats[c])
+        else:
+            try:
+                st = os.stat(f)
+            except OSError:
+                continue
+            marca = [st.st_mtime, st.st_size]
         if cache.get(c, {}).get("marca") == marca:
-            out[c] = {"estrelas": cache[c]["estrelas"], "tags": cache[c].get("tags", []), "mtime": st.st_mtime}
+            out[c] = {"estrelas": cache[c]["estrelas"], "tags": cache[c].get("tags", []), "mtime": marca[0]}
         elif not so_cache:
             ler.append((f, c, marca))
     if ler:

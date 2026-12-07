@@ -48,6 +48,7 @@ ARVORE_ANTERIOR = ["Aves"]
 EXT_FOTOS = {".cr3", ".cr2", ".nef", ".arw", ".dng", ".orf", ".rw2", ".jpg", ".jpeg", ".tif", ".tiff", ".png"}
 
 
+@__import__("functools").lru_cache(maxsize=100_000)  # os mesmos nomes voltam a cada foto e a cada busca
 def sem_acento(s: str) -> str:
     """Minúsculo, sem acento, com hífen virando espaço (para a busca)."""
     s = "".join(c for c in unicodedata.normalize("NFD", s) if unicodedata.category(c) != "Mn").lower()
@@ -326,23 +327,50 @@ def _salvar_cache_xmp():
             pass
 
 
-def ler_xmp_varios(xmps: list[Path], exiftool: str | None = None) -> dict[str, dict]:
+def listar_arquivos(pastas) -> dict[str, tuple[float, int]]:
+    """{caminho normalizado: (data, tamanho)} dos arquivos das pastas: uma listagem por pasta (no
+    Windows ela já traz data e tamanho, iguais aos do os.stat) no lugar de um os.stat por arquivo,
+    que pesava em pastas com milhares de fotos (a maioria dos .xmp procurados nem existe)."""
+    out = {}
+    for p in set(pastas):
+        try:
+            with os.scandir(p) as it:
+                for e in it:
+                    try:
+                        if e.is_file():
+                            st = e.stat()
+                            out[os.path.normcase(os.path.abspath(e.path))] = (st.st_mtime, st.st_size)
+                    except OSError:
+                        pass
+        except OSError:
+            pass
+    return out
+
+
+def ler_xmp_varios(xmps: list[Path], exiftool: str | None = None, stats: dict | None = None) -> dict[str, dict]:
     """Tags hierárquicas e estrelas de vários .xmp numa chamada só do exiftool (só leitura).
     {caminho normalizado: {"tags": [...], "estrelas": n ou None}}. Usa o que já foi lido se o
-    arquivo não mudou."""
+    arquivo não mudou. `stats`: o que listar_arquivos devolveu para as pastas desses .xmp (sem ele,
+    um os.stat por arquivo)."""
     import json
 
     if not _cache_disco["carregado"]:
         _carregar_cache_xmp()
     out, ler = {}, []
     for x in xmps:
-        try:
-            st = os.stat(x)
-        except OSError:
-            continue
         c = os.path.normcase(os.path.abspath(str(x)))
+        if stats is not None:
+            st = stats.get(c)
+            if st is None:
+                continue
+        else:
+            try:
+                s = os.stat(x)
+            except OSError:
+                continue
+            st = (s.st_mtime, s.st_size)
         guardado = _CACHE_XMP.get(c)
-        if guardado and guardado[0] == st.st_mtime and guardado[1] == st.st_size:
+        if guardado and guardado[0] == st[0] and guardado[1] == st[1]:
             out[c] = guardado[2]
         else:
             ler.append((x, c, st))
@@ -364,7 +392,7 @@ def ler_xmp_varios(xmps: list[Path], exiftool: str | None = None) -> dict[str, d
         lidos[os.path.normcase(os.path.abspath(d.get("SourceFile", "")))] = {"tags": tags, "estrelas": estrelas_de(d)}
     for x, c, st in ler:
         if c in lidos:
-            _CACHE_XMP[c] = (st.st_mtime, st.st_size, lidos[c])
+            _CACHE_XMP[c] = (st[0], st[1], lidos[c])
             out[c] = lidos[c]
     if lidos:
         _salvar_cache_xmp()

@@ -633,16 +633,17 @@ class Pasta:
         `ler_fotos`: relê de dentro das fotos as que mudaram (lento); senão usa só o que já foi lido.
         """
         from metadados import ler_dentro_das_fotos
-        from taxonomia import especie_das_tags, ler_xmp_varios, sidecar
+        from taxonomia import especie_das_tags, ler_xmp_varios, listar_arquivos
 
         chave = lambda p: os.path.normcase(os.path.abspath(str(p)))
         candidatos = self.candidatos_xmp()
+        stats = listar_arquivos({os.path.dirname(c) for c in self.por_caminho})  # uma listagem, não um stat por arquivo
         try:
-            lidos = ler_xmp_varios([x for xs in candidatos.values() for x in xs])
+            lidos = ler_xmp_varios([x for xs in candidatos.values() for x in xs], stats=stats)
         except Exception:
             lidos = {}
-        dentro = ler_dentro_das_fotos([Path(c) for c in self.por_caminho], self.saida / "dentro_das_fotos.json",
-                                      so_cache=not ler_fotos)
+        dentro = ler_dentro_das_fotos(list(self.por_caminho), self.saida / "dentro_das_fotos.json",
+                                      so_cache=not ler_fotos, stats=stats)
         out = {}
         for c, xs in candidatos.items():
             especie, fontes = None, []  # fontes: (data de modificação, ordem, estrelas)
@@ -650,11 +651,8 @@ class Pasta:
                 d = lidos.get(chave(x), {})
                 if especie is None:
                     especie = especie_das_tags(d.get("tags", []), self.tax)
-                if d.get("estrelas") is not None:
-                    try:
-                        fontes.append((os.stat(x).st_mtime, -i, d["estrelas"]))
-                    except OSError:
-                        pass
+                if d.get("estrelas") is not None and chave(x) in stats:
+                    fontes.append((stats[chave(x)][0], -i, d["estrelas"]))
             a = dentro.get(chave(c))
             if a and especie is None:  # ex.: JPG exportado com as tags dentro
                 especie = especie_das_tags(a.get("tags", []), self.tax)
@@ -664,10 +662,9 @@ class Pasta:
         return out
 
     def candidatos_xmp(self) -> dict:
-        """Sidecars possíveis de cada foto: foto.xmp e foto.CR3.xmp."""
-        from taxonomia import sidecar
-
-        return {c: [sidecar(Path(c)), Path(c).with_name(Path(c).name + ".xmp")] for c in self.por_caminho}
+        """Sidecars possíveis de cada foto: foto.xmp e foto.CR3.xmp (texto, sem Path: com milhares
+        de fotos, montar os Path pesava; o resultado é o mesmo de taxonomia.sidecar)."""
+        return {c: [os.path.splitext(c)[0] + ".xmp", c + ".xmp"] for c in self.por_caminho}
 
     def tags_foto(self, caminho: str) -> dict:
         """Painel "Tags desta foto": as tags que já estão na foto (foto.xmp, foto.CR3.xmp e dentro
@@ -1160,7 +1157,9 @@ class Visao:
         from taxonomia import ler_xmp_varios
 
         # Lê os .xmp de todas as subpastas numa chamada só (depois cada uma acha o seu já lido)
-        ler_xmp_varios([x for _, p in self.itens for xs in p.candidatos_xmp().values() for x in xs])
+        from taxonomia import listar_arquivos
+        ler_xmp_varios([x for _, p in self.itens for xs in p.candidatos_xmp().values() for x in xs],
+                       stats=listar_arquivos({p.pasta for _, p in self.itens}))
         fotos, seqs, locais, datas, por_local = [], {}, set(), [], []
         for i, (rel, p) in enumerate(self.itens):
             est = p.estado()
@@ -1567,7 +1566,7 @@ class Catalogo:
         if d.get("escopo") == "catalogo":
             vistos, pastas = set(), []
             for arq in sorted((catalogo.PASTA_CATALOGO / "pastas").glob("*/resultados.json")):
-                p = catalogo._ler_json(arq, {}).get("pasta")
+                p = catalogo.pasta_do_resultado(arq)
                 if p and catalogo.PASTA_DESCARTADAS.lower() in (x.lower() for x in Path(p).parts):
                     continue
                 if p and os.path.isdir(p) and p.lower() not in vistos:

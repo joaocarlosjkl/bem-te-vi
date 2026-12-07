@@ -40,6 +40,23 @@ def _ler_json(arq: Path, padrao):
         return padrao
 
 
+_RE_PASTA = re.compile(r'\A\s*\{\s*"pasta"\s*:\s*("(?:[^"\\]|\\.)*")')
+
+
+def pasta_do_resultado(arq: Path) -> str | None:
+    """A pasta de fotos de um resultados.json. "pasta" é o 1º campo: lê só o começo do arquivo
+    (a aba Aves e a busca no catálogo liam o arquivo inteiro de cada pasta só para isso). Se o
+    começo não for o esperado, lê o arquivo todo, como antes."""
+    try:
+        with open(arq, encoding="utf-8-sig") as f:
+            m = _RE_PASTA.match(f.read(4096))
+        if m:
+            return json.loads(m.group(1))
+    except (OSError, ValueError):
+        pass
+    return _ler_json(arq, {}).get("pasta")
+
+
 def ler_config() -> dict:
     c = _ler_json(ARQ_CONFIG, {})
     c.setdefault("raizes", [])

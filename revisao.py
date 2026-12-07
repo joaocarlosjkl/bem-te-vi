@@ -24,7 +24,7 @@ def pastas_identificadas() -> list[str]:
     """Todas as pastas com identificação, menos as "Descartadas" (como a busca no catálogo todo)."""
     vistos, out = set(), []
     for arq in sorted((catalogo.PASTA_CATALOGO / "pastas").glob("*/resultados.json")):
-        p = catalogo._ler_json(arq, {}).get("pasta")
+        p = catalogo.pasta_do_resultado(arq)
         if not p or catalogo.PASTA_DESCARTADAS.lower() in (x.lower() for x in Path(p).parts):
             continue
         if os.path.isdir(p) and p.lower() not in vistos:

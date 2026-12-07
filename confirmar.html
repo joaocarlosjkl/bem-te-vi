@@ -383,6 +383,8 @@ footer{border-top:1px solid var(--borda);padding:12px 24px;display:flex;gap:3px;
 .mosaico{--tile:140px}
 .tile .ok-t{top:calc(var(--tile) * .8 - 32px);bottom:auto}
 .tile{width:var(--tile);background:var(--card);border:2px solid var(--borda);border-radius:8px;padding:0;overflow:hidden;display:flex;flex-direction:column;text-align:left;position:relative}
+/* milhares de miniaturas: o navegador só desenha as que estão perto da tela */
+.tile{content-visibility:auto;contain-intrinsic-size:auto var(--tile) auto calc(var(--tile) + 62px)}
 .tile img{width:100%;height:calc(var(--tile) * .8);object-fit:contain;background:var(--fundo);display:block}  /* ave inteira, sem cortar */
 .tile .leg{padding:5px 7px 6px;font-size:11px;color:var(--sub);display:flex;flex-direction:column;gap:1px;min-width:0}
 .tile .leg b,.tile .leg em{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -2719,12 +2721,25 @@ function montarFila() {
     if (x.v != null) return `<button type="button" class="vmini" data-v="${x.v}" data-vsrc="${esc(miniMidia(V[x.v]))}" title="🎬 ${esc(V[x.v].nome)}"><span>▶</span></button>`;
     const i = x.i, f = E.fotos[i];
     return `<button type="button" class="mini${i > 0 && f.grupo !== E.fotos[i - 1].grupo ? ' nova' : ''}" data-i="${i}" draggable="true" aria-label="Foto ${i + 1}: ${esc(f.arquivo)}"
-      style="background-image:url('${esc(img(f.recorte))}')"><span class="ponto"></span></button>`;
+      data-bg="${esc(img(f.recorte))}"><span class="ponto"></span></button>`;
   }).join('');
   fila.querySelectorAll('.mini').forEach(b => b.onclick = () => irFoto(+b.dataset.i));
   fila.querySelectorAll('.vmini').forEach(b => b.onclick = () => mostrarVideo(+b.dataset.v));
   vigiarVids();
+  vigiarMinis();
   pintarFila();
+}
+/* Fita: cada miniatura só carrega a imagem quando chega perto da parte visível (pasta com milhares
+   de fotos pedia todas de uma vez ao abrir e deixava o programa ocupado) */
+let obsFita = null;
+function vigiarMinis() {
+  if (obsFita) obsFita.disconnect();
+  obsFita = new IntersectionObserver(es => es.forEach(e => {
+    if (!e.isIntersecting) return;
+    obsFita.unobserve(e.target);
+    e.target.style.backgroundImage = `url("${e.target.dataset.bg}")`;
+  }), { root: $('fila'), rootMargin: '0px 1500px' });
+  $('fila').querySelectorAll('.mini[data-bg]').forEach(el => obsFita.observe(el));
 }
 
 /* Bolinha da foto: cor da decisão; pendente = cinza; sem marcação = só o contorno (nada a fazer) */
@@ -2735,11 +2750,14 @@ function pintarPonto(el, f) {
 }
 function pintarFila() {
   agendarTags();  // decisão, estrelas ou gravação mudaram: o painel de tags acompanha
-  document.querySelectorAll('.mini').forEach((b, i) => {
-    const d = E.fotos[i].decisao;
-    pintarPonto(b.querySelector('.ponto'), E.fotos[i]);
-    b.classList.toggle('atual', i === atual && vidAtual == null);
-    b.classList.toggle('conferir', !!E.fotos[i].conferir);
+  document.querySelectorAll('.mini').forEach((b, i) => {  // só mexe na que mudou (milhares de fotos)
+    const f = E.fotos[i], d = f.decisao, a = i === atual && vidAtual == null;
+    const sig = `${d ? d.status : ''}|${!d && semDeteccao(f)}|${a}|${!!f.conferir}`;
+    if (b._sig === sig) return;
+    b._sig = sig;
+    pintarPonto(b.querySelector('.ponto'), f);
+    b.classList.toggle('atual', a);
+    b.classList.toggle('conferir', !!f.conferir);
   });
   document.querySelectorAll('.vmini').forEach(b => b.classList.toggle('atual', +b.dataset.v === vidAtual));
   const np = E.fotos.filter(pendente).length, pend = `${np} pendente${np === 1 ? '' : 's'}`;
@@ -3645,15 +3663,19 @@ $('mosaico').addEventListener('click', e => {
 }, true);
 function atualizarGrade() {
   if (!gradeFeita) desenharGrade();
-  document.querySelectorAll('.tile').forEach(t => {
-    const i = +t.dataset.i, f = E.fotos[i], d = f.decisao;
-    t.classList.toggle('sel', sel.has(i));
-    t.classList.toggle('atual', i === atual && !sel.size);
-    t.querySelector('.marca').textContent = sel.has(i) ? '✓' : '';
+  document.querySelectorAll('.tile').forEach(t => {  // só reescreve a miniatura que mudou (milhares de fotos)
+    const i = +t.dataset.i, f = E.fotos[i], d = f.decisao, s = sel.has(i), a = i === atual && !sel.size;
+    const nm = rotuloTile(f), st = estTile(f), semOk = !!d || !sugTile(f);
+    const sig = `${s}|${a}|${d ? d.status : ''}|${!d && semDeteccao(f)}|${semOk}|${!!f.conferir}|${nm}|${st}`;
+    if (t._sig === sig) return;
+    t._sig = sig;
+    t.classList.toggle('sel', s);
+    t.classList.toggle('atual', a);
+    t.querySelector('.marca').textContent = s ? '✓' : '';
     pintarPonto(t.querySelector('.ponto'), f);
-    t.querySelector('.nm').innerHTML = rotuloTile(f);
-    t.querySelector('.st').innerHTML = estTile(f);
-    t.querySelector('.ok-t').hidden = !!f.decisao || !sugTile(f);
+    t.querySelector('.nm').innerHTML = nm;
+    t.querySelector('.st').innerHTML = st;
+    t.querySelector('.ok-t').hidden = semOk;
     t.querySelector('.flag').hidden = !f.conferir;
   });
   $('nSel').textContent = sel.size ? `${sel.size} selecionada(s)` : '';

@@ -862,6 +862,26 @@ def mover_fotos_leva_o_catalogo(d):
         K.PASTA_CATALOGO, K.ARQ_CONFIG = antes
 
 
+@teste
+def pasta_do_resultado_igual_a_ler_tudo(d):
+    """Atalho que lê só o começo do resultados.json: mesmo resultado que ler o arquivo todo, também
+    com aspas, acento e barra no caminho, BOM, e "pasta" fora do começo (lê tudo)."""
+    import catalogo as K
+    casos = [r'C:\Fotos\Ação "teste" \ dia 1', "D:\\Viagem\\São João", "C:\\x"]
+    for i, p in enumerate(casos):
+        for ascii_ in (True, False):
+            a = d / f"r{i}{ascii_}.json"
+            a.write_text(json.dumps({"pasta": p, "fotos": [{"x": 1}] * 50}, ensure_ascii=ascii_, indent=1), encoding="utf-8")
+            assert K.pasta_do_resultado(a) == p, (p, K.pasta_do_resultado(a))
+    b = d / "bom.json"
+    b.write_text("\ufeff" + json.dumps({"pasta": casos[1]}), encoding="utf-8")
+    assert K.pasta_do_resultado(b) == casos[1]
+    c = d / "fora.json"
+    c.write_text(json.dumps({"local": None, "pasta": casos[0]}), encoding="utf-8")
+    assert K.pasta_do_resultado(c) == casos[0]
+    assert K.pasta_do_resultado(d / "nao_existe.json") is None
+
+
 # ---------------------------------------------------------------- execução
 
 def rodar() -> dict:
