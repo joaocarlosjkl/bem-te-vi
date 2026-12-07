@@ -37,6 +37,8 @@ from taxonomia import Taxonomia, grava_dentro, gravar_xmp
 
 AQUI = Path(__file__).parent
 TRAVA = threading.Lock()
+# Decisões que hoje são "Ignorar" (tira a marcação): a atual e as das versões antigas
+IGNORADAS_ANTIGAS = ("ignorada", "nao_identificado")
 LEITURA_PESADA = threading.Lock()  # ler estrelas/tags de dentro das fotos: uma pasta por vez
 GRAVANDO = threading.RLock()  # uma gravação por vez (mesmo .xmp, gravadas.json)
 _CACHE_EXIF: dict = {}  # caminho -> (data+tamanho, dados da câmera)
@@ -333,7 +335,7 @@ FAZER_BACKUP = False
 # Versão única: aparece no título da janela, no cabeçalho, na Ajuda e no instalador (montar.ps1 lê daqui).
 # Versão do programa (título, Ajuda, instalador). Cada versão publicada ganha uma Release própria no GitHub;
 # o arquivo do instalador tem sempre o mesmo nome (Bem-te-vi-instalador.exe), para o link "latest" não mudar.
-VERSAO = "1.0"
+VERSAO = "1.0.1"
 SITES = {"instagram": "https://www.instagram.com/joaocarloslf/"}
 
 
@@ -572,6 +574,7 @@ class Pasta:
         self.por_caminho = {f["caminho"]: f for f in (self.resultados or {}).get("fotos", [])}
         self.arq_fora = self.saida / "descartadas.json"
         self.tirar(catalogo.fotos_fora(self.saida))
+        self.ignoradas_sem_marcacao()
         self.prioridade = set()
         local = (self.resultados or {}).get("local")
         try:
@@ -587,6 +590,34 @@ class Pasta:
     @property
     def identificada(self) -> bool:
         return bool(self.resultados)
+
+    def ignoradas_sem_marcacao(self):
+        """Desde a 1.0.1, "Ignorar" tira a marcação (o quadrado some; dá para trazer de volta).
+        As aves ignoradas antes (e as antigas "espécie desconhecida" e "não é ave") passam pelo mesmo.
+        "Sem ave" antiga numa foto de uma ave só: o quadrado sai, a decisão fica (já foi gravada assim)."""
+        if not self.resultados:
+            return
+        velhas = IGNORADAS_ANTIGAS + ("sem_ave",)
+        for c, f in list(self.por_caminho.items()):
+            dec, ex = self.decisoes.get(c) or {}, self.extras.get(c) or {}
+            if dec.get("status") not in velhas and not any((x or {}).get("status") in velhas for x in ex.values()):
+                continue
+            aves = self.aves_da_foto(c)
+            alvos = [a["id"] for a in aves[1:] if a.get("caixa") and (ex.get(a["id"]) or {}).get("status") in velhas]
+            manter = None
+            if aves[0].get("caixa"):
+                st = dec.get("status")
+                if st in IGNORADAS_ANTIGAS:
+                    alvos.insert(0, aves[0]["id"])
+                elif st == "sem_ave" and len(aves) == 1:
+                    alvos.insert(0, aves[0]["id"])
+                    manter = dict(dec)
+            for a in alvos:
+                self.ave_manual({"arquivo": f["arquivo"], "apagar": a})
+            if manter:
+                self.decisoes[c] = manter
+                with TRAVA:
+                    salvar_json(self.arq_dec, self.decisoes)
 
     def tirar(self, caminhos: set):
         """Fotos deletadas somem da tela (só na memória: o que sabemos delas continua guardado)."""
@@ -1729,7 +1760,7 @@ class Catalogo:
             if self.job and self.job["rodando"] and self.job["pasta"].lower() == pasta.lower():
                 return {"ok": False, "erro": f"A pasta “{os.path.basename(pasta)}” está sendo identificada. Espere terminar."}
             P = self._pasta_viva(pasta)
-            if status == "apagar":  # "Apagar marcação" (botão direito): o quadrado some, dá para trazer de volta
+            if status in ("apagar", "ignorada"):  # Ignorar = apagar a marcação: o quadrado some, dá para trazer de volta
                 for it in its:
                     P.ave_manual({"arquivo": it["arquivo"], "apagar": it["ave"]})
                 feitas += [{"caminho": it["caminho"], "ave": it["ave"]} for it in its]

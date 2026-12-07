@@ -4,9 +4,9 @@ Bem-te-vi: revisão das aves do catálogo todo (aba "Aves" da barra da esquerda)
 Cada AVE marcada (não cada foto) vira um item: 3 aves numa foto = 3 itens, decididos separadamente.
 Estados de cada ave:
 - pendente: sem decisão (a tela separa em "Sem confirmação" e "Incertas" pela confiança);
-- rejeitada: "não é essa espécie" (fica só no programa, para escolher a certa depois);
-- ignorada: "não vou identificar agora" (só no programa). As antigas "sem ave", "espécie desconhecida"
-  e "precisa confirmar" aparecem aqui como ignoradas/pendentes, sem mudar nada do que já foi gravado;
+- rejeitada: "não é essa espécie" (fica só no programa; a tela mostra em Incertas, para escolher a certa depois);
+- ignorada: só sobra a "sem ave" antiga de foto com várias aves; "Ignorar" hoje tira a marcação
+  (Pasta.ignoradas_sem_marcacao faz o mesmo com as ignoradas de antes), então a ave sai da revisão;
 - confirmada: entra na contagem por espécie.
 Foto sem nenhuma marcação (nenhuma ave achada nem marcada à mão) não entra: não há o que revisar.
 Nada aqui grava no .xmp: confirmar usa a mesma gravação da tela normal (Pasta.decidir + gravação na hora).

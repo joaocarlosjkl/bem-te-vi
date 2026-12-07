@@ -87,10 +87,10 @@ como estão). Funciona a partir da 0.9.1; antes disso, instale a versão nova po
 
 - **Aba Aves** (🪶, na borda esquerda): as aves de **todas as pastas** numa tela só, agrupadas
   pela espécie sugerida, da menos certa para a mais certa. Cada ave tem ✓ confirmar (`Enter`),
-  ✗ rejeitar (`R`: vai para "Rejeitadas", para escolher a espécie certa depois) e ⊘ ignorar
-  (`I`); na caixa do nome dá para trocar a espécie (só as do estado da foto). Seleção com
+  ✗ rejeitar (`R`: vai para "Incertas", para escolher a espécie certa depois) e ⊘ ignorar
+  (`I`: tira a marcação); na caixa do nome dá para trocar a espécie (só as do estado da foto). Seleção com
   `Ctrl`/`Shift`+clique ou pelo nome do grupo, para decidir várias de uma vez. "Incertas"
-  reúne as sugestões abaixo de um limite que você escolhe. Botão direito: abrir a foto na pasta.
+  reúne as rejeitadas e as sugestões abaixo de um limite que você escolhe. Botão direito: abrir a foto na pasta.
 - **Sequências**: fotos seguidas da mesma ave (até 20 s entre uma e outra e recortes
   parecidos) formam uma sequência; a sugestão usa todas juntas e `Shift+Enter` confirma todas.
 - **Confirmar todas as pendentes** (botão direito na pasta): cada foto com a espécie que aparece
@@ -106,7 +106,8 @@ como estão). Funciona a partir da 0.9.1; antes disso, instale a versão nova po
   confirmar várias de uma vez, "Só pendentes".
 - **Estrelas**: `Shift`+`1`–`5` (`Shift`+`0` tira). Lê as estrelas que já existem (do XMP ou de
   dentro da foto) e grava nos campos de estrelas mais usados.
-- **⊘ Ignorar** (`I`): não identificar esta ave agora (fica em "Ignoradas", na aba Aves). **🚩 conferir depois** (`?`).
+- **✗ Rejeitar** (`R`, vai para "Incertas", na aba Aves) e **⊘ Ignorar** (`I`, tira a marcação;
+  botão direito na foto traz de volta), também na etiqueta da ave na foto. **🚩 conferir depois** (`?`).
 - Foto sem nenhuma ave marcada não precisa de nada: não fica pendente. Se houver uma ave que o programa não achou, botão direito na foto → **✏️ Incluir marcação**.
 - **Busca e filtros**: `tuim`, `Psittacidae`, `pardal e rolinha` (as duas na mesma foto),
   `beija-flor em Leandro Ferreira` (espécie + local), tipo de arquivo (RAW, JPG, vídeos, áudios),
