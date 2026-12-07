@@ -903,6 +903,25 @@ def filtro_pela_classificacao_casa_o_nivel_exato(d):
     assert quem(etiquetas=["ordem:Passeriformes", "saira"]) == ["saíra-amarela"]  # com outra etiqueta de texto
     assert quem(etiquetas=["ordem:Passeriformes"], situacao="confirmadas") == ["saíra-amarela", "neinei"]
     assert quem(texto="ara") != ["arara-canindé"]  # o texto livre continua por pedaço (por isso a etiqueta de nível)
+    # Pendentes: só se a espécie for a 1ª opção da lista que a tela mostra (a da sequência vale mais que a da foto)
+    from confirmar import primeiras_opcoes
+    neinei = {"cientifico": "Megarynchus pitangua", "nome": "neinei", "familia": "Tyrannidae", "ordem": "Passeriformes", "score": 0.6}
+    bentevi = {"cientifico": "Pitangus sulphuratus", "nome": "bem-te-vi", "familia": "Tyrannidae", "ordem": "Passeriformes", "score": 0.3}
+    def pend(nome, sugs, grupo=None):
+        return {"caminho": f"C:\\x\\{nome}.CR3", "arquivo": f"{nome}.CR3", "decisao": None, "grupo": grupo, "sugestoes": sugs,
+                "aves": [{"caixa": [0, 0, 1, 1], "id": "1", "sugestoes": sugs}], "estrelas": None}
+    est = {"fotos": [pend("p1", [neinei, bentevi]), pend("p2", [bentevi, neinei]),
+                     pend("s1", [neinei, bentevi], grupo=7), pend("s2", [bentevi], grupo=7)],
+           "sequencias": {"7": {"fotos": ["s1.CR3", "s2.CR3"], "sugestoes": [bentevi, neinei]}}}
+    prim = primeiras_opcoes(est)
+    achou = [f["arquivo"] for f in est["fotos"] if casa_busca(f, criterios({"etiquetas": ["especie:Megarynchus pitangua"]}), prim.get(f["caminho"]))]
+    assert achou == ["p1.CR3"], achou  # p2: neinei em 2º; s1: a sequência mostra bem-te-vi em 1º
+    assert not [f for f in est["fotos"] if casa_busca(f, criterios({"etiquetas": ["especie:Megarynchus pitangua"], "situacao": "confirmadas"}), prim.get(f["caminho"]))]
+    # sequência com uma foto já confirmada: as outras abrem com a mesma espécie
+    est["fotos"][3]["decisao"] = dict(neinei, status="confirmada", em="2026-12-07T10:00:00")
+    prim = primeiras_opcoes(est)
+    achou = [f["arquivo"] for f in est["fotos"] if casa_busca(f, criterios({"etiquetas": ["especie:Megarynchus pitangua"]}), prim.get(f["caminho"]))]
+    assert achou == ["p1.CR3", "s1.CR3", "s2.CR3"], achou
 
 
 @teste

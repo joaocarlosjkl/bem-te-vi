@@ -114,6 +114,7 @@ como estão). Funciona a partir da 0.9.1; antes disso, instale a versão nova po
   "Nenhuma foto encontrada".
 - **Classificação no cabeçalho**: a ave da foto aparece como `Aves › Passeriformes › Tyrannidae ›
   Megarynchus › Neinei`; clicar num nível mostra só as fotos com ele (clicar de novo tira o filtro).
+  Fotos sem confirmação entram pela espécie que aparece escolhida nelas. Vale também na aba Aves.
 - **Incluir subpastas** (⧉ no menu): mostra juntas as fotos da pasta e das subpastas.
 - **Pastas** (botão direito no menu): nova pasta, renomear pasta, local. Para mover, arraste a
   pasta, ou as fotos (na grade, todas as selecionadas), para outra pasta do menu. A foto leva

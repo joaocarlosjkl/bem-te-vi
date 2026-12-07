@@ -179,6 +179,63 @@ def especies_da_foto(f: dict, so_confirmadas: bool) -> list[dict]:
     return out
 
 
+def especies_nas_tags(f: dict) -> list[dict]:
+    """Espécies que estão (ou vão, ao gravar) nas tags da foto: as confirmadas de cada ave e, na ave
+    principal ainda sem decisão, a que já estava no .xmp. Sugestão não conta (filtro pela tag)."""
+    out = []
+    for k, a in enumerate(f.get("aves") or [{}]):
+        d = _decisao_da_ave(f, k, a)
+        if d and d.get("status") == "confirmada":
+            out.append(d)
+        elif not d and k == 0 and f.get("xmp_especie"):
+            out.append(f["xmp_especie"])
+    return out
+
+
+def primeiras_opcoes(est: dict) -> dict:
+    """{caminho: [espécies]} da 1ª opção da lista que a tela mostra em cada ave ainda sem decisão (a que
+    vem escolhida), com a mesma regra da tela (padrao/opcoes): na ave principal, outra foto da
+    sequência já confirmada > espécie que já estava nas tags > 1ª sugestão da sequência > 1ª sugestão
+    da foto; nas outras aves, a 1ª sugestão delas. Sem sugestão, o alerta "fora do esperado"."""
+    fotos, seqs = est.get("fotos") or [], est.get("sequencias") or {}
+    confirmadas = {}  # grupo -> decisões confirmadas (a mais recente primeiro, como a tela)
+    for f in fotos:
+        d = f.get("decisao") or {}
+        if f.get("grupo") is not None and d.get("status") == "confirmada":
+            confirmadas.setdefault(f["grupo"], []).append(d)
+    for g in confirmadas:
+        confirmadas[g].sort(key=lambda d: d.get("em") or "", reverse=True)
+    primeira = lambda sugs, alerta: (sugs or [None])[0] or alerta
+    out = {}
+    for f in fotos:
+        if f.get("erro"):
+            continue
+        aves = f.get("aves") or [{"caixa": f.get("caixa")}]
+        if not any(a.get("caixa") for a in aves):  # sem nenhuma marcação: não é pendente
+            continue
+        esps = []
+        if not f.get("decisao"):
+            g = f.get("grupo")
+            s = seqs.get(str(g)) if g is not None else None
+            s = s if s and len(s.get("fotos") or []) > 1 else None
+            if s and confirmadas.get(g):
+                esps.append(confirmadas[g][0])
+            elif f.get("xmp_especie"):
+                esps.append(f["xmp_especie"])
+            else:
+                e = primeira(s.get("sugestoes"), s.get("alerta_fora")) if s else primeira(f.get("sugestoes"), f.get("alerta_fora"))
+                if e:
+                    esps.append(e)
+        for k, a in enumerate(f.get("aves") or [], start=0):
+            if k and not _decisao_da_ave(f, k, a):
+                e = primeira(a.get("sugestoes"), a.get("alerta_fora"))
+                if e:
+                    esps.append(e)
+        if esps:
+            out[f["caminho"]] = esps
+    return out
+
+
 def nome_popular_da_foto(f: dict) -> str:
     """Nome da ave para renomear a foto: só espécie confirmada ou que já está nas tags (nunca uma sugestão).
     Com várias aves, vale a principal."""
@@ -191,8 +248,9 @@ def nome_popular_da_foto(f: dict) -> str:
     return e.get("nome") or e.get("cientifico") or ""
 
 
-def casa_busca(f: dict, c: dict) -> bool:
-    """A foto (como sai de Pasta.estado) passa pelos critérios da busca?"""
+def casa_busca(f: dict, c: dict, primeiras: list | None = None) -> bool:
+    """A foto (como sai de Pasta.estado) passa pelos critérios da busca?
+    `primeiras`: a 1ª opção da lista nas aves sem decisão (primeiras_opcoes), para o filtro pela classificação."""
     tipo = c.get("tipo")  # tipo de arquivo: "raw" ou "jpg" (JPG inclui PNG e TIFF)
     if tipo:
         ext = os.path.splitext(f.get("caminho") or "")[1].lower()
@@ -223,9 +281,12 @@ def casa_busca(f: dict, c: dict) -> bool:
     onde = _norm(" ".join(str(lf.get(k) or "") for k in ("rotulo", "municipio", "uf_nome", "uf")))
     if c["local"] and c["local"] not in onde:
         return False
+    if c.get("taxons"):  # nível da classificação (tags do cabeçalho): o que está nas tags da foto e, nas
+        # aves sem decisão, só a 1ª opção da lista da tela (nunca a 2ª ou 3ª sugestão)
+        nas_tags = especies_nas_tags(f) + list(primeiras or [])
+        if not all(any(casa_taxon(e, n, v) for e in nas_tags) for n, v in c["taxons"]):
+            return False
     esps = especies_da_foto(f, c["situacao"] == "confirmadas")
-    if not all(any(casa_taxon(e, n, v) for e in esps) for n, v in c.get("taxons") or []):
-        return False
     nomes = [_norm(" ".join(str(e.get(k) or "") for k in ("nome", "cientifico", "familia", "ordem"))) for e in esps]
     return all(any(t in nm for nm in nomes) or t in onde for t in c["termos"])
 
@@ -1616,7 +1677,9 @@ class Catalogo:
         achadas = []
         for rel, p in pastas:
             if p.identificada:
-                achadas += [(rel, p, f["caminho"]) for f in p.estado()["fotos"] if casa_busca(f, c)]
+                est = p.estado()
+                prim = primeiras_opcoes(est) if c.get("taxons") else {}
+                achadas += [(rel, p, f["caminho"]) for f in est["fotos"] if casa_busca(f, c, prim.get(f["caminho"]))]
         if d.get("escopo") != "catalogo":
             return {"ok": True, "total": len(achadas), "caminhos": [x for _, _, x in achadas]}
         if not achadas:
