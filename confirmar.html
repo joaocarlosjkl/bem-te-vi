@@ -499,6 +499,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     <div style="padding:0 12px 8px"><input class="campo campo-peq" id="buscaPasta" type="search" placeholder="Buscar pasta pelo nome…" autocomplete="off"></div>
     <div class="arvore" id="arvore"></div>
     <div class="lat-job" id="latJob" hidden></div>
+    <div class="lat-job" id="latCl" hidden></div>
   </nav>
   <div class="conteudo">
   <div class="barra-busca" id="barraBusca">
@@ -1448,8 +1449,28 @@ async function abrirClassificar() {
   if (!niveis.length) { msg('Nenhuma opção marcada.', 'erro'); return; }
   const s = await api('/api/classificar', { acao: 'iniciar', niveis, gravar: gravarAuto, primeiro: lerLS('bemtevi.primeiroRegistro', false) });
   if (!s.ok) { msg(s.erro || 'Erro', 'erro'); return; }
-  CL = s.job; msg('⭐ Classificando…'); vigiarCl();
+  CL = s.job; desenharCl(); vigiarCl();
 }
+// Barra no canto de baixo do menu de pastas, igual à da identificação; ao terminar fica o resumo por alguns segundos
+let timerClFim = null;
+function desenharCl() {
+  const j = CL, el = $('latCl');
+  clearTimeout(timerClFim);
+  if (!j) { el.hidden = true; return; }
+  el.hidden = false;
+  if (j.rodando) {
+    const p = j.total ? Math.round(100 * j.feitas / j.total) : 2;
+    el.innerHTML = `<div>⭐ Classificando <b>${esc(nomeDe(j.pasta))}</b>: ${j.total ? `${j.feitas}/${j.total}` : '…'}</div><div class="barra-prog"><div style="width:${p}%"></div></div><div><button type="button" class="bt bt-peq" id="btPararCl"${j.parar ? ' disabled' : ''}>${j.parar ? 'Parando…' : 'Parar'}</button></div>`;
+    return;
+  }
+  el.innerHTML = `<div>${j.erro ? '⚠ Erro ao classificar' : '⭐ Classificada'}: <b>${esc(nomeDe(j.pasta))}</b> (${j.classificadas || 0} foto(s))</div>`;
+  timerClFim = setTimeout(() => { el.hidden = true; }, 8000);
+}
+document.addEventListener('click', async e => {
+  if (!e.target.closest('#btPararCl')) return;
+  await api('/api/classificar', { acao: 'parar' });
+  if (CL) { CL.parar = true; desenharCl(); }
+});
 function vigiarCl() { clearTimeout(timerCl); timerCl = setTimeout(verCl, 600); }
 async function verCl() {
   let r;
@@ -1457,7 +1478,8 @@ async function verCl() {
   const j = r.job;
   if (!j) return;
   CL = j;
-  if (j.rodando) { msg(`⭐ Classificando… ${j.feitas} de ${j.total}`); vigiarCl(); return; }
+  desenharCl();
+  if (j.rodando) { vigiarCl(); return; }
   const por = j.estrelas || {};
   if (E && E.identificada && E.fotos.length && !E.busca && mesma(E.pasta, j.pasta)) {
     (E.todas || E.fotos).forEach(f => { if (por[f.arquivo] != null) f.estrelas = por[f.arquivo]; });
@@ -2675,6 +2697,10 @@ async function inicio() {
   desenharArvore();
   desenharJob();
   if (JOB && JOB.rodando) vigiarJob();
+  try {  // ⭐ Classificar rodando (tela recarregada): a barra volta
+    const c = await api('/api/classificar', { acao: 'estado' });
+    if (c.job && c.job.rodando) { CL = c.job; desenharCl(); vigiarCl(); }
+  } catch {}
 }
 
 /* ---------- Sequências ---------- */
