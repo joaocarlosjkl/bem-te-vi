@@ -969,10 +969,10 @@ class Pasta:
             out[c] = int((n if n is not None else (info.get(c) or {}).get("estrelas")) or 0)
         return out
 
-    def classificar(self, niveis: set, acervo: set, parar=None, avancar=None) -> tuple[list[str], dict]:
+    def classificar(self, niveis: set, acervo: set | None, parar=None, avancar=None) -> tuple[list[str], dict]:
         """"⭐ Classificar…": estrelas pela qualidade do assunto (classificar.py) nas fotos cujas estrelas
         atuais (0 = sem) estão em `niveis`. `acervo`: espécies que já aparecem no resto do acervo (as que
-        não aparecem são 1º registro: nunca ficam com nota baixa). Devolve (caminhos que mudaram, {caminho: nota})."""
+        não aparecem são 1º registro: nunca ficam com nota baixa; None = não proteger). Devolve (caminhos que mudaram, {caminho: nota})."""
         import classificar as cl
 
         if not self.identificada:
@@ -1704,16 +1704,18 @@ class Catalogo:
                "feitas": 0, "total": 0, "mudaram": 0, "classificadas": 0, "erro": None, "parar": False,
                "estrelas": {}, "pendentes_gravar": None}
         self.cl_job = job
-        threading.Thread(target=self._classificar, args=(job, itens, niveis, bool(d.get("gravar"))), daemon=True).start()
+        threading.Thread(target=self._classificar, args=(job, itens, niveis, bool(d.get("gravar")), bool(d.get("primeiro"))),
+                         daemon=True).start()
         return {"ok": True, "job": job}
 
-    def _classificar(self, job: dict, itens: list, niveis: set, gravar: bool):
+    def _classificar(self, job: dict, itens: list, niveis: set, gravar: bool, primeiro: bool):
+        """`primeiro`: o 1º registro da espécie no acervo também é protegido (⚙; bom só com o acervo todo no programa)."""
         import classificar as cl
 
         try:
             cont = [p.niveis_de_estrelas() for _, p in itens]
             job["total"] = sum(1 for c in cont for n in c.values() if n in niveis)
-            acervo = cl.especies_no_acervo({p.pasta.lower() for _, p in itens}, self.tax)
+            acervo = cl.especies_no_acervo({p.pasta.lower() for _, p in itens}, self.tax) if primeiro else None
             todas = []
             for rel, p in itens:
                 if job["parar"]:

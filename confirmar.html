@@ -761,6 +761,11 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     <div class="ajuda" style="margin-top:6px">Desligado: fica na mesma foto. Com “Só pendentes” ligado, a foto confirmada sai da lista e aparece a próxima.</div>
   </div>
   <div class="cfg-grupo" style="margin-top:12px">
+    <b>Estrelas automáticas (⭐ Classificar)</b>
+    <div class="cfg-opcoes"><label><input type="checkbox" id="cfgPrimeiro"> 1º registro de cada espécie nunca fica com nota baixa</label></div>
+    <div class="ajuda" style="margin-top:6px">Recomendado ligar só depois que todo o seu acervo estiver no Bem-te-vi: antes disso, quase toda espécie parece nova. Espécie rara no estado fica sempre com ★★★ ou mais.</div>
+  </div>
+  <div class="cfg-grupo" style="margin-top:12px">
     <b>Ao deletar fotos</b>
     <div class="cfg-opcoes" id="cfgDel">
       <label><input type="radio" name="delDestino" value="descartadas"> Mover para a pasta “Descartadas”</label>
@@ -1437,11 +1442,11 @@ async function abrirClassificar() {
   $('toast').classList.remove('ver');
   const html = `<p style="margin:0 0 4px">Quais fotos classificar?</p>
     <div class="cfg-opcoes" id="clNiveis" style="flex-direction:column;gap:0">${r.niveis.map((q, n) => `<label><input type="checkbox" value="${n}" ${n === 0 && q ? 'checked' : ''} ${q ? '' : 'disabled'}> ${rotEstrelas(n)} (${q})</label>`).join('')}</div>
-    <p class="ajuda" style="margin:12px 0 0">A nota vem da nitidez, da luz e do tamanho da ave. Espécie rara ou 1º registro fica com ★★★ ou mais.${gravarAuto ? ' As estrelas vão direto para as fotos.' : ''}</p>`;
+    <p class="ajuda" style="margin:12px 0 0">A nota vem da nitidez, da luz e do tamanho da ave. Espécie rara no estado${lerLS('bemtevi.primeiroRegistro', false) ? ' ou 1º registro' : ''} fica com ★★★ ou mais.${gravarAuto ? ' As estrelas vão direto para as fotos.' : ''}</p>`;
   if (!await perguntar('⭐ Classificar', html, 'Classificar')) return;
   const niveis = [...document.querySelectorAll('#clNiveis input:checked')].map(i => +i.value);
   if (!niveis.length) { msg('Nenhuma opção marcada.', 'erro'); return; }
-  const s = await api('/api/classificar', { acao: 'iniciar', niveis, gravar: gravarAuto });
+  const s = await api('/api/classificar', { acao: 'iniciar', niveis, gravar: gravarAuto, primeiro: lerLS('bemtevi.primeiroRegistro', false) });
   if (!s.ok) { msg(s.erro || 'Erro', 'erro'); return; }
   CL = s.job; msg('⭐ Classificando…'); vigiarCl();
 }
@@ -4007,6 +4012,7 @@ $('btConfig').onclick = () => {
   $('cfgBoasVindas').checked = querBoasVindas();
   $('cfgGravar').checked = gravarAuto;
   $('cfgAvancar').checked = avancarAoConfirmar;
+  $('cfgPrimeiro').checked = lerLS('bemtevi.primeiroRegistro', false);
   for (const r of document.querySelectorAll('#cfgDel input')) r.checked = r.value === delDestino();
   $('cfgDelPerguntar').checked = delPerguntar();
   $('dlgConfig').showModal();
@@ -4014,6 +4020,7 @@ $('btConfig').onclick = () => {
 };
 $('cfgTema').addEventListener('change', e => { tema = e.target.value; salvarLS('bemtevi.tema', tema); aplicarTema(); });
 $('cfgGravar').addEventListener('change', e => { gravarAuto = e.target.checked; salvarLS('bemtevi.gravarSozinho', gravarAuto); desenharGravar(); });
+$('cfgPrimeiro').addEventListener('change', e => salvarLS('bemtevi.primeiroRegistro', e.target.checked));
 $('cfgAvancar').addEventListener('change', e => { avancarAoConfirmar = e.target.checked; salvarLS('bemtevi.avancar', avancarAoConfirmar); });
 $('cfgDel').addEventListener('change', e => salvarLS('bemtevi.delDestino', e.target.value));
 $('cfgDelPerguntar').addEventListener('change', e => salvarLS('bemtevi.delPerguntar', e.target.checked));
