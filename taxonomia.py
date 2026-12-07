@@ -518,6 +518,63 @@ def eh_tag_ave(niveis: list[str]) -> bool:
             or niveis[:1] == ARVORE_ANTERIOR)
 
 
+def eh_tag_bemtevi(tag: str) -> bool:
+    """Tag da árvore de ave que o Bem-te-vi grava, qualquer nível: a atual (Biota, Biota|Animalia,
+    Biota|Animalia|Aves|...) ou a anterior (Aves|...). A de outros acervos (Biota|Animais|Aves|...) não."""
+    n = tag.replace("/", "|").split("|")
+    return n == RAIZ[:len(n)] or n[:len(RAIZ)] == RAIZ or n[:1] == ARVORE_ANTERIOR
+
+
+def especies_do_bemtevi(tags: list[str], tax: "Taxonomia") -> list[dict]:
+    """Espécies que o próprio Bem-te-vi gravou nas tags: só as folhas completas da árvore dele
+    (Biota|Animalia|Aves|Ordem|Família|Gênero|Espécie, ou a anterior Aves|Ordem|Família|Gênero|Espécie).
+    A folha é "Nome popular (Nome científico)" ou só o nome científico. Outras árvores não contam."""
+    import re
+
+    out = []
+    for t in dict.fromkeys(x.replace("/", "|") for x in tags):
+        n = t.split("|")
+        if not ((n[:len(RAIZ)] == RAIZ and len(n) == len(RAIZ) + 4) or (n[:1] == ARVORE_ANTERIOR and len(n) == 5)):
+            continue
+        folha = n[-1].strip()
+        m = re.search(r"\(([A-Z][a-z]+(?: [a-z\-]+){1,2})\)\s*$", folha) or re.fullmatch(r"([A-Z][a-z]+(?: [a-z\-]+){1,2})", folha)
+        r = tax.resolver(m.group(1)) if m else None
+        if r and all(e["cientifico"] != r["cientifico"] for e in out):
+            out.append({"cientifico": r["cientifico"], "nome": tax.nome_pt(r["cientifico"]) or r.get("nome", ""),
+                        "ordem": r.get("ordem", ""), "familia": r.get("familia", "")})
+    return out
+
+
+def casar_especies(especies: list[dict], aves: list[dict]) -> dict | None:
+    """Espécies gravadas na foto -> aves achadas agora: {id da ave: espécie}, ou None na dúvida.
+    Uma ave e uma espécie: casam. Várias: cada espécie vai para a ave que a tem mais acima nas sugestões
+    (empate: a ave principal, se estiver no empate; senão, dúvida). Toda espécie precisa achar uma ave."""
+    if not especies or not aves or len(especies) > len(aves):
+        return None
+    if len(aves) == 1:
+        return {aves[0]["id"]: especies[0]}
+
+    def posicao(a, e):
+        cs = [s.get("cientifico") for s in a.get("sugestoes") or []] + [(a.get("alerta_fora") or {}).get("cientifico")]
+        return cs.index(e["cientifico"]) if e["cientifico"] in cs else None
+
+    pares = sorted((p, i, j) for i, e in enumerate(especies) for j, a in enumerate(aves)
+                   if (p := posicao(a, e)) is not None)
+    out, feitas, usadas = {}, set(), set()
+    for p, i, j in pares:
+        if i in feitas or j in usadas:
+            continue
+        empate = [j2 for p2, i2, j2 in pares if p2 == p and i2 == i and j2 not in usadas]
+        if len(empate) > 1:
+            if 0 not in empate:
+                return None
+            j = 0
+        out[aves[j]["id"]] = especies[i]
+        feitas.add(i)
+        usadas.add(j)
+    return out if len(feitas) == len(especies) else None
+
+
 def tem_arvore_anterior(tags: list[str]) -> bool:
     """Tags gravadas pelo Bem-te-vi com a árvore anterior (Aves|...): precisam ser regravadas."""
     return any(t.split("|")[:1] == ARVORE_ANTERIOR for t in tags or [])

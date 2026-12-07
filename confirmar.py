@@ -569,6 +569,10 @@ class Pasta:
         # Tags de ave que a foto já tinha e saíram ao gravar a confirmação (voltam se ela for desfeita)
         self.arq_antes = self.saida / "aves_antes.json"
         self.aves_antes = ler_json(self.arq_antes, {})
+        # Fotos já conferidas atrás da espécie gravada pelo Bem-te-vi no .xmp (reconhecer_xmp): cada foto
+        # só uma vez, na 1ª vez que este catálogo a vê; depois vale o que a pessoa decidir (desfazer, apagar...)
+        self.arq_xmp_vistas = self.saida / "xmp_conferidas.json"
+        self.xmp_vistas = ler_json(self.arq_xmp_vistas, {})
         self.por_caminho = {f["caminho"]: f for f in (self.resultados or {}).get("fotos", [])}
         self.arq_fora = self.saida / "descartadas.json"
         self.tirar(catalogo.fotos_fora(self.saida))
@@ -670,6 +674,7 @@ class Pasta:
         from localidade import tags_local
 
         info_xmp = self.info_xmp()
+        reconhecidas = self.reconhecer_xmp(info_xmp)  # espécie já gravada pelo Bem-te-vi: volta confirmada
         fotos = []
         for f in self.resultados["fotos"]:
             f = dict(f)
@@ -709,7 +714,8 @@ class Pasta:
                 "fotos_no_disco": len(no_disco := catalogo.fotos_da_pasta(self.pasta)),
                 # fotos que entraram na pasta depois da identificação ("Atualizar pasta")
                 "novas": len(set(no_disco) - {f["arquivo"] for f in self.resultados["fotos"]}),
-                "fotos": fotos, "pendentes_gravar": len(a_gravar), "local_por_gravar": por_local}
+                "fotos": fotos, "pendentes_gravar": len(a_gravar), "local_por_gravar": por_local,
+                "reconhecidas": reconhecidas}
 
     def info_xmp(self, ler_fotos: bool = False) -> dict:
         """O que já existe em cada foto (feito antes em outro programa ou na câmera):
@@ -734,9 +740,13 @@ class Pasta:
                                       so_cache=not ler_fotos, stats=stats)
         out = {}
         for c, xs in candidatos.items():
-            especie, fontes = None, []  # fontes: (data de modificação, ordem, estrelas)
+            especie, fontes, bemtevi = None, [], None  # fontes: (data de modificação, ordem, estrelas)
             for i, x in enumerate(xs):
                 d = lidos.get(chave(x), {})
+                if i == 0:  # o foto.xmp (o que o Bem-te-vi grava): as tags, se houver a árvore de ave dele
+                    ts = list(dict.fromkeys(t.replace("/", "|") for t in d.get("tags", [])))
+                    if any(t.startswith(("Biota|Animalia|Aves|", "Aves|")) for t in ts):
+                        bemtevi = ts
                 if especie is None:
                     especie = especie_das_tags(d.get("tags", []), self.tax)
                 if d.get("estrelas") is not None and chave(x) in stats:
@@ -747,7 +757,50 @@ class Pasta:
             if a and a["estrelas"] is not None:
                 fontes.append((a["mtime"], -2, a["estrelas"]))
             out[c] = {"especie": especie, "estrelas": max(fontes)[2] if fontes else None}
+            if bemtevi:
+                out[c]["bemtevi"] = bemtevi
         return out
+
+    def reconhecer_xmp(self, info: dict) -> int:
+        """Fotos que este catálogo vê pela 1ª vez, sem decisão nem gravação, mas cujo foto.xmp já tem a espécie gravada pelo
+        Bem-te-vi (computador formatado sem cópia de segurança, fotos vindas de outro computador...): a
+        confirmação volta sozinha, sem regravar nada. Várias aves: taxonomia.casar_especies; na dúvida (ou
+        foto com marcação apagada/feita à mão), a foto fica pendente, como antes. Devolve quantas voltaram."""
+        from taxonomia import casar_especies, eh_tag_bemtevi, especies_do_bemtevi, grava_dentro, sidecar
+
+        agora, n = datetime.now().isoformat(timespec="seconds"), 0
+        novas = [c for c in info if c not in self.xmp_vistas]
+        for c in novas:
+            tags = info[c].get("bemtevi")
+            if (not tags or c in self.decisoes or self.extras.get(c) or c in self.gravadas
+                    or self.apagadas.get(c) or self.manuais.get(c)):
+                continue
+            aves = self.aves_da_foto(c)
+            if not aves[0].get("caixa") or not (par := casar_especies(especies_do_bemtevi(tags, self.tax), aves)):
+                continue
+            for id_, e in par.items():
+                reg = {"status": "confirmada", "em": agora, "origem": "xmp", **e}
+                if id_ == aves[0]["id"]:
+                    self.decisoes[c] = reg
+                else:
+                    self.extras.setdefault(c, {})[id_] = reg
+            # O que já está gravado conta como gravado por nós: nada é regravado se a foto já tem exatamente
+            # as tags que o programa gravaria; se não (ex.: árvore anterior Aves|..., local diferente), só a
+            # diferença fica para gravar (a árvore anterior é trocada sozinha, como nas outras fotos).
+            esperado, tem = self._tags(self.decisoes.get(c), c), set(tags)
+            ja = esperado if tem >= set(esperado) else [t for t in tags if t in esperado or eh_tag_bemtevi(t)]
+            self.gravadas[c] = {"tags": ja, "estrelas": None, "dentro": grava_dentro(Path(c)),
+                                "xmp": str(sidecar(Path(c))), "em": agora, "origem": "xmp"}
+            n += 1
+        if novas:
+            self.xmp_vistas.update(dict.fromkeys(novas, agora))
+            with TRAVA:
+                if n:
+                    salvar_json(self.arq_dec, self.decisoes)
+                    salvar_json(self.arq_extras, self.extras)
+                    salvar_json(self.arq_grav, self.gravadas)
+                salvar_json(self.arq_xmp_vistas, self.xmp_vistas)
+        return n
 
     def candidatos_xmp(self) -> dict:
         """Sidecars possíveis de cada foto: foto.xmp e foto.CR3.xmp (texto, sem Path: com milhares
@@ -1248,9 +1301,10 @@ class Visao:
         from taxonomia import listar_arquivos
         ler_xmp_varios([x for _, p in self.itens for xs in p.candidatos_xmp().values() for x in xs],
                        stats=listar_arquivos({p.pasta for _, p in self.itens}))
-        fotos, seqs, locais, datas, por_local = [], {}, set(), [], []
+        fotos, seqs, locais, datas, por_local, reconhecidas = [], {}, set(), [], [], 0
         for i, (rel, p) in enumerate(self.itens):
             est = p.estado()
+            reconhecidas += est.get("reconhecidas", 0)
             fotos += [self._pref(i, rel, p, f) for f in est["fotos"] if self.so is None or f["caminho"] in self.so]
             for g, s in est.get("sequencias", {}).items():
                 seqs[f"{i}:{g}"] = dict(s, fotos=[self._nome(rel, x) for x in s["fotos"]])
@@ -1271,7 +1325,8 @@ class Visao:
                 "midias": catalogo.midias_da_pasta(self.pasta),
                 "fotos_no_disco": sum(len(catalogo.fotos_da_pasta(p.pasta)) for _, p in self.itens),
                 "fotos_proprias": 0 if self.busca else len(catalogo.fotos_da_pasta(self.pasta)),  # soltas nesta pasta (sem as subpastas)
-                "novas": r_est.get("novas", 0), "fotos": fotos, "pendentes_gravar": self._pendentes()}
+                "novas": r_est.get("novas", 0), "fotos": fotos, "pendentes_gravar": self._pendentes(),
+                "reconhecidas": reconhecidas}
 
     # ---- ações: repassadas à subpasta dona de cada foto ----
     def decidir(self, d: dict):

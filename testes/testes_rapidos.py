@@ -348,6 +348,58 @@ def arvore_anterior_e_trocada_pela_biota_sem_tirar_o_mamifero(d):
 
 @teste
 @com_catalogo_temporario
+def especie_gravada_pelo_bemtevi_volta_confirmada(d):
+    """Catálogo novo (ex.: computador formatado): fotos com a espécie gravada pelo Bem-te-vi no .xmp
+    voltam confirmadas sem regravar; a árvore anterior é trocada; outras árvores e fotos já decididas
+    não mudam; várias aves casam pela sugestão; na dúvida, pendente."""
+    p = pasta_de_teste(d, ["a.CR3", "b.CR3", "c.CR3", "e.CR3", "f.CR3", "g.CR3"])
+    ca, cb, cc, ce, cf, cg = sorted(p.por_caminho)
+    joao = TAX.caminho_tags("Furnarius rufus", "joão-de-barro")
+    sabia = TAX.caminho_tags("Turdus rufiventris", "sabiá-laranjeira")
+    por_tags(p, "a.xmp", joao + ["Pessoas|Ana"])
+    por_tags(p, "b.xmp", ["Aves|Passeriformes|Furnariidae|Furnarius|João-de-barro (Furnarius rufus)"])
+    niveis = VELHA.split("|")
+    por_tags(p, "c.xmp", ["|".join(niveis[:i]) for i in range(1, len(niveis) + 1)])  # árvore de outro acervo
+    sug = lambda *cs: [{"cientifico": x, "score": 0.5} for x in cs]
+    p.por_caminho[ce]["aves"] = [{"caixa": [0, 0, 9, 9], "sugestoes": sug("Turdus rufiventris", "Furnarius rufus")},
+                                 {"caixa": [0, 0, 5, 5], "sugestoes": sug("Furnarius rufus")}]
+    por_tags(p, "e.xmp", joao + sabia)
+    p.por_caminho[cf]["aves"] = [{"caixa": [0, 0, 9, 9], "sugestoes": sug("Furnarius rufus")},
+                                 {"caixa": [0, 0, 5, 5], "sugestoes": sug("Pitangus sulphuratus")}]
+    por_tags(p, "f.xmp", joao + sabia)  # o sabiá não casa com nenhuma ave: a foto toda fica pendente
+    por_tags(p, "g.xmp", joao)
+    p.decisoes[cg] = {"status": "ignorada"}
+    xa = Path(ca).with_suffix(".xmp")
+    antes_a = sha(xa)
+    est = p.estado()
+    assert est["reconhecidas"] == 3, est["reconhecidas"]
+    dec = {f["arquivo"]: f["decisao"] for f in est["fotos"]}
+    assert dec["a.CR3"]["cientifico"] == "Furnarius rufus" and dec["a.CR3"]["origem"] == "xmp", dec["a.CR3"]
+    assert dec["b.CR3"]["cientifico"] == "Furnarius rufus", dec["b.CR3"]
+    assert dec["c.CR3"] is None and dec["f.CR3"] is None, (dec["c.CR3"], dec["f.CR3"])
+    assert dec["g.CR3"] == {"status": "ignorada"}, dec["g.CR3"]
+    assert dec["e.CR3"]["cientifico"] == "Turdus rufiventris", dec["e.CR3"]
+    assert p.extras[ce]["2"]["cientifico"] == "Furnarius rufus", p.extras.get(ce)
+    # a e e já têm exatamente as tags: nada a gravar; b (árvore anterior) é trocada sozinha
+    assert {x[0] for x in p._a_gravar()} == {cb}, [x[0] for x in p._a_gravar()]
+    assert est["local_por_gravar"] == ["b.CR3"], est["local_por_gravar"]
+    assert p._gravar({cb})["ok"] and not p._a_gravar()
+    assert "Biota|Animalia|Aves|Passeriformes|Furnariidae|Furnarius|João-de-barro (Furnarius rufus)" in hs(Path(cb).with_suffix(".xmp"))
+    assert sha(xa) == antes_a, "o .xmp da foto a foi regravado sem precisar"
+    # abrir de novo: nada muda; desfazer tira a espécie do .xmp (não volta como "tag de antes")
+    q = C.Pasta(p.pasta, TAX)
+    assert q.estado()["reconhecidas"] == 0
+    q.decidir({"arquivo": "a.CR3", "status": "limpar"})
+    assert q._gravar({ca})["ok"]
+    assert sorted(hs(xa)) == ["Pessoas|Ana"], hs(xa)
+    assert C.Pasta(p.pasta, TAX).estado()["reconhecidas"] == 0, "voltou a confirmar depois de desfeita"
+    # "Refazer" com apagar: enquanto a retirada não foi gravada, a espécie não volta sozinha
+    q.apagar_decisoes()
+    assert C.Pasta(p.pasta, TAX).estado()["reconhecidas"] == 0
+
+
+@teste
+@com_catalogo_temporario
 def refazer_com_apagar_tira_as_decisoes_e_a_especie_do_xmp(d):
     p = pasta_de_teste(d, ["a.CR3", "b.CR3", "c.CR3"])
     ca, cb, cc = sorted(p.por_caminho)
