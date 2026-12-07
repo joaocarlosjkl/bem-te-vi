@@ -29,8 +29,8 @@ import catalogo
 
 LADO = 512  # tamanho padrão do assunto para medir a nitidez
 MARGEM = 0.15  # folga que o recorte da ave tem de cada lado (identificar.recortar_aves)
-# Limites da nota de qualidade (0 a 1) para 2, 3, 4 e 5 estrelas (abaixo do 1º = 1 estrela)
-LIMITES = [0.46, 0.64, 0.76, 0.85]
+# Limites da nota de qualidade (0 a 1) para 1, 2, 3, 4 e 5 estrelas (abaixo do 1º = 0: provável descarte, ~5% das fotos)
+LIMITES = [0.34, 0.46, 0.64, 0.76, 0.85]
 NOTA_MIN_RARA = 3
 RARA_REGISTROS = 50  # espécie com menos registros que isso no estado (GBIF) é rara no local
 MIN_EXEMPLOS = 3  # correções da pessoa para mexer num limite
@@ -98,7 +98,7 @@ def nota_qualidade(m: dict, area: float | None) -> float:
 
 
 def estrelas_da_nota(q: float, limites: list[float]) -> int:
-    return 1 + sum(1 for t in limites if q >= t)
+    return sum(1 for t in limites if q >= t)
 
 
 # ---------------------------------------------------------------- imagem do assunto
@@ -168,8 +168,8 @@ def limites_aprendidos() -> list[float]:
         return lim
     ex = [(float(x["q"]), int(x["pessoa"])) for x in exemplos() if x.get("q") is not None and x.get("pessoa") is not None]
     for i in range(len(lim)):
-        estrela = i + 2  # lim[i] = limite para ganhar `estrela`
-        qs = sorted(q for q, u in ex if 1 <= u < estrela)
+        estrela = i + 1  # lim[i] = limite para ganhar `estrela`
+        qs = sorted(q for q, u in ex if 0 <= u < estrela)
         if len(qs) >= MIN_EXEMPLOS:
             lim[i] = max(lim[i], min(0.99, qs[-MIN_EXEMPLOS] + 0.01))
     for i in range(1, len(lim)):  # continuam em ordem

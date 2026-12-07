@@ -992,7 +992,7 @@ def estrelas_automaticas_nitidez_raridade_e_aprendizado(d):
     q2 = cl.nota_qualidade(cl.medir(tremida, True), 0.1)
     assert q1 > q2 + 0.2, (q1, q2)
     assert cl.nota_qualidade(cl.medir(nitida, True), 0.2) > cl.nota_qualidade(cl.medir(nitida, True), 0.005)
-    assert [cl.estrelas_da_nota(q, cl.LIMITES) for q in (0, 0.5, 0.7, 0.8, 0.99)] == [1, 2, 3, 4, 5]
+    assert [cl.estrelas_da_nota(q, cl.LIMITES) for q in (0, 0.4, 0.5, 0.7, 0.8, 0.99)] == [0, 1, 2, 3, 4, 5]
     reg = {"Turdus rufiventris": 5000, "Rara rarissima": 3}
     assert cl.raridade({"cientifico": "Rara rarissima"}, reg, {"Rara rarissima"}) == "local"
     assert cl.raridade({"cientifico": "Turdus rufiventris"}, reg, set()) == "acervo"

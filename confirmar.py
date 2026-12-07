@@ -948,7 +948,7 @@ class Pasta:
                 x = auto.pop(c, None)  # mudada pela pessoa: deixa de ser do programa
                 if x:
                     mexeu = True
-                    if 1 <= n < x["n"] and self.estrelas.get(c) == x["n"]:  # baixou a nota do programa: ensina
+                    if 0 <= n < x["n"] and self.estrelas.get(c) == x["n"]:  # baixou a nota do programa: ensina
                         import classificar
                         classificar.anotar_correcao(c, x, n)
                 self.estrelas[c] = n
@@ -1012,7 +1012,7 @@ class Pasta:
             self.estrelas = ler_json(self.arq_est, {})  # vale o que está guardado (outra tela pode ter mudado)
             auto = ler_json(self.arq_auto, {})
             for c, a in novas.items():
-                if self.estrelas.get(c) != a["n"]:
+                if atuais.get(c, 0) != a["n"] or (c in self.estrelas and self.estrelas[c] != a["n"]):
                     mudaram.append(c)
                 self.estrelas[c] = a["n"]
                 auto[c] = a
