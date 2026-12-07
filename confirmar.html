@@ -384,7 +384,7 @@ footer{border-top:1px solid var(--borda);padding:12px 24px;display:flex;gap:3px;
 .tile .ok-t{top:calc(var(--tile) * .8 - 32px);bottom:auto}
 .tile{width:var(--tile);background:var(--card);border:2px solid var(--borda);border-radius:8px;padding:0;overflow:hidden;display:flex;flex-direction:column;text-align:left;position:relative}
 /* milhares de miniaturas: o navegador só desenha as que estão perto da tela */
-.tile{content-visibility:auto;contain-intrinsic-size:auto var(--tile) auto calc(var(--tile) + 62px)}
+.tile{content-visibility:auto;contain-intrinsic-size:auto var(--tile) auto calc(var(--tile) * .8 + 65px)}  /* altura real: imagem + nome + estrelas */
 .tile img{width:100%;height:calc(var(--tile) * .8);object-fit:contain;background:var(--fundo);display:block}  /* ave inteira, sem cortar */
 .tile .leg{padding:5px 7px 6px;font-size:11px;color:var(--sub);display:flex;flex-direction:column;gap:1px;min-width:0}
 .tile .leg b,.tile .leg em{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
