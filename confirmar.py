@@ -562,6 +562,8 @@ class Pasta:
         # Estrelas dadas na tela (0 a 5), por caminho; vão para o XMP no "Gravar tags"
         self.arq_est = self.saida / "estrelas.json"
         self.estrelas = ler_json(self.arq_est, {})
+        # Estrelas dadas pelo "⭐ Classificar…" e ainda não mudadas pela pessoa: {caminho: {"n", "q", "rara", "em"}}
+        self.arq_auto = self.saida / "estrelas_auto.json"
         # Local digitado na tela (vale para as fotos sem GPS)
         self.arq_local = self.saida / "local_manual.json"
         self.ler_local()
@@ -938,11 +940,86 @@ class Pasta:
         n = int(d.get("estrelas"))
         if not 0 <= n <= 5:
             raise ValueError("estrelas: de 0 a 5")
-        for a in arquivos:
-            self.estrelas[caminhos[a]] = n
         with TRAVA:
+            auto = ler_json(self.arq_auto, {})
+            mexeu = False
+            for a in arquivos:
+                c = caminhos[a]
+                x = auto.pop(c, None)  # mudada pela pessoa: deixa de ser do programa
+                if x:
+                    mexeu = True
+                    if 1 <= n < x["n"] and self.estrelas.get(c) == x["n"]:  # baixou a nota do programa: ensina
+                        import classificar
+                        classificar.anotar_correcao(c, x, n)
+                self.estrelas[c] = n
             salvar_json(self.arq_est, self.estrelas)
+            if mexeu:
+                salvar_json(self.arq_auto, auto)
         return {"ok": True, "estrelas": {a: n for a in arquivos}, "pendentes_gravar": len(self._a_gravar())}
+
+    def niveis_de_estrelas(self) -> dict:
+        """Estrelas de cada foto agora: as dadas no programa ou, sem elas, as que já estavam na foto (0 = sem)."""
+        with LEITURA_PESADA:
+            info = self.info_xmp(ler_fotos=True)
+        out = {}
+        for c, f in self.por_caminho.items():
+            if f.get("erro"):
+                continue
+            n = self.estrelas.get(c)
+            out[c] = int((n if n is not None else (info.get(c) or {}).get("estrelas")) or 0)
+        return out
+
+    def classificar(self, niveis: set, acervo: set, parar=None, avancar=None) -> tuple[list[str], dict]:
+        """"⭐ Classificar…": estrelas pela qualidade do assunto (classificar.py) nas fotos cujas estrelas
+        atuais (0 = sem) estão em `niveis`. `acervo`: espécies que já aparecem no resto do acervo (as que
+        não aparecem são 1º registro: nunca ficam com nota baixa). Devolve (caminhos que mudaram, {caminho: nota})."""
+        import classificar as cl
+
+        if not self.identificada:
+            return [], {}
+        atuais = self.niveis_de_estrelas()
+        est = self.estado()
+        limites = cl.limites_aprendidos()
+        agora = datetime.now().isoformat(timespec="seconds")
+        novas = {}
+        for f in est["fotos"]:
+            c = f["caminho"]
+            if c not in atuais or atuais[c] not in niveis:
+                continue
+            if parar and parar():
+                break
+            aves = f.get("aves") or []
+            ave = aves[0] if aves and aves[0].get("caixa") else None  # sem marcação: a foto inteira
+            try:
+                r = cl.assunto(self.saida, f, ave)
+                q = cl.nota_qualidade(cl.medir(r[0], r[1]), r[2]) if r else None
+            except Exception:  # noqa: BLE001 — imagem estragada: fica sem nota
+                q = None
+            if avancar:
+                avancar()
+            if q is None:
+                continue
+            n = cl.estrelas_da_nota(q, limites)
+            rara = None
+            if ave:
+                reg = cl.registros_no_estado((self.local_da_foto(c) or {}).get("uf"))
+                rara = next((x for x in (cl.raridade(e, reg, acervo) for e in especies_da_foto(f, False)) if x), None)
+                if rara:
+                    n = max(n, cl.NOTA_MIN_RARA)
+            novas[c] = {"n": n, "q": round(q, 4), "rara": rara, "em": agora}
+        mudaram = []
+        with TRAVA:
+            self.estrelas = ler_json(self.arq_est, {})  # vale o que está guardado (outra tela pode ter mudado)
+            auto = ler_json(self.arq_auto, {})
+            for c, a in novas.items():
+                if self.estrelas.get(c) != a["n"]:
+                    mudaram.append(c)
+                self.estrelas[c] = a["n"]
+                auto[c] = a
+            if novas:
+                salvar_json(self.arq_est, self.estrelas)
+                salvar_json(self.arq_auto, auto)
+        return mudaram, novas
 
     def separar_midias(self, d: dict):
         """Move vídeos e áudios para as subpastas "Vídeos" e "Áudios" (só quando o usuário clica)."""
@@ -1416,6 +1493,7 @@ class Catalogo:
         self.grav_feitas = []  # {"n", "caminho", "gravada"}: a tela busca as novas
         self.grav_n = 0
         self.grav_erro = None  # {"n", "texto"}
+        self.cl_job = None  # "⭐ Classificar…" rodando ou o último: {"pasta", "rodando", "feitas", "total", ...}
         if self.config.get("ultima") and os.path.isdir(self.config["ultima"]):
             self.atual = Pasta(self.config["ultima"], self.tax)
         self.copia_trava = threading.Lock()
@@ -1588,6 +1666,74 @@ class Catalogo:
             self.grav_fila.clear()
         with GRAVANDO:
             pass
+
+    # ---- ⭐ Classificar (estrelas automáticas, classificar.py) ----
+    def _itens_abertos(self) -> list:
+        a = self.atual
+        if isinstance(a, Visao):
+            return [] if a.busca else list(a.itens)
+        return [("", a)] if a and a.identificada else []
+
+    def classificar(self, d: dict):
+        """acao "contar": quantas fotos da pasta aberta (com as subpastas, se ⧉) há em cada nível de estrelas;
+        "iniciar" {niveis, gravar}: classifica em segundo plano; "estado"; "parar"."""
+        acao = d.get("acao")
+        if acao == "estado":
+            return {"ok": True, "job": self.cl_job}
+        if acao == "parar":
+            if self.cl_job and self.cl_job.get("rodando"):
+                self.cl_job["parar"] = True
+            return {"ok": True}
+        itens = self._itens_abertos()
+        if not itens:
+            return {"ok": False, "erro": "Abra uma pasta já identificada."}
+        if acao == "contar":
+            cont = [0] * 6
+            for _, p in itens:
+                for n in p.niveis_de_estrelas().values():
+                    cont[max(0, min(5, n))] += 1
+            return {"ok": True, "niveis": cont}
+        if acao != "iniciar":
+            return {"ok": False, "erro": "ação desconhecida"}
+        if self.cl_job and self.cl_job.get("rodando"):
+            return {"ok": False, "erro": "Já estou classificando uma pasta. Espere terminar."}
+        niveis = {int(n) for n in d.get("niveis") or [] if 0 <= int(n) <= 5}
+        if not niveis:
+            return {"ok": False, "erro": "Escolha quais fotos classificar."}
+        job = {"n": (self.cl_job or {}).get("n", 0) + 1, "pasta": self.atual.pasta, "rodando": True,
+               "feitas": 0, "total": 0, "mudaram": 0, "classificadas": 0, "erro": None, "parar": False,
+               "estrelas": {}, "pendentes_gravar": None}
+        self.cl_job = job
+        threading.Thread(target=self._classificar, args=(job, itens, niveis, bool(d.get("gravar"))), daemon=True).start()
+        return {"ok": True, "job": job}
+
+    def _classificar(self, job: dict, itens: list, niveis: set, gravar: bool):
+        import classificar as cl
+
+        try:
+            cont = [p.niveis_de_estrelas() for _, p in itens]
+            job["total"] = sum(1 for c in cont for n in c.values() if n in niveis)
+            acervo = cl.especies_no_acervo({p.pasta.lower() for _, p in itens}, self.tax)
+            todas = []
+            for rel, p in itens:
+                if job["parar"]:
+                    break
+                mudaram, novas = p.classificar(niveis, acervo, parar=lambda: job["parar"],
+                                               avancar=lambda: job.__setitem__("feitas", job["feitas"] + 1))
+                job["classificadas"] += len(novas)
+                job["mudaram"] += len(mudaram)
+                job["estrelas"].update({Visao._nome(rel, p.por_caminho[c]["arquivo"]): a["n"] for c, a in novas.items()})
+                viva = self._pasta_viva(p.pasta)
+                if viva is not p:  # a pasta foi reaberta enquanto classificava: fica com as estrelas novas
+                    viva.estrelas = ler_json(viva.arq_est, {})
+                todas += mudaram
+            if gravar and todas:
+                self.gravar_auto({"caminhos": todas, "fundo": True})
+            job["pendentes_gravar"] = sum(len(p._a_gravar()) for _, p in itens)
+        except Exception as e:  # noqa: BLE001
+            job["erro"] = str(e)
+        finally:
+            job["rodando"] = False
 
     def definir_local(self, d: dict):
         """Local da pasta aberta; as subpastas sem local próprio herdam. "previa": só conta o que muda
@@ -2390,6 +2536,7 @@ def criar_handler(app: Catalogo):
                     "/api/abrir_site": lambda: (webbrowser.open(SITES[d.get("qual")]), {"ok": True})[1],
                     "/api/gravar": lambda: self._pasta().gravar(d),
                     "/api/gravar_auto": lambda: app.gravar_auto(d),
+                    "/api/classificar": lambda: app.classificar(d),
                     "/api/local_foto": lambda: self._pasta().definir_local_foto(d),
                     "/api/local": lambda: app.definir_local(d),
                     "/api/estrelas": lambda: self._pasta().definir_estrelas(d),

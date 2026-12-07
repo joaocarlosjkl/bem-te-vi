@@ -977,6 +977,34 @@ def gravar_espera_arquivo_aberto_por_outro(d):
             assert time.time() - t0 < 3
 
 
+@teste
+@com_catalogo_temporario  # o aprendizado fica no catálogo: nunca no de verdade
+def estrelas_automaticas_nitidez_raridade_e_aprendizado(d):
+    """⭐ Classificar: foto nítida vale mais que a mesma tremida; ave grande mais que pequena; espécie rara
+    no estado ou fora do resto do acervo é protegida; baixar a nota do programa sobe o limite da estrela."""
+    import numpy as np
+    from PIL import Image, ImageFilter
+    import classificar as cl
+    rng = np.random.default_rng(1)
+    nitida = Image.fromarray((rng.random((600, 600)) * 255).astype("uint8")).filter(ImageFilter.GaussianBlur(1))
+    tremida = nitida.filter(ImageFilter.GaussianBlur(6))
+    q1 = cl.nota_qualidade(cl.medir(nitida, True), 0.1)
+    q2 = cl.nota_qualidade(cl.medir(tremida, True), 0.1)
+    assert q1 > q2 + 0.2, (q1, q2)
+    assert cl.nota_qualidade(cl.medir(nitida, True), 0.2) > cl.nota_qualidade(cl.medir(nitida, True), 0.005)
+    assert [cl.estrelas_da_nota(q, cl.LIMITES) for q in (0, 0.5, 0.7, 0.8, 0.99)] == [1, 2, 3, 4, 5]
+    reg = {"Turdus rufiventris": 5000, "Rara rarissima": 3}
+    assert cl.raridade({"cientifico": "Rara rarissima"}, reg, {"Rara rarissima"}) == "local"
+    assert cl.raridade({"cientifico": "Turdus rufiventris"}, reg, set()) == "acervo"
+    assert cl.raridade({"cientifico": "Turdus rufiventris"}, reg, {"Turdus rufiventris"}) is None
+    assert cl.limites_aprendidos() == cl.LIMITES  # sem correções
+    for i in range(cl.MIN_EXEMPLOS):  # a pessoa baixou para 2★ fotos com nota 0,9 (o programa deu 5★)
+        cl.anotar_correcao(f"f{i}", {"n": 5, "q": 0.9}, 2)
+    lim = cl.limites_aprendidos()
+    assert cl.estrelas_da_nota(0.9, lim) == 2 and cl.estrelas_da_nota(0.95, lim) >= 3, lim
+    assert lim == sorted(lim)
+
+
 # ---------------------------------------------------------------- execução
 
 def rodar() -> dict:
