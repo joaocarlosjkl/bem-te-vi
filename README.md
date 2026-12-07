@@ -112,6 +112,8 @@ como estão). Funciona a partir da 0.9.1; antes disso, instale a versão nova po
   estrelas ≥ = ≤, situação (confirmadas ou pendentes), **2+ espécies** (fotos com duas ou mais
   espécies diferentes); nesta pasta ou no catálogo todo. Sem resultado, a tela diz
   "Nenhuma foto encontrada".
+- **Classificação no cabeçalho**: a ave da foto aparece como `Aves › Passeriformes › Tyrannidae ›
+  Megarynchus › Neinei`; clicar num nível mostra só as fotos com ele (clicar de novo tira o filtro).
 - **Incluir subpastas** (⧉ no menu): mostra juntas as fotos da pasta e das subpastas.
 - **Pastas** (botão direito no menu): nova pasta, renomear pasta, local. Para mover, arraste a
   pasta, ou as fotos (na grade, todas as selecionadas), para outra pasta do menu. A foto leva
@@ -216,8 +218,6 @@ RAW e JPG intocados, tags e estrelas, caminhos com acento, busca.
 - Interface só em português; listas de espécies e locais só do Brasil.
 - Só aves. Outros grupos estão nos planos (veja abaixo).
 - Roda no processador: identificar leva uns 2 a 3 segundos por foto (uma vez por pasta).
-- Pastas muito grandes (milhares de fotos de uma vez) e a busca no catálogo todo ainda podem
-  ficar lentas.
 - Ainda não grava tags nos vídeos.
 
 ## Atualizações previstas

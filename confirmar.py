@@ -223,22 +223,49 @@ def casa_busca(f: dict, c: dict) -> bool:
     onde = _norm(" ".join(str(lf.get(k) or "") for k in ("rotulo", "municipio", "uf_nome", "uf")))
     if c["local"] and c["local"] not in onde:
         return False
-    nomes = [_norm(" ".join(str(e.get(k) or "") for k in ("nome", "cientifico", "familia", "ordem")))
-             for e in especies_da_foto(f, c["situacao"] == "confirmadas")]
+    esps = especies_da_foto(f, c["situacao"] == "confirmadas")
+    if not all(any(casa_taxon(e, n, v) for e in esps) for n, v in c.get("taxons") or []):
+        return False
+    nomes = [_norm(" ".join(str(e.get(k) or "") for k in ("nome", "cientifico", "familia", "ordem"))) for e in esps]
     return all(any(t in nm for nm in nomes) or t in onde for t in c["termos"])
+
+
+# Etiqueta de um nível da classificação (vem das tags clicáveis do cabeçalho): "familia:Tyrannidae".
+# Casa o nível exato (por pedaço de texto, o gênero "Ara" casaria também com "Aratinga" e "Tangara").
+_RE_TAXON = re.compile(r"^(classe|ordem|familia|genero|especie):(.+)$", re.I)
+
+
+def casa_taxon(e: dict, nivel: str, valor: str) -> bool:
+    """A espécie `e` (decisão, XMP ou sugestão) está neste nível da classificação? `valor` já normalizado."""
+    cient = _norm(e.get("cientifico"))
+    if nivel == "classe":  # por enquanto só aves
+        return _norm(e.get("classe") or "Aves") == valor
+    if nivel == "ordem":
+        return _norm(e.get("ordem")) == valor
+    if nivel == "familia":
+        return _norm(e.get("familia")) == valor
+    if nivel == "genero":
+        return cient.split(" ")[0] == valor if cient else False
+    return cient == valor  # espécie: pelo nome científico
 
 
 def criterios(d: dict) -> dict:
     termos, local = interpretar_busca(d.get("texto"))
+    taxons = []
     # Etiquetas da busca (cada palavra confirmada com Enter): todas precisam bater
     for etq in d.get("etiquetas") or []:
+        m = _RE_TAXON.match(str(etq).strip())
+        if m:
+            taxons.append((m.group(1).lower(), _norm(m.group(2))))
+            continue
         t, l = interpretar_busca(etq)
         termos += t
         local = local or l
     est = d.get("estrelas")
     return {"termos": termos, "local": local, "situacao": d.get("situacao") or "",
             "estrelas": int(est) if est not in (None, "") else None, "op": d.get("op") or ">=",
-            "varias": bool(d.get("varias")), "especies": bool(d.get("especies")), "tipo": d.get("tipo") if d.get("tipo") in ("raw", "jpg") else ""}
+            "varias": bool(d.get("varias")), "especies": bool(d.get("especies")), "tipo": d.get("tipo") if d.get("tipo") in ("raw", "jpg") else "",
+            "taxons": taxons}
 # Cópia do .xmp (e do JPG) antes de alterar. Desligado por padrão.
 # Desligado, o 2º sidecar (foto.CR3.xmp), depois de juntado ao foto.xmp, vai para a Lixeira.
 FAZER_BACKUP = False

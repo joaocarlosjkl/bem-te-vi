@@ -883,6 +883,29 @@ def pasta_do_resultado_igual_a_ler_tudo(d):
 
 
 @teste
+def filtro_pela_classificacao_casa_o_nivel_exato(d):
+    """Tags do cabeçalho: "genero:Ara" pega a arara e não a Aratinga nem a Tangara; família, ordem,
+    classe e espécie também pelo nível exato; junto com texto e outras etiquetas (todas precisam bater)."""
+    from confirmar import casa_busca, criterios
+    def foto(cient, nome, familia, ordem, status="confirmada"):
+        dec = {"status": status, "cientifico": cient, "nome": nome, "familia": familia, "ordem": ordem}
+        return {"caminho": f"C:\\x\\{nome}.CR3", "decisao": dec, "aves": [{"caixa": [0, 0, 1, 1], "id": "1"}], "estrelas": None}
+    fotos = [foto("Ara ararauna", "arara-canindé", "Psittacidae", "Psittaciformes"),
+             foto("Aratinga auricapillus", "jandaia-de-testa-vermelha", "Psittacidae", "Psittaciformes"),
+             foto("Tangara cayana", "saíra-amarela", "Thraupidae", "Passeriformes"),
+             foto("Megarynchus pitangua", "neinei", "Tyrannidae", "Passeriformes")]
+    quem = lambda **k: [f["decisao"]["nome"] for f in fotos if casa_busca(f, criterios(k))]
+    assert quem(etiquetas=["genero:Ara"]) == ["arara-canindé"]
+    assert quem(etiquetas=["familia:Psittacidae"]) == ["arara-canindé", "jandaia-de-testa-vermelha"]
+    assert quem(etiquetas=["ordem:passeriformes"]) == ["saíra-amarela", "neinei"]  # sem diferença de maiúsculas
+    assert quem(etiquetas=["especie:Megarynchus pitangua"]) == ["neinei"]
+    assert quem(etiquetas=["classe:Aves"]) == [f["decisao"]["nome"] for f in fotos]
+    assert quem(etiquetas=["ordem:Passeriformes", "saira"]) == ["saíra-amarela"]  # com outra etiqueta de texto
+    assert quem(etiquetas=["ordem:Passeriformes"], situacao="confirmadas") == ["saíra-amarela", "neinei"]
+    assert quem(texto="ara") != ["arara-canindé"]  # o texto livre continua por pedaço (por isso a etiqueta de nível)
+
+
+@teste
 def gravacao_da_pessoa_passa_na_frente_da_de_fundo(d):
     """Troca automática da árvore de tags (centenas de fotos, fila de fundo) não pode atrasar o ✓
     que a pessoa acabou de dar: ele vai para a frente; o de fundo não empurra ninguém para trás."""

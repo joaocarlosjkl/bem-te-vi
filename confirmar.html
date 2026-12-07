@@ -212,7 +212,17 @@ header{display:flex;flex-wrap:wrap;align-items:center;gap:16px;padding:14px 24px
 .titulo{font-weight:600;font-size:16px;white-space:nowrap}
 .versao-cab{font-weight:600;font-size:11px;margin-left:6px;padding:2px 7px;border-radius:999px;color:var(--ambar-txt);background:var(--ambar-bg)}
 .versao-cab:empty{display:none}
-.pasta{color:var(--txt);font-weight:500;flex:1 1 120px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pasta{color:var(--txt);font-weight:500;flex:0 1 auto;min-width:60px;max-width:30%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Classificação da ave da foto selecionada: cada nível é clicável e filtra. Ocupa o espaço do meio do
+   cabeçalho (vazia, continua ocupando: os botões ficam sempre à direita, também na aba Aves) */
+.tax-cab{flex:1 1 0;min-width:0;display:flex;align-items:center;gap:2px;overflow:hidden;white-space:nowrap}
+.tax-cab .tx{background:none;border:1px solid transparent;border-radius:999px;color:var(--sub);font-size:12.5px;padding:2px 8px;cursor:pointer;max-width:200px;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;min-width:0}
+.tax-cab .tx:hover{border-color:var(--borda2);color:var(--txt)}
+.tax-cab .tx.on{border-color:var(--verde);color:var(--verde);background:var(--verde-bg)}
+.tax-cab .tx.esp{color:var(--txt);font-weight:600}
+.tax-cab .tx.cient{font-style:italic}
+.tax-cab .sep{color:var(--fraco);font-size:12px;flex:none}
+.app.aves .tax-cab > *{display:none}
 .sub{color:var(--sub)}
 .bt{background:var(--btn);border:1px solid var(--borda2);border-radius:8px;padding:10px 14px;font-size:14px}
 .bt:hover{border-color:var(--borda3)}
@@ -449,6 +459,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
   <header>
     <div class="titulo">Bem-te-vi: catálogo de fotos <span class="versao-cab" id="versaoCab" title="Versão do programa"></span></div>
     <div class="pasta" id="pasta"></div>
+    <div class="tax-cab" id="taxCab" aria-label="Classificação da ave da foto"></div>
     <div class="sub" id="contador"></div>
     <span class="selos" id="selos"></span>
     <button class="bt abrir-busca" id="abrirBusca" type="button" title="Mostrar a busca e os filtros">🔍 Busca</button>
@@ -822,7 +833,8 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     <section><h3>Busca</h3><ul>
       <li>Digite a ave, a família ou o local e tecle <kbd>Enter</kbd>.</li>
       <li>Várias palavras: a foto precisa ter todas.</li>
-      <li>Filtre também por situação, tipo de arquivo, estrelas e <b>2+ espécies</b>.</li></ul></section>
+      <li>Filtre também por situação, tipo de arquivo, estrelas e <b>2+ espécies</b>.</li>
+      <li>No alto da tela aparece a classificação da ave da foto (ordem › família › gênero › espécie): clique num nível para ver só as fotos com ele; clique de novo para tirar.</li></ul></section>
     <section><h3>Pastas</h3><ul>
       <li>Botão direito na pasta: identificar, local, renomear, nova pasta e mais.</li>
       <li>Para mover, arraste a pasta ou as fotos para outra pasta do menu. Para outro disco também: aí é copiado e conferido antes (demora mais).</li>
@@ -1011,7 +1023,51 @@ $('bTipo').addEventListener('change', async () => {
 
 function desenharEtq() {
   $('bEtq').innerHTML = ETQ.map((e, i) => `<span class="etq" title="${esc(e.valor)}">${esc(e.rotulo)}<button type="button" data-x="${i}" title="Tirar">×</button></span>`).join('');
+  desenharTaxCab();
 }
+
+/* Cabeçalho: a classificação da ave da foto selecionada (só a parte das tags que é da ave).
+   Cada nível é clicável: mostra só as fotos com ele (etiqueta "Família: Tyrannidae" na busca); clicar de
+   novo tira o filtro. Sem foto selecionada (ou foto sem espécie nas tags), não mostra nada. */
+const NIVEL_TAX = { classe: 'Classe', ordem: 'Ordem', familia: 'Família', genero: 'Gênero', especie: 'Espécie' };
+const RE_TAX = /^(classe|ordem|familia|genero|especie):/i;
+function especieNasTags(f, k) {  // a espécie confirmada da ave k; pendente: a que já estava nas tags da foto
+  const d = decAve(f, k);
+  if (d) return d.status === 'confirmada' ? d : null;
+  return k === 1 ? f.xmp_especie || null : null;
+}
+function desenharTaxCab() {
+  const el = $('taxCab');
+  if (!el) return;
+  let e = null;
+  if (E && E.identificada && !mdAberta && E.fotos && E.fotos.length) {
+    if (modo === 'uma' && vidAtual == null && E.fotos[atual]) e = especieNasTags(E.fotos[atual], aveAtual || 1);
+    else if (modo === 'grade' && sel.size === 1) {
+      const f = E.fotos[[...sel][0]];
+      if (f) for (let k = 1; k <= avesDe(f).length && !e; k++) e = especieNasTags(f, k);
+    }
+  }
+  if (!e || !e.cientifico) { el.innerHTML = ''; return; }
+  const gen = e.cientifico.split(' ')[0];
+  const niveis = [['classe', 'Aves', 'Aves', ''], ['ordem', e.ordem, e.ordem, ''], ['familia', e.familia, e.familia, ''],
+    ['genero', gen, gen, 'cient'], ['especie', e.cientifico, maiusc(e.nome || e.cientifico), 'esp']].filter(x => x[1]);
+  const ativos = new Set(ETQ.map(x => x.valor.toLowerCase()));
+  el.innerHTML = niveis.map(([n, v, r, cl], i) => {
+    const on = ativos.has(`${n}:${v}`.toLowerCase());
+    const dica = on ? `Mostrando só as fotos com ${NIVEL_TAX[n].toLowerCase()} ${r}. Clique para tirar o filtro.`
+      : `${NIVEL_TAX[n]}: ${r}${n === 'especie' ? ` (${v})` : ''}. Clique para ver só as fotos com esta tag.`;
+    return `${i ? '<span class="sep">›</span>' : ''}<button type="button" class="tx ${cl}${on ? ' on' : ''}" data-n="${n}" data-v="${esc(v)}" data-r="${esc(r)}" title="${esc(dica)}">${esc(r)}</button>`;
+  }).join('');
+}
+$('taxCab').addEventListener('click', ev => {
+  const b = ev.target.closest('.tx');
+  if (!b) return;
+  const valor = `${b.dataset.n}:${b.dataset.v}`, ja = ETQ.some(x => x.valor.toLowerCase() === valor.toLowerCase());
+  ETQ = ETQ.filter(x => !RE_TAX.test(x.valor));  // um nível por vez: clicar noutro troca o filtro
+  if (!ja) ETQ.push({ rotulo: b.dataset.n === 'especie' ? b.dataset.r : `${NIVEL_TAX[b.dataset.n]}: ${b.dataset.r}`, valor });
+  desenharEtq();
+  buscar();
+});
 function addEtq(rotulo, valor) {
   if (!valor || ETQ.some(e => e.valor.toLowerCase() === valor.toLowerCase())) return;
   ETQ.push({ rotulo, valor });
@@ -2583,7 +2639,7 @@ function aveSeguintePendente(f) {
   for (let k = 1; k <= n; k++) { const a = (aveAtual - 1 + k) % n + 1; if (!decAve(f, a)) return a; }
   return null;
 }
-function trocarAve(k) { aveAtual = k; painel(); posicionarCaixa(); }
+function trocarAve(k) { aveAtual = k; painel(); posicionarCaixa(); desenharTaxCab(); }
 
 function opcoes() {
   const al = alvos();
@@ -2768,6 +2824,7 @@ function pintarFila() {
     ? `Foto ${atual + 1} de ${E.fotos.length} · ${pend}`
     : `${sel.size} selecionada(s) · ${pend}`;
   desenharGravar();
+  desenharTaxCab();
 }
 /* Botão de gravar: com a gravação na hora ligada, só aparece se algo não foi gravado */
 function desenharGravar() {
