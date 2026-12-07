@@ -764,11 +764,14 @@ def gravar_xmp(foto: Path, novas: list[str], antigas: list[str], pasta_backup: P
         if grava_dentro(foto) and mexer_tags:  # ex.: "sem ave" sem local: ainda limpa as aves do JPG
             gravar_dentro_do_jpg(foto, novas, antigas, pasta_backup, estrelas_escolhidas, mexer_tags, exiftool)
         return ""  # nada a gravar nem a limpar no sidecar
-    # Informações do outro sidecar que o foto.xmp não tem vêm junto; o padrão só onde nada há
+    # Informações do outro sidecar que o foto.xmp não tem vêm junto. O padrão (autor e copyright de
+    # Configurações) só entra em foto SEM autor: foto com autor (de outra pessoa ou escolhido na tela)
+    # não recebe nem o autor nem o copyright do padrão.
     extras_info = {k: v for k, v in info_extra.items() if k not in info_atual and k not in info}
-    padrao_info = {k: texto_info(v) for k, v in (padrao or {}).items()
-                   if k in ("autor", "copyright") and texto_info(v) and k not in info_atual
-                   and k not in info_extra and k not in info}
+    tem_autor = any("autor" in x for x in (info_atual, info_extra)) or "autor" in info
+    padrao_info = {} if tem_autor else {
+        k: texto_info(v) for k, v in (padrao or {}).items()
+        if k in ("autor", "copyright") and texto_info(v) and k not in info_atual and k not in info_extra and k not in info}
     if tags or info or extras_info:
         tags += _args_info({**padrao_info, **extras_info, **info})
     tags = _sem_repetir(tags)

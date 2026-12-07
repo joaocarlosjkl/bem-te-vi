@@ -991,13 +991,14 @@ def informacoes_autor_legenda_e_padrao(d):
     a = raw_falso(d, "a.CR3")
     gravar_xmp(a, [], [], None, estrelas=2, mexer_tags=False, padrao=pad)
     assert info(d / "a.xmp") == pad, info(d / "a.xmp")
-    # 2) foto de outra pessoa: o autor dela fica; os campos escolhidos entram (acento, vários autores)
+    # 2) foto de outra pessoa: o autor dela fica e o copyright padrão NÃO entra; os campos escolhidos
+    #    entram (acento, vários autores)
     b = raw_falso(d, "b.CR3")
     exif(["-XMP-dc:Creator=Outra Pessoa", str(d / "b.xmp")])
     escolhidos = {"titulo": "Ninho", "legenda": "Casal levando  capim\npara o ninho", "lugar": "Serra do Cipó"}
     gravar_xmp(b, [], [], None, mexer_tags=False, info=escolhidos, padrao=pad)
     i = info(d / "b.xmp")
-    assert i["autor"] == "Outra Pessoa" and i["copyright"] == "© 2026 Fulano", i
+    assert i["autor"] == "Outra Pessoa" and "copyright" not in i, i
     assert i["legenda"] == "Casal levando capim para o ninho" and i["lugar"] == "Serra do Cipó", i
     gravar_xmp(b, [], [], None, mexer_tags=False, info={"autor": "Ana; Beto", "legenda": ""})
     i = info(d / "b.xmp")

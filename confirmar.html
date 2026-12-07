@@ -41,7 +41,7 @@ aside.sem-marc #rotSug,aside.sem-marc #sugestoes,aside.sem-marc #blocoRecentes,a
 .abas button.on{color:var(--txt);border-left:0;border-right:3px solid var(--verde);background:var(--card)}
 .abas button .ic{transform:rotate(90deg)}
 .abas ~ .lateral.recolhida{width:0;border-right:0}
-/* Abas da direita (🐦 Aves | 📝 Informações), na borda do painel; clicar na aberta recolhe o painel */
+/* Abas da direita (🏷 Classificação | 📝 Metadados), na borda do painel; clicar na aberta recolhe o painel */
 main{position:relative;padding-right:58px !important}
 .abas-dir{position:absolute;right:0;top:0;bottom:0;border-right:0;border-left:1px solid var(--borda)}
 .abas-dir button{transform:none;border-left:0;border-right:3px solid transparent}
@@ -641,8 +641,12 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
         <summary><b>🏷 Tags desta foto</b> <span id="tagsResumo"></span></summary>
         <div id="tagsLista"></div>
       </details>
+      <details class="tags-foto" id="blocoMeta" hidden>
+        <summary><b>📝 Metadados</b> <span id="metaResumo"></span></summary>
+        <div id="metaLista"></div>
+      </details>
       <div class="col" id="ladoInfo" style="gap:10px" hidden>
-        <b>📝 Informações</b>
+        <b>📝 Metadados</b>
         <div class="rot" id="infoAlvo"></div>
         <div class="col" id="infoCampos" style="gap:10px">
           <label class="col info-campo" style="gap:4px"><span class="rot">Autor</span><input class="campo" data-info="autor" autocomplete="off"></label>
@@ -655,8 +659,8 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       </div>
     </aside>
     <nav class="abas abas-dir" id="abasDir" aria-label="Painel">
-      <button type="button" data-lado="aves" title="Aves: sugestões, estrelas e tags"><span class="ic">🪶</span> Aves</button>
-      <button type="button" data-lado="info" title="Informações: autor, copyright, título, legenda e lugar"><span class="ic">📝</span> Informações</button>
+      <button type="button" data-lado="aves" title="Classificação: espécie, estrelas e tags"><span class="ic">🏷</span> Classificação</button>
+      <button type="button" data-lado="info" title="Metadados: autor, copyright, título, legenda e lugar"><span class="ic">📝</span> Metadados</button>
     </nav>
   </main>
 
@@ -792,7 +796,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <label class="cfg-campo"><span class="rot">Copyright</span><input class="campo campo-peq" id="cfgCopy" autocomplete="off" placeholder="ex.: © 2026 Seu nome"></label>
     </div>
     <div class="cfg-opcoes"><label><input type="checkbox" id="cfgAutorLigado"> Gravar nas fotos que ainda não têm autor</label></div>
-    <div class="ajuda" style="margin-top:6px">Vai junto quando a foto é gravada. Foto com autor (de outra pessoa) fica como está; para mudar uma foto, use a aba 📝 Informações, à direita.</div>
+    <div class="ajuda" style="margin-top:6px">Vai junto quando a foto é gravada. Foto com autor (de outra pessoa) fica como está; para mudar uma foto, use a aba 📝 Metadados, à direita.</div>
   </div>
   <div class="cfg-grupo" style="margin-top:12px">
     <b>Ao confirmar</b>
@@ -872,8 +876,9 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <li>A espécie vira uma árvore de tags: <b>Biota › Animalia › Aves › ordem › família › gênero › espécie</b>.</li>
       <li><b>⚠ não gravada(s)</b>: feche os outros programas de fotos e clique nele.</li>
       <li>Para gravar só quando quiser: <b>⚙ Configurações</b>.</li></ul></section>
-    <section><h3>Informações (autor, legenda…)</h3><ul>
-      <li>Na borda direita, <b>📝 Informações</b>: autor, copyright, título, legenda e lugar da foto. Na grade, vale para todas as selecionadas.</li>
+    <section><h3>Metadados (autor, legenda…)</h3><ul>
+      <li>Na borda direita, <b>📝 Metadados</b>: autor, copyright, título, legenda e lugar da foto. Na grade, vale para todas as selecionadas.</li>
+      <li>Para só ver: o bloco <b>📝 Metadados</b> no fim da aba <b>🏷 Classificação</b>.</li>
       <li>Seu nome como autor: <b>⚙ Configurações</b>. Ele vai nas fotos sem autor; foto de outra pessoa fica com o autor dela.</li></ul></section>
     <section><h3>Local</h3><ul>
       <li>Foto com GPS usa o GPS.</li>
@@ -4306,9 +4311,25 @@ $('dlgLocalSalvar').onclick = () => salvarLocal();
 const CAM = new Map();
 /* ---------- Tags desta foto: o que já está na foto e o que muda no próximo "Gravar tags" ---------- */
 var timerTags = null;  // var: pintarFila pode chamar antes desta linha rodar
-function agendarTags() { clearTimeout(timerTags); timerTags = setTimeout(() => { mostrarTags(); if (ladoAtual === 'info') mostrarInfo(); }, 120); }
+function agendarTags() { clearTimeout(timerTags); timerTags = setTimeout(() => { mostrarTags(); if (ladoAtual === 'info') mostrarInfo(); else mostrarMeta(); }, 120); }
 $('blocoTags').open = lerLS('bemtevi.tagsAberto', true);
 $('blocoTags').addEventListener('toggle', () => salvarLS('bemtevi.tagsAberto', $('blocoTags').open));
+$('blocoMeta').open = lerLS('bemtevi.metaAberto', true);
+$('blocoMeta').addEventListener('toggle', () => salvarLS('bemtevi.metaAberto', $('blocoMeta').open));
+/* Bloco "📝 Metadados" da aba Classificação: só para ver (para mudar, a aba 📝 Metadados) */
+async function mostrarMeta() {
+  const fotos = fotosDoPainel(), marca = tagsMarca();
+  $('blocoMeta').hidden = !fotos.length;
+  if (!fotos.length) return;
+  let r;
+  try { r = await api('/api/info_fotos', { caminhos: fotos.map(f => f.caminho) }); } catch { return; }
+  if (!r || r.ok === false || marca !== tagsMarca()) return;
+  const linhas = Object.keys(ROT_INFO).filter(k => r.valores[k] !== '').map(k =>
+    `<div class="tag-l" title="${esc(r.valores[k] == null ? 'Valores diferentes nas fotos selecionadas' : r.valores[k])}"><span class="niv">${ROT_INFO[k]}: </span>${r.valores[k] == null ? '<i>(vários)</i>' : esc(r.valores[k])}</div>`);
+  $('metaResumo').innerHTML = `<span>${linhas.length ? linhas.length + ' preenchido(s)' : 'nenhum'}</span>`;
+  $('metaLista').innerHTML = (linhas.join('') || '<div class="tag-l"><span class="niv">Nenhum metadado nesta foto.</span></div>')
+    + '<div class="rot" style="margin-top:4px">Para mudar: aba 📝 Metadados, à direita.</div>';
+}
 async function mostrarTags() {
   // Uma foto: a da tela. Grade: a(s) selecionada(s) (ou a atual, sem seleção)
   const grade = modo === 'grade' && E && E.identificada;
@@ -4341,14 +4362,14 @@ async function mostrarTags() {
   $('tagsLista').innerHTML = h;
 }
 
-/* ---------- Painel da direita: abas 🪶 Aves | 📝 Informações ---------- */
+/* ---------- Painel da direita: abas 🏷 Classificação | 📝 Metadados ---------- */
 var ladoAtual = lerLS('bemtevi.lado', 'aves');
 function trocarLado(qual) {
   ladoAtual = qual; salvarLS('bemtevi.lado', qual);
   document.querySelectorAll('#abasDir button').forEach(b => b.classList.toggle('on', b.dataset.lado === qual));
   $('principal').querySelector('aside').classList.toggle('so-info', qual === 'info');
   $('ladoInfo').hidden = qual !== 'info';
-  if (qual === 'info') mostrarInfo();
+  if (qual === 'info') mostrarInfo(); else mostrarMeta();
 }
 $('abasDir').onclick = e => {
   const b = e.target.closest('button[data-lado]');
