@@ -997,12 +997,18 @@ def estrelas_automaticas_nitidez_raridade_e_aprendizado(d):
     assert cl.raridade({"cientifico": "Rara rarissima"}, reg, {"Rara rarissima"}) == "local"
     assert cl.raridade({"cientifico": "Turdus rufiventris"}, reg, set()) == "acervo"
     assert cl.raridade({"cientifico": "Turdus rufiventris"}, reg, {"Turdus rufiventris"}) is None
-    assert cl.limites_aprendidos() == cl.LIMITES  # sem correções
-    for i in range(cl.MIN_EXEMPLOS):  # a pessoa baixou para 2★ fotos com nota 0,9 (o programa deu 5★)
-        cl.anotar_correcao(f"f{i}", {"n": 5, "q": 0.9}, 2)
-    lim = cl.limites_aprendidos()
-    assert cl.estrelas_da_nota(0.9, lim) == 2 and cl.estrelas_da_nota(0.95, lim) >= 3, lim
-    assert lim == sorted(lim)
+    cl.anotar_correcao("f", {"n": 5, "q": 0.9}, 1)  # aprendizado desligado: nada é guardado
+    assert not cl.arq_aprendizado().exists() and cl.limites_aprendidos() == cl.LIMITES
+    antes, cl.APRENDER = cl.APRENDER, True
+    try:
+      assert cl.limites_aprendidos() == cl.LIMITES  # sem correções
+      for i in range(cl.MIN_EXEMPLOS):  # a pessoa baixou para 2★ fotos com nota 0,9 (o programa deu 5★)
+          cl.anotar_correcao(f"f{i}", {"n": 5, "q": 0.9}, 2)
+      lim = cl.limites_aprendidos()
+      assert cl.estrelas_da_nota(0.9, lim) == 2 and cl.estrelas_da_nota(0.95, lim) >= 3, lim
+      assert lim == sorted(lim)
+    finally:
+      cl.APRENDER = antes
 
 
 # ---------------------------------------------------------------- execução

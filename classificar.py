@@ -35,6 +35,7 @@ NOTA_MIN_RARA = 3
 RARA_REGISTROS = 50  # espécie com menos registros que isso no estado (GBIF) é rara no local
 MIN_EXEMPLOS = 3  # correções da pessoa para mexer num limite
 ARQ_APRENDIZADO = "aprendizado_estrelas.json"
+APRENDER = False  # aprender com as estrelas baixadas pela pessoa: desligado por enquanto (testar mais adiante)
 
 
 # ---------------------------------------------------------------- medir
@@ -139,6 +140,8 @@ def arq_aprendizado() -> Path:
 
 def anotar_correcao(caminho: str, auto: dict, pessoa: int):
     """A pessoa baixou uma estrela dada pelo programa: guarda o exemplo."""
+    if not APRENDER:
+        return
     linha = {"caminho": caminho, "q": auto.get("q"), "programa": auto.get("n"), "pessoa": pessoa,
              "em": datetime.now().isoformat(timespec="seconds")}
     arq = arq_aprendizado()
@@ -161,6 +164,8 @@ def limites_aprendidos() -> list[float]:
     da estrela u+1 (e acima) sobe para além dessas notas (o 3º maior exemplo, para um engano só não
     mudar tudo). Sem correções suficientes, ficam os LIMITES."""
     lim = list(LIMITES)
+    if not APRENDER:
+        return lim
     ex = [(float(x["q"]), int(x["pessoa"])) for x in exemplos() if x.get("q") is not None and x.get("pessoa") is not None]
     for i in range(len(lim)):
         estrela = i + 2  # lim[i] = limite para ganhar `estrela`
