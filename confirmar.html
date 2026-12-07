@@ -974,7 +974,7 @@ async function carregar(semFiltro) {
   buscarEstrelasExistentes();
   desenharGravar();
   if (nGravando) vigiarGravacao();
-  if ((E.local_por_gravar || []).length) autoGravar(E.local_por_gravar);  // local marcado antes de identificar
+  if ((E.local_por_gravar || []).length) autoGravar(E.local_por_gravar, true);  // local marcado antes de identificar, árvore de tags anterior (fila de fundo)
   $('barraBusca').classList.toggle('ativa', !!E.busca || temCrit(critB()));
   $('bLimpar').hidden = !E.busca && !temCrit(critB());
   marcarBotaoBusca();
@@ -1280,12 +1280,13 @@ $('arvore').addEventListener('contextmenu', async e => {
   if (!E.identificada && nf) itens.push(['identificar', `🔍 Identificar as ${nf} fotos${fila}`, ocupada]);
   if (E.identificada) {
     itens.push(['atualizar', E.novas ? `📥 Identificar só as ${E.novas} foto(s) nova(s)${fila}` : '📥 Identificar fotos novas (nenhuma)', ocupada || !E.novas]);
-    itens.push(['tudo', `♻️ Refazer a identificação…${fila}`, ocupada]);
+    const soSub = E.subpastas && !E.busca && !E.fotos_proprias;  // ⧉ numa pasta só de subpastas: refazer vale para a pasta aberta, que não tem fotos
+    itens.push(['tudo', soSub ? '♻️ Refazer a identificação (abra a subpasta)' : `♻️ Refazer a identificação…${fila}`, ocupada || soSub]);
     const np = E.busca ? 0 : (E.fotos || []).filter(x => !x.decisao && !x.erro).length;
     itens.push(['todas', np ? `✅ Confirmar todas as ${np} pendentes…` : '✅ Confirmar todas as pendentes (nenhuma)', !np]);
   }
   if (!E.busca && (nf || E.identificada || E.tem_sub)) itens.push(['local', `📍 Local: ${rotuloLocalPasta()}…`, false]);
-  if (nf) itens.push(['renomear', '✏️ Renomear fotos…', rodando && jobAqui()]);
+  if (nf && !(E.subpastas && !E.busca && !E.fotos_proprias)) itens.push(['renomear', '✏️ Renomear fotos…', rodando && jobAqui()]);  // renomeia as fotos soltas da pasta aberta
   if (nMidias()) itens.push(['tocar', `▶️ Ver / ouvir ${rotuloMidias()}`, false]);
   if (nMidias()) itens.push(['midias', `🎞 Separar áudio e vídeo (${nMidias()})`, false]);
   itens.push(['explorer', '📂 Abrir no Explorer', false]);
@@ -4069,7 +4070,7 @@ async function enviarLocal(texto) {
       São <b>${p.fotos} foto(s)</b> em <b>${p.pastas} subpasta(s)</b>${gravarAuto ? ', e a tag delas muda agora' : ''}.</p>`
       + (p.proprias ? `<p>${p.proprias} subpasta(s) com local próprio ficam como estão.</p>` : ''), texto ? 'Aplicar' : 'Tirar')) return { ok: false, cancelado: true };
   const r = await api('/api/local', { texto });
-  if (r.ok && gravarAuto && r.herdaram.length) enviarGravacao(r.herdaram);
+  if (r.ok && gravarAuto && r.herdaram.length) enviarGravacao(r.herdaram, true);
   return r;
 }
 let localFoto = null;  // foto cujo local está sendo escolhido (null = a pasta)
@@ -4198,21 +4199,22 @@ async function mostrarCamera(f) {
 
 /* ---------- Gravação na hora (ave, estrela, local): ligada por padrão, desliga em Configurações ---------- */
 /* Enfileira as fotos no programa e segue: quem grava é o servidor, em segundo plano */
-async function autoGravar(arquivos) {
+// fundo = em massa e sozinho (vai para o fim da fila); sem ele = o que a pessoa acabou de fazer (passa na frente)
+async function autoGravar(arquivos, fundo = false) {
   if (!gravarAuto || !arquivos.length || !E.identificada) return;
   const por = new Map((E.todas || E.fotos).map(f => [f.arquivo, f.caminho]));
   const caminhos = arquivos.map(a => por.get(a)).filter(Boolean);
-  if (caminhos.length) await enviarGravacao(caminhos);
+  if (caminhos.length) await enviarGravacao(caminhos, fundo);
 }
-async function enviarGravacao(caminhos) {
+async function enviarGravacao(caminhos, fundo = false) {
   let r;
   enviandoGrav += caminhos.length; nGravando += caminhos.length; desenharGravar();  // já aparece "Gravando…"
-  try { r = await api('/api/gravar_auto', { caminhos }); } catch { r = { ok: false }; }
+  try { r = await api('/api/gravar_auto', { caminhos, fundo }); } catch { r = { ok: false }; }
   enviandoGrav -= caminhos.length;
   if (!r.ok) msg('Não gravei: ' + (r.erro || 'o programa não respondeu.'), 'erro');
   nGravando = (r.fila || 0) + enviandoGrav; desenharGravar(); vigiarGravacao();
 }
-const gravarTodas = () => autoGravar((E.todas || E.fotos).map(f => f.arquivo));
+const gravarTodas = () => autoGravar((E.todas || E.fotos).map(f => f.arquivo), true);  // local da pasta inteira: fila de fundo
 var timerGrav = null, gravDesde = 0, enviandoGrav = 0;
 function vigiarGravacao() { if (!timerGrav) timerGrav = setTimeout(verGravacao, 500); }
 async function verGravacao() {

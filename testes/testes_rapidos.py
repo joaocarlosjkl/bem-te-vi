@@ -883,6 +883,25 @@ def pasta_do_resultado_igual_a_ler_tudo(d):
 
 
 @teste
+def gravacao_da_pessoa_passa_na_frente_da_de_fundo(d):
+    """Troca automática da árvore de tags (centenas de fotos, fila de fundo) não pode atrasar o ✓
+    que a pessoa acabou de dar: ele vai para a frente; o de fundo não empurra ninguém para trás."""
+    import threading, types
+    from confirmar import Catalogo
+    f = types.SimpleNamespace(grav_trava=threading.Lock(), grav_fila={}, grav_rodando=True, grav_agora=[])
+    f.gravando = lambda pasta=None: len(f.grav_fila)
+    p = lambda n: str(d / f"f{n}.CR3")
+    Catalogo.gravar_auto(f, {"caminhos": [p(i) for i in range(5)], "fundo": True})
+    Catalogo.gravar_auto(f, {"caminhos": [p(9)]})          # o ✓ da pessoa
+    Catalogo.gravar_auto(f, {"caminhos": [p(2), p(7)], "fundo": True})  # fundo de novo: 2 fica onde estava
+    ordem = [c for _, c in f.grav_fila]
+    assert ordem == [p(9), p(0), p(1), p(2), p(3), p(4), p(7)], ordem
+    Catalogo.gravar_auto(f, {"caminhos": [p(3), p(8)]})     # outra ação: 3 sai do meio e vai para a frente
+    assert [c for _, c in f.grav_fila][:3] == [p(3), p(8), p(9)]
+    assert len(f.grav_fila) == 8
+
+
+@teste
 def gravar_espera_arquivo_aberto_por_outro(d):
     """No Windows, trocar um arquivo que outro programa está lendo dá "Acesso negado". A gravação
     espera um instante e consegue (antes: erro e a decisão não era salva)."""

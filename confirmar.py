@@ -1182,6 +1182,7 @@ class Visao:
                 "local_proprio": not self.busca and self.raiz.local_proprio(),
                 "midias": catalogo.midias_da_pasta(self.pasta),
                 "fotos_no_disco": sum(len(catalogo.fotos_da_pasta(p.pasta)) for _, p in self.itens),
+                "fotos_proprias": 0 if self.busca else len(catalogo.fotos_da_pasta(self.pasta)),  # soltas nesta pasta (sem as subpastas)
                 "novas": r_est.get("novas", 0), "fotos": fotos, "pendentes_gravar": self._pendentes()}
 
     # ---- ações: repassadas à subpasta dona de cada foto ----
@@ -1382,12 +1383,20 @@ class Catalogo:
 
     # ---- gravação na hora ----
     def gravar_auto(self, d: dict):
-        """Põe fotos na fila de gravação e volta logo (a tela não espera)."""
+        """Põe fotos na fila de gravação e volta logo (a tela não espera).
+        O que a pessoa acabou de fazer (✓, estrela, local de uma foto) passa na FRENTE; o que é em
+        massa e feito sozinho (`fundo`: troca da árvore de tags ao abrir a pasta, local da pasta
+        inteira) vai para o fim, sem empurrar para trás o que já estava na fila."""
         with self.grav_trava:
-            for c in d.get("caminhos") or []:
-                chave = (catalogo.normalizar(os.path.dirname(c)), c)
-                self.grav_fila.pop(chave, None)  # de novo na fila: vai para o fim
-                self.grav_fila[chave] = None
+            chaves = [(catalogo.normalizar(os.path.dirname(c)), c) for c in d.get("caminhos") or []]
+            if d.get("fundo"):
+                for k in chaves:
+                    self.grav_fila.setdefault(k, None)
+            else:
+                resto = {k: None for k in self.grav_fila if k not in set(chaves)}
+                self.grav_fila.clear()
+                self.grav_fila.update(dict.fromkeys(chaves))
+                self.grav_fila.update(resto)
             if self.grav_fila and not self.grav_rodando:
                 self.grav_rodando = True
                 threading.Thread(target=self._gravador, daemon=True).start()
@@ -1941,7 +1950,10 @@ class Catalogo:
             if not os.path.isfile(os.path.join(pasta, so)) or not ja_identificada:
                 return {"ok": False, "erro": "Foto não encontrada ou pasta ainda não identificada."}
             cmd += ["--so", so, "--sensivel"]
-        elif d.get("novas"):  # "Atualizar pasta": só as fotos que entraram depois
+        elif not catalogo.fotos_da_pasta(pasta):  # ex.: "Refazer" com as subpastas juntas (⧉) numa pasta só de subpastas
+            return {"ok": False, "erro": "Esta pasta não tem fotos soltas: as fotos estão nas subpastas. "
+                                         "Abra a subpasta para identificar."}
+        if not so and d.get("novas"):  # "Atualizar pasta": só as fotos que entraram depois
             if not ja_identificada:
                 return {"ok": False, "erro": "Esta pasta ainda não foi identificada."}
             cmd += ["--novas"]
