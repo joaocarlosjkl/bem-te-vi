@@ -19,6 +19,11 @@ from taxonomia import achar_exiftool, sidecar
 # Padrões do agrupamento (ajustáveis no identificar.py)
 SEG_MAX = 20      # segundos, no máximo, entre uma foto e a seguinte da sequência
 SIM_MIN = 0.80    # semelhança mínima (0 a 1) entre os recortes de duas fotos seguidas
+# Plantas e fungos: a mesma planta é fotografada em partes diferentes (tronco, flor, folha), que não se
+# parecem entre si. Aí vale só o tempo (mais folgado) e o grupo: duas fotos seguidas de planta até
+# SEG_PLANTA segundos uma da outra são a mesma sequência.
+SEG_PLANTA = 120
+GRUPOS_SO_TEMPO = ("plantas", "fungos")
 
 
 def _data(texto) -> datetime | None:
@@ -153,16 +158,22 @@ def ler_dentro_das_fotos(fotos: list[Path], arq_cache: Path, so_cache: bool = Fa
     return out
 
 
-def agrupar(datas: list, vetores: list, seg_max: float = SEG_MAX, sim_min: float = SIM_MIN) -> list[int]:
+def agrupar(datas: list, vetores: list, seg_max: float = SEG_MAX, sim_min: float = SIM_MIN,
+            grupos_fotos: list | None = None, seg_planta: float = SEG_PLANTA) -> list[int]:
     """Número da sequência de cada foto (na ordem dada; fotos já em ordem de captura).
 
     Uma foto entra na sequência da anterior se foi tirada até `seg_max` segundos depois
     e o recorte é parecido (semelhança >= sim_min). Sem data, compara só a semelhança.
     `vetores`: vetor normalizado do BioCLIP de cada recorte (ou None se deu erro).
+    `grupos_fotos`: grupo da marcação principal de cada foto (plantas e fungos: só o tempo, ver SEG_PLANTA).
     """
     grupos, g = [], 0
     for i in range(len(datas)):
-        if i > 0:
+        gi = grupos_fotos[i] if grupos_fotos else None
+        if i > 0 and gi in GRUPOS_SO_TEMPO and gi == grupos_fotos[i - 1] and datas[i] and datas[i - 1]:
+            if abs((datas[i] - datas[i - 1]).total_seconds()) > seg_planta:
+                g += 1
+        elif i > 0:
             junta = vetores[i] is not None and vetores[i - 1] is not None
             if junta and datas[i] and datas[i - 1]:
                 junta = abs((datas[i] - datas[i - 1]).total_seconds()) <= seg_max

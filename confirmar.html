@@ -47,6 +47,10 @@ aside.sem-marc #rotSug,aside.sem-marc #sugestoes,aside.sem-marc #blocoRecentes,a
 .lat-aves{display:flex;flex-direction:column;min-height:0;flex:1}
 .lat-aves .no .cont{margin-left:auto}
 .lat-aves .rot2{font-size:11px;letter-spacing:.06em;color:var(--fraco);padding:12px 12px 4px}
+.lat-aves .abas-classe{display:flex;flex-wrap:wrap;gap:4px;padding:6px 8px 8px;border-bottom:1px solid var(--borda);margin-bottom:4px}
+.nivel{font-weight:400;color:var(--sub);font-size:.9em}
+.abas-classe button{font:inherit;font-size:12px;padding:3px 8px;border-radius:12px;border:1px solid var(--borda);background:transparent;color:var(--txt2);cursor:pointer}
+.abas-classe button.on{background:var(--verde-bg);border-color:var(--verde);color:var(--verde);font-weight:600}
 .lat-aves .rot3{font-size:12px;color:var(--sub);padding:8px 12px 2px;font-weight:600}
 /* Aba Aves: a tela de revisão ocupa o lugar das fotos */
 .app.aves .conteudo > :not(#vistaRev){display:none !important}
@@ -530,6 +534,9 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <option value="">Todos os tipos</option><option value="raw">RAW</option><option value="jpg">JPG</option>
       <option value="video">Vídeos</option><option value="audio">Áudios</option>
     </select>
+    <select class="campo campo-peq" id="bGrupo" title="Só as fotos com uma marcação deste grupo" hidden>
+      <option value="">Todos os grupos</option>
+    </select>
     <span class="grupo-est" title="Estrelas">
       <select class="campo campo-peq" id="bOp"><option value=">=">≥</option><option value="=">=</option><option value="<=">≤</option></select>
       <select class="campo campo-peq" id="bEst"><option value="">★ qualquer</option><option value="0">sem estrela</option>
@@ -682,7 +689,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
 </div>
 <div class="menu-ctx" id="menuCtx" hidden>
   <hr class="sep-menu">
-  <button type="button" data-acao="procurar">🔍 Procurar aves de novo nesta foto (mais sensível)</button>
+  <button type="button" data-acao="procurar">🔍 Procurar nesta foto…</button>
   <button type="button" data-acao="marcar">✏️ Incluir marcação</button>
   <button type="button" data-acao="desfazer" id="menuDesfazer" hidden>↩ Desfazer a decisão</button>
   <button type="button" data-acao="apagar" id="menuApagar" hidden></button>
@@ -862,7 +869,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <li>Para uma foto só: botão direito na foto.</li></ul></section>
     <section><h3>Várias aves na foto</h3><ul>
       <li>Clique no quadrado de cada ave para trocar.</li>
-      <li>Faltou uma ave? Botão direito na foto: <b>procurar de novo</b> ou <b>incluir marcação</b>.</li>
+      <li>Faltou uma ave? Botão direito na foto: <b>procurar nesta foto</b> ou <b>incluir marcação</b>.</li>
       <li>Quadrado errado? Botão direito nele: <b>apagar marcação</b>.</li></ul></section>
     <section><h3>Busca</h3><ul>
       <li>Digite a ave, a família ou o local e tecle <kbd>Enter</kbd>.</li>
@@ -1037,8 +1044,8 @@ let avancarAoConfirmar = lerLS('bemtevi.avancar', true);  // ao confirmar, ir pa
 let escopo = 'pasta', timerB = null, buscando = false, tipoMudou = false;
 let ETQ = [];  // etiquetas da busca: {rotulo, valor} — todas precisam bater
 const critB = () => ({ texto: $('bTexto').value.trim(), etiquetas: ETQ.map(e => e.valor), situacao: $('bSit').value,
-  op: $('bOp').value, estrelas: $('bEst').value, varias: false, especies: $('bEsp').classList.contains('on'), tipo: tipoFoto() });
-const temCrit = c => !!(c.texto || c.etiquetas.length || c.situacao || c.estrelas !== '' || c.varias || c.especies || c.tipo);
+  op: $('bOp').value, estrelas: $('bEst').value, varias: false, especies: $('bEsp').classList.contains('on'), tipo: tipoFoto(), grupo: $('bGrupo').value });
+const temCrit = c => !!(c.texto || c.etiquetas.length || c.situacao || c.estrelas !== '' || c.varias || c.especies || c.tipo || c.grupo);
 $('bEsp').onclick = () => { $('bEsp').classList.toggle('on'); buscar(); };
 /* Tipo de arquivo: RAW/JPG filtram as fotos; Vídeos/Áudios abrem a vista de vídeos e áudios só com esse tipo */
 const tipoFoto = () => ['raw', 'jpg'].includes($('bTipo').value) ? $('bTipo').value : '';
@@ -1099,7 +1106,9 @@ function desenharTaxCab() {
   if (!taxMostrada) { el.innerHTML = ''; return; }
   const gen = e.cientifico.split(' ')[0];
   const niveis = [['classe', e.classe || 'Aves', e.classe || 'Aves', ''], ['ordem', e.ordem, e.ordem, ''], ['familia', e.familia, e.familia, ''],
-    ['genero', gen, gen, 'cient'], ['especie', e.cientifico, maiusc(e.nome || e.cientifico), 'esp']].filter(x => x[1]);
+    ['genero', gen, gen, 'cient'], ['especie', e.cientifico, maiusc(e.nome || e.cientifico), 'esp']]
+    // identificação parcial: a faixa termina no nível escolhido (gênero, família ou ordem)
+    .slice(0, e.nivel ? { genero: 4, familia: 3, ordem: 2 }[e.nivel] || 5 : 5).filter(x => x[1]);
   el.innerHTML = niveis.map(([n, v, r, cl], i) => {
     const on = !!ativo && ativo.toLowerCase() === `${n}:${v}`.toLowerCase();
     const dica = on ? `Mostrando só as fotos com ${NIVEL_TAX[n].toLowerCase()} ${r}. Clique para tirar o filtro.`
@@ -1233,7 +1242,7 @@ async function buscar() {
       if (!E || !E.identificada) { $('bInfo').textContent = 'Abra uma pasta já identificada, ou busque no “Catálogo todo”.'; return; }
       const r = await api('/api/buscar_fotos', { ...c, escopo });
       if (!r.ok) { $('bInfo').textContent = r.erro || 'Erro'; return; }
-      if (!r.total && c.situacao === 'pendentes' && !c.texto && !c.etiquetas.length && c.estrelas === '' && !c.varias && !c.especies && !c.tipo) {
+      if (!r.total && c.situacao === 'pendentes' && !c.texto && !c.etiquetas.length && c.estrelas === '' && !c.varias && !c.especies && !c.tipo && !c.grupo) {
         $('bSit').value = ''; buscando = false; buscar();
         msg('Nenhuma foto pendente nesta pasta: todas já foram decididas.', 'ok'); return;
       }
@@ -1262,7 +1271,7 @@ async function voltarDaBusca(redesenhar = true) {
 }
 function limparBusca() {
   ETQ = []; desenharEtq(); fecharSug();
-  $('bTexto').value = ''; $('bSit').value = ''; $('bEst').value = ''; $('bOp').value = '>='; $('bEsp').classList.remove('on');
+  $('bTexto').value = ''; $('bSit').value = ''; $('bEst').value = ''; $('bOp').value = '>='; $('bEsp').classList.remove('on'); $('bGrupo').value = '';
   if (tipoMidia()) { $('bTipo').value = ''; carregar(true).then(buscar); return; }
   $('bTipo').value = '';
   buscar();
@@ -1285,7 +1294,7 @@ $('bTexto').addEventListener('keydown', e => {
   e.stopPropagation();
 });
 $('bTexto').addEventListener('blur', () => setTimeout(fecharSug, 150));
-['bSit', 'bOp', 'bEst'].forEach(id => $(id).addEventListener('change', buscar));
+['bSit', 'bOp', 'bEst', 'bGrupo'].forEach(id => $(id).addEventListener('change', buscar));
 $('bLimpar').onclick = limparBusca;
 $('bEscopo').addEventListener('click', e => {
   const b = e.target.closest('[data-esc]');
@@ -1656,6 +1665,14 @@ $('btAbrirLat').onclick = () => recolherMenu(false);
 if (lerLS('bemtevi.menuRecolhido', false)) $('lateral').classList.add('recolhida');
 
 /* ---------- Abas da esquerda (Pastas | Aves) e a revisão das aves do catálogo todo ---------- */
+let revClasse = null;  // aba Animais: a classe aberta (Aves, Mamíferos...); só as classes que existem no catálogo
+const revGrupoItem = it => (it.situacao === 'confirmada' && it.decisao && it.decisao.grupo) || it.g || 'aves';
+const revCasaClasse = it => revReino !== 'animais' || !revClasse || it.naoid || revGrupoItem(it) === revClasse;
+function revClasses() {  // grupos de animais presentes (fora os "Não identificados"), na ordem dos módulos
+  const ordemG = Object.keys(GRUPO_ICONE), n = new Map();
+  for (const it of (REV && REV.itens) || []) if (!it.naoid) { const g = revGrupoItem(it); n.set(g, (n.get(g) || 0) + 1); }
+  return [...n.entries()].sort((a, b) => ordemG.indexOf(a[0]) - ordemG.indexOf(b[0]));
+}
 let revReino = 'animais';  // aba de revisão aberta: Animais, Plantas ou Fungos (todas usam a mesma tela)
 let aba = 'pastas', REV = null, revVista = 'pend', revSel = new Set(), revAncora = null, revEsc = null, revMudou = false;
 let revUltimo = null;  // a última ave clicada: é nela que fica a caixa com os botões
@@ -1712,6 +1729,11 @@ document.querySelectorAll('#abas button').forEach(b => b.onclick = () => trocarA
 function mostrarAbasReino() {
   const inst = new Set((C && C.modulos || []).filter(m => m.instalado).map(m => m.aba));
   document.querySelectorAll('#abas [data-reino]').forEach(b => { if (b.dataset.reino !== 'animais') b.hidden = !inst.has(b.dataset.reino); });
+  // Filtro por grupo na barra de busca: um item por módulo instalado (some com um só)
+  const mods = (C && C.modulos || []).filter(m => m.instalado), sg = $('bGrupo'), v = sg.value;
+  sg.innerHTML = '<option value="">Todos os grupos</option>' + mods.map(m => `<option value="${m.chave}">${m.icone} ${esc(m.nome)}</option>`).join('');
+  sg.value = mods.some(m => m.chave === v) ? v : '';
+  sg.hidden = mods.length < 2;
 }
 document.querySelector('#abas [data-aba="pastas"]').classList.add('on');
 $('btFecharLat2').onclick = () => recolherMenu(true);
@@ -1729,7 +1751,7 @@ async function carregarRevisao(silencioso) {
 function revContagem() {
   const c = { naoid: 0, pend: 0, inc: 0 }, esp = new Map();
   for (const it of REV.itens) {
-    if (!revCasaTax(it)) continue;  // com o filtro da classificação, as contagens também
+    if (!revCasaTax(it) || !revCasaClasse(it)) continue;  // com o filtro da classificação (e a classe), as contagens também
     for (const v of ['naoid', 'pend', 'inc']) if (revNaVista(it, v)) c[v]++;
     if (it.situacao === 'confirmada') {
       const d = it.decisao || {}, k = 'esp:' + (d.cientifico || d.nome);
@@ -1742,6 +1764,9 @@ function revContagem() {
 
 function desenharArvAves() {
   if (!REV) return;
+  lerModulos();
+  const classes = revReino === 'animais' ? revClasses() : [];
+  if (revReino === 'animais' && !classes.some(([g]) => g === revClasse)) revClasse = classes.length ? classes[0][0] : null;
   const { c, esp } = revContagem();
   const no = (k, nome, n, dica) => `<div class="no${revVista === k ? ' ativo' : ''}" data-v="${esc(k)}" title="${esc(dica)}">
     <span class="nome">${esc(nome)}</span><span class="cont">${n}</span></div>`;
@@ -1752,12 +1777,20 @@ function desenharArvAves() {
   const ordemG = Object.keys(GRUPO_ICONE);
   const gruposEsp = [...porGrupo.entries()].sort((a, b) => ordemG.indexOf(a[0]) - ordemG.indexOf(b[0]));
   const dicaEsp = e => e.cientifico && e.cientifico !== e.nome ? `${e.nome} (${e.cientifico})` : e.nome;
-  $('arvAves').innerHTML = vistas.map(([k, v]) => no(k, v.t, c[k], v.d)).join('')
+  // Animais: "Não identificados" em cima; depois as abas das classes; embaixo, o que é da classe escolhida
+  const abasCl = classes.length > 1 ? `<div class="abas-classe">${classes.map(([g, n]) =>
+    `<button type="button" class="${g === revClasse ? 'on' : ''}" data-cl="${g}" title="${esc(GRUPO_NOME[g] || g)} (${n})">${iconeGrupo(g)} ${esc(GRUPO_NOME[g] || g)}</button>`).join('')}</div>` : '';
+  $('arvAves').innerHTML = vistas.filter(([k]) => k === 'naoid').map(([k, v]) => no(k, v.t, c[k], v.d)).join('') + abasCl
+    + vistas.filter(([k]) => k !== 'naoid').map(([k, v]) => no(k, v.t, c[k], v.d)).join('')
     + `<div class="rot2">CONFIRMADAS (${esp.reduce((s, e) => s + e.n, 0)})</div>`
-    + (esp.length ? gruposEsp.map(([g, es]) => (gruposEsp.length > 1 || g !== 'aves' ? `<div class="rot3">${iconeGrupo(g)} ${esc(GRUPO_NOME[g] || g)}</div>` : '')
+    + (esp.length ? gruposEsp.map(([g, es]) => (revReino !== 'animais' && gruposEsp.length > 1 ? `<div class="rot3">${iconeGrupo(g)} ${esc(GRUPO_NOME[g] || g)}</div>` : '')
         + es.map(e => no(e.k, e.nome, e.n, dicaEsp(e))).join('')).join('')
       : '<div class="sub" style="padding:4px 12px;font-size:12px">Nenhuma ainda.</div>');
   $('arvAves').querySelectorAll('.no').forEach(n => n.onclick = () => { revVista = n.dataset.v; revSel.clear(); revAncora = null; desenharArvAves(); desenharRevisao(); });
+  $('arvAves').querySelectorAll('[data-cl]').forEach(b => b.onclick = () => {
+    revClasse = b.dataset.cl; if (revVista === 'naoid' || revVista.startsWith('esp:')) revVista = 'pend';
+    revSel.clear(); revAncora = null; desenharArvAves(); desenharRevisao();
+  });
 }
 
 function revData(d) {
@@ -1807,7 +1840,7 @@ function revCard(it, i) {
 function desenharRevisao() {
   if (!REV) return;
   const v = REV_VISTAS[revVista];
-  const lista = REV.itens.filter(it => revNaVista(it) && revCasaTax(it));
+  const lista = REV.itens.filter(it => revNaVista(it) && revCasaTax(it) && revCasaClasse(it));
   $('revTiraTax').hidden = !revTax;
   if (revTax) $('revTiraTax').textContent = `✕ ${revTax.rotulo}`;
   const grupos = new Map();
@@ -1966,7 +1999,7 @@ async function revDecidir(status) {
   let r;
   try {
     r = await api('/api/revisao_decidir', { itens: alvos.map(revPeca), status,
-      ...(esp ? { cientifico: esp.cientifico, nome: esp.nome, nome_en: esp.nome_en, ordem: esp.ordem, familia: esp.familia } : {}) });
+      ...(esp ? taxCorpo(esp) : {}) });
   } catch { r = { ok: false }; }
   revOcupado = false;
   if (!r.ok) { msg(r.erro || 'Não consegui.', 'erro'); return; }
@@ -3157,11 +3190,20 @@ $('menuCtx').addEventListener('click', async e => {
     return;
   }
   const f = E.fotos[atual];
-  const r = await api('/api/identificar', { caminho: E.pasta, so: f.arquivo });
+  // O que procurar nesta foto: vem marcado o que foi procurado na pasta (mais sensível que na pasta toda)
+  let grupos = null;
+  const sel = seletorGrupos('pf', E.grupos || ['aves']);
+  if (sel) {
+    const ok = await perguntar('Procurar nesta foto', sel + `<div class="ajuda">Procura com mais cuidado só nesta foto. As marcações dela são refeitas; as decisões continuam.</div>`, 'Procurar');
+    if (!ok) return;
+    grupos = lerGrupos('pf');
+    if (!grupos.length) { avisar('Nada marcado', 'Marque pelo menos um grupo em “O que procurar”.'); return; }
+  }
+  const r = await api('/api/identificar', { caminho: E.pasta, so: f.arquivo, grupos });
   if (!r.ok) { msg(r.erro || 'Erro', 'erro'); return; }
   voltarPara = f.arquivo;
   aposIdentificar(r); desenharCabecalho();
-  if (!r.na_fila) msg('Procurando aves nesta foto (uns 15 segundos)…', 'ok');
+  if (!r.na_fila) msg('Procurando nesta foto (uns 15 segundos)…', 'ok');
 });
 
 /* ---------- Deletar fotos: botão direito (foto, grade, galeria) ou Del. Destino e pergunta: ⚙ Configurações ---------- */
@@ -3462,7 +3504,8 @@ function painel() {
   const daSeq = s && (al.length > 1 || usarSeq);
   const ave_ = soAves(E.fotos[atual] || {}) ? 'ave' : 'marcação';
   $('rotAvesFoto').textContent = ave_ === 'ave' ? 'Aves nesta foto (clique ou tecla A para trocar)' : 'Nesta foto (clique ou tecla A para trocar)';
-  $('rotSug').textContent = outraAve() ? `Sugestões da ${ave_} ${aveAtual}` :
+  const nSq = nSeqSel();
+  $('rotSug').textContent = nSq > 1 ? `${nSq} sequências: ✓ confirma cada uma com a sua sugestão` : outraAve() ? `Sugestões da ${ave_} ${aveAtual}` :
     daSeq ? `Sugestões pela sequência (${s.fotos.length} fotos juntas)` :
     al.length > 1 ? `Sugestões (média das ${al.length} fotos)` : nAves > 1 ? `Sugestões da ${ave_} 1 (${ave_ === 'ave' ? 'a maior' : 'a principal'})` : 'Sugestões desta foto';
   desenharSugestoes();
@@ -3518,7 +3561,7 @@ function desenharSugestoes() {
   const linha = (o, i, tecla) => `
     <div class="sug${o.fora ? ' fora' : ''}${padraoSemAve && !(escolha && escolha.cientifico === o.cientifico) ? ' apagada' : ''}" data-i="${i}" role="button" tabindex="-1">
       <span class="tecla">${tecla}</span>
-      <span class="nomes"><b>${o.grupo && o.grupo !== 'aves' ? iconeGrupo(o.grupo) + ' ' : ''}${esc(maiusc(o.nome))}</b>${o.nome !== o.cientifico ? `<i>${esc(o.cientifico)}</i>` : o.nome_en ? `<i>${esc(o.nome_en)}</i>` : ''}
+      <span class="nomes"><b>${o.grupo && o.grupo !== 'aves' ? iconeGrupo(o.grupo) + ' ' : ''}${esc(maiusc(o.nome))}${rotNivel(o)}</b>${o.nome !== o.cientifico ? `<i>${esc(o.cientifico)}</i>` : o.nome_en ? `<i>${esc(o.nome_en)}</i>` : ''}
         ${o.fora ? '<span class="aviso">Não é comum neste local, mas a semelhança é muito grande</span>' : ''}
         ${o.xmp ? '<span class="xmp">Já estava nas tags da foto (XMP)</span>' : ''}
         ${i === -1 ? '<span class="xmp">Escolhida na busca / recentes</span>' : ''}
@@ -3647,14 +3690,16 @@ function marcarEscolha() {
 /* Botão direito na pasta → Confirmar todas as pendentes: cada foto com a resposta que a tela mostraria
    escolhida (a já confirmada na sequência, a das tags, a 1ª sugestão). Foto sem marcação fica de fora.
    Só a ave principal; as outras aves da foto continuam pendentes. */
-async function confirmarTodas() {
-  const salvo = { modo, atual, aveAtual, fotoDaAve };
+/* Sem `lista`: todas as pendentes da pasta (pergunta antes). Com `lista` (várias sequências selecionadas
+   na grade): só essas, cada sequência com a sua sugestão, sem perguntar */
+async function confirmarTodas(lista) {
+  const salvo = { modo, atual, aveAtual, fotoDaAve }, direto = !!lista, so = lista ? new Set(lista) : null;
   const grupos = new Map();
   let n = 0;
   try {
     modo = 'uma'; aveAtual = 1;
     E.fotos.forEach((f, i) => {
-      if (!pendente(f)) return;
+      if (!pendente(f) || (so && !so.has(i))) return;
       atual = i; calcPadraoSemAve(); OPS = opcoes();
       const p = padrao();
       if (!p) return;
@@ -3664,20 +3709,20 @@ async function confirmarTodas() {
     });
   } finally { modo = salvo.modo; atual = salvo.atual; aveAtual = salvo.aveAtual; fotoDaAve = salvo.fotoDaAve; }
   if (!n) { mostrar(); msg('Nenhuma foto pendente.', 'ok'); return; }
-  const lista = [...grupos.values()].sort((a, b) => b.idx.length - a.idx.length);
+  lista = [...grupos.values()].sort((a, b) => b.idx.length - a.idx.length);
   const nome = p => p.especial ? 'Ignorar' : maiusc(p.nome);
   const extras = lista.reduce((s, g) => s + g.idx.filter(i => avesDe(E.fotos[i]).length > 1).length, 0);
   const html = `<p style="margin:0 0 8px">${n > 1 ? `As <b>${n}</b> fotos pendentes` : 'A foto pendente'}${E.todas ? ' (da lista filtrada)' : ''} vão ser confirmadas com a resposta que aparece escolhida em cada uma:</p>
     <div class="log" style="max-height:220px">${lista.slice(0, 15).map(g => `${g.idx.length} × ${esc(nome(g.p))}${g.p.desm || g.p.fora ? '   ⚠ vale conferir' : ''}`).join('\n')}${lista.length > 15 ? `\n… e mais ${lista.length - 15} espécie(s)` : ''}</div>
     ${extras ? `<p class="ajuda" style="margin:8px 0 0">${extras} foto(s) têm mais de uma ave: só a principal é confirmada; as outras continuam pendentes.</p>` : ''}
     <p class="ajuda" style="margin:8px 0 0">Dá para mudar depois, foto por foto.</p>`;
-  if (!await perguntar(n > 1 ? `Confirmar ${n} fotos de uma vez?` : 'Confirmar 1 foto?', html, 'Confirmar todas')) { mostrar(); return; }
+  if (!direto && !await perguntar(n > 1 ? `Confirmar ${n} fotos de uma vez?` : 'Confirmar 1 foto?', html, 'Confirmar todas')) { mostrar(); return; }
   msg('Confirmando…');
   const feitas = [];
   for (const g of lista) {
     const p = g.p, fotos = g.idx.map(i => E.fotos[i]);
     const corpo = { arquivos: fotos.map(f => f.arquivo), status: p.especial || 'confirmada' };
-    if (!p.especial) Object.assign(corpo, { cientifico: p.cientifico, nome: p.nome, nome_en: p.nome_en || '', ordem: p.ordem || '', familia: p.familia || '' });
+    if (!p.especial) Object.assign(corpo, taxCorpo(p));
     const r = await api('/api/decidir', corpo);
     if (!r.ok) { msg(r.erro || 'Erro', 'erro'); break; }
     fotos.forEach(f => { f.decisao = r.decisoes[f.arquivo] || null; feitas.push(f.arquivo); });
@@ -3689,8 +3734,10 @@ async function confirmarTodas() {
   gradeFeita = false; $('mosaico').innerHTML = '';
   const t = tirarDecididas();
   if (!t) mostrar();
-  if (t !== 'fim') msg(`${feitas.length} foto(s) confirmada(s).`, 'ok');
+  if (t !== 'fim') msg(direto ? `${feitas.length} foto(s) confirmada(s): ${lista.map(g => nome(g.p)).join(', ')}.` : `${feitas.length} foto(s) confirmada(s).`, 'ok');
 }
+/* Sequências diferentes entre as selecionadas da grade (foto avulsa conta como uma) */
+const nSeqSel = () => modo === 'grade' ? new Set([...sel].map(i => seqDe(i) ? 's' + E.fotos[i].grupo : 'a' + i)).size : 1;
 
 function tirarDecididas() {
   if ($('bSit').value !== 'pendentes' || !E.todas) return false;
@@ -3742,7 +3789,7 @@ async function confirmarAvesDaFoto() {
   for (const { k, p } of plano) {
     const status = p.especial || 'confirmada';
     const corpo = k === 1 ? { arquivos: [f.arquivo], status } : { arquivo: f.arquivo, ave: idAve(f, k), status };
-    if (!p.especial) Object.assign(corpo, { cientifico: p.cientifico, nome: p.nome, nome_en: p.nome_en || '', ordem: p.ordem || '', familia: p.familia || '' });
+    if (!p.especial) Object.assign(corpo, taxCorpo(p));
     const r = await api('/api/decidir', corpo);
     if (!r.ok) { msg(r.erro || 'Erro', 'erro'); break; }
     if (k === 1) f.decisao = r.decisoes[f.arquivo] || null; else f.decisoes_extras = r.decisoes_extras;
@@ -3762,7 +3809,7 @@ async function decidirOutraAve(status) {
   const corpo = { arquivo: f.arquivo, ave: idAve(f, aveAtual), status };
   if (status === 'confirmada') {
     if (!escolha) return;
-    Object.assign(corpo, { cientifico: escolha.cientifico, nome: escolha.nome, nome_en: escolha.nome_en || '', ordem: escolha.ordem || '', familia: escolha.familia || '' });
+    Object.assign(corpo, taxCorpo(escolha));
   }
   const r = await api('/api/decidir', corpo);
   if (!r.ok) { msg(r.erro || 'Erro', 'erro'); return; }
@@ -3800,12 +3847,17 @@ async function decidir(status, idx) {
   if (status === 'confirmada' && escolha && escolha.especial) status = escolha.especial;
   if (status === 'ignorada') return ignorarAves(idx);
   if (outraAve() && !idx) return decidirOutraAve(status);
+  // Grade com várias sequências: cada uma com a sua sugestão (se a pessoa escolheu outra espécie, vale para todas)
+  if (status === 'confirmada' && !idx && nSeqSel() > 1) {
+    const p = padrao();
+    if (!escolha || (p && !p.especial && escolha.cientifico === p.cientifico)) return confirmarTodas(alvos());
+  }
   idx = (idx || alvos()).filter(i => !E.fotos[i].erro && (status === 'limpar' || temMarcacao(E.fotos[i])));
   if (!idx.length) { if (status !== 'limpar') msg('Nenhuma ave marcada: não precisa fazer nada nesta foto.'); return; }
   const corpo = { arquivos: idx.map(i => E.fotos[i].arquivo), status };
   if (status === 'confirmada') {
     if (!escolha) return;
-    Object.assign(corpo, { cientifico: escolha.cientifico, nome: escolha.nome, nome_en: escolha.nome_en || '', ordem: escolha.ordem || '', familia: escolha.familia || '' });
+    Object.assign(corpo, taxCorpo(escolha));
   }
   const r = await api('/api/decidir', corpo);
   if (!r.ok) { msg(r.erro || 'Erro', 'erro'); return; }
@@ -3899,6 +3951,11 @@ $('mosaico').addEventListener('click', e => {
 }, true);
 function atualizarGrade() {
   if (!gradeFeita) desenharGrade();
+  document.querySelectorAll('#mosaico [data-seq]').forEach(b => {  // "selecionar" ou "tirar a seleção"
+    const [a, z] = b.dataset.seq.split('-').map(Number);
+    let tudo = true; for (let k = a; k <= z && tudo; k++) if (!E.fotos[k].erro && !sel.has(k)) tudo = false;
+    b.textContent = tudo ? 'tirar a seleção' : 'selecionar a sequência';
+  });
   document.querySelectorAll('.tile').forEach(t => {  // só reescreve a miniatura que mudou (milhares de fotos)
     const i = +t.dataset.i, f = E.fotos[i], d = f.decisao, s = sel.has(i), a = i === atual && !sel.size;
     const nm = rotuloTile(f), st = estTile(f), semOk = !!d || !sugTile(f);
@@ -3965,9 +4022,11 @@ $('mosaico').addEventListener('click', e => {
   // Como no Explorer: clique = só esta; Ctrl+clique = acrescenta/tira; Shift+clique = intervalo
   const juntar = e.ctrlKey || e.metaKey;
   if (b) {
+    // Liga/desliga a sequência; dá para juntar várias (cada uma confirma com a sua sugestão)
     const [a, z] = b.dataset.seq.split('-').map(Number);
-    if (!juntar) sel.clear();
-    for (let k = a; k <= z; k++) if (!E.fotos[k].erro) sel.add(k);
+    const ks = []; for (let k = a; k <= z; k++) if (!E.fotos[k].erro) ks.push(k);
+    const tudo = ks.every(k => sel.has(k));
+    ks.forEach(k => tudo ? sel.delete(k) : sel.add(k));
     ultimoClique = a;
     mostrar();
     return;
@@ -4009,6 +4068,13 @@ function trocarModo(m) {
 }
 $('btModo').onclick = () => preAtivo() ? preTrocarModo() : trocarModo(modo === 'uma' ? 'grade' : 'uma');
 
+/* Classificação mandada ao decidir: aves (o servidor completa pelo eBird) e outros grupos (vem do modelo) */
+const taxCorpo = p => {
+  const c = { cientifico: p.cientifico, nome: p.nome, nome_en: p.nome_en || '', ordem: p.ordem || '', familia: p.familia || '' };
+  if (p.grupo && p.grupo !== 'aves') for (const k of ['grupo', 'reino', 'classe', 'genero', 'nivel']) if (p[k]) c[k] = p[k];
+  return c;
+};
+const rotNivel = o => o.nivel ? ` <span class="nivel">(${NIVEL_TAX[o.nivel].toLowerCase()})</span>` : '';
 /* ---------- Busca de outra espécie ---------- */
 let timerBusca;
 $('busca').addEventListener('input', () => {
@@ -4024,7 +4090,7 @@ $('busca').addEventListener('input', () => {
 function desenharBusca() {
   const L = $('listaBusca');
   if (!resultadosBusca.length) { L.innerHTML = '<button type="button" disabled>Nada encontrado</button>'; L.hidden = false; return; }
-  L.innerHTML = resultadosBusca.map((t, i) => `<button type="button" data-i="${i}" class="${i === ativoBusca ? 'ativo' : ''}">${esc(maiusc(t.nome))}<i>${esc(t.cientifico)}</i></button>`).join('');
+  L.innerHTML = resultadosBusca.map((t, i) => `<button type="button" data-i="${i}" class="${i === ativoBusca ? 'ativo' : ''}">${t.grupo && t.grupo !== 'aves' ? iconeGrupo(t.grupo) + ' ' : ''}${esc(maiusc(t.nome))}${rotNivel(t)}<i>${esc(t.nome !== t.cientifico ? t.cientifico : t.nome_en || '')}</i></button>`).join('');
   L.querySelectorAll('button').forEach(b => b.onmousedown = e => { e.preventDefault(); escolherBusca(+b.dataset.i); });
   L.hidden = false;
 }
@@ -4032,7 +4098,7 @@ function fecharBusca() { $('listaBusca').hidden = true; resultadosBusca = []; at
 function escolherBusca(i) {
   const t = resultadosBusca[i];
   if (!t) return;
-  const o = { cientifico: t.cientifico, nome: t.nome, ordem: t.ordem, familia: t.familia, nome_pt: true };
+  const o = { ...t, nome_pt: !t.grupo || t.grupo === 'aves' };
   buscadas = [{ ...o, em: agora() }, ...buscadas.filter(b => b.cientifico !== o.cientifico)].slice(0, 10);
   escolher(o);
   $('busca').value = `${maiusc(t.nome)} (${t.cientifico})`;

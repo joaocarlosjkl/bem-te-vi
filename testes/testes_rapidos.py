@@ -1033,6 +1033,13 @@ def tags_de_outros_grupos_e_grupo_do_taxon(d: Path):
     assert grupo_do_taxon(["Plantae", "Tracheophyta", "Magnoliopsida"]) == "plantas"
     assert grupo_do_taxon(["Fungi", "Basidiomycota", "Agaricomycetes"]) == "fungos"
     assert grupo_do_taxon(["Animalia", "Chordata", "Aves"]) == "aves"
+    # identificação parcial: a árvore termina no gênero / família / ordem
+    g = TAX.caminho_tags("Nymphaea", "", "Nymphaeales", "Nymphaeaceae", "Plantae", "Magnoliopsida", "Nymphaea", "genero")
+    assert g[-1] == "Biota|Plantae|Magnoliopsida|Nymphaeales|Nymphaeaceae|Nymphaea", g
+    f = TAX.caminho_tags("Nymphaeaceae", "", "Nymphaeales", "Nymphaeaceae", "Plantae", "Magnoliopsida", "", "familia")
+    assert f[-1] == "Biota|Plantae|Magnoliopsida|Nymphaeales|Nymphaeaceae", f
+    o = TAX.caminho_tags("Primates", "", "Primates", "", "Animalia", "Mammalia", "", "ordem")
+    assert o[-1] == "Biota|Animalia|Mammalia|Primates", o
 
 
 def main():

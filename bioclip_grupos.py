@@ -78,6 +78,73 @@ def instalados() -> list[str]:
     return [g for g in GRUPOS if g != "aves" and (PASTA / f"{g}.npy").exists() and (PASTA / f"{g}.json").exists()]
 
 
+_INDICE = None
+_TRAVA_INDICE = __import__("threading").Lock()
+NL = chr(10)  # fim de linha (o índice da busca é um texto só, uma espécie por linha)
+
+
+def _indice():
+    """Nomes de todos os grupos instalados (fora as aves), para a busca "Outra espécie". Montado na 1ª busca.
+    Um texto só, uma linha por espécie ("Gênero epíteto|grupo|reino|classe|ordem|família|comum"), e os
+    níveis (gênero, família, ordem) num dicionário: ocupa bem menos memória que uma lista de listas."""
+    global _INDICE
+    with _TRAVA_INDICE:  # montado em segundo plano ao abrir; a busca que chegar antes espera
+        if _INDICE is None:
+            _INDICE = _montar_indice()
+    return _INDICE
+
+
+def _montar_indice():
+    if True:
+        from grupos import REINO_IGUAL
+
+        linhas, niveis = [], {}
+        limpa = lambda x: (x or "").replace("|", " ").replace(NL, " ")
+        for g in instalados():
+            for t, comum in json.loads((PASTA / f"{g}.json").read_text(encoding="utf-8"))["nomes"]:
+                r, _, c, o, f, ge, ep = map(limpa, (t + [""] * 7)[:7])
+                l = "|".join((f"{ge} {ep}".strip(), g, REINO_IGUAL.get(r, r), c, o, f, limpa(comum)))
+                linhas.append(l)
+                for nivel, v in (("genero", ge), ("familia", f), ("ordem", o)):
+                    if v and v.lower() not in niveis:
+                        niveis[v.lower()] = (nivel, l)
+        return NL + NL.join(linhas) + NL, niveis
+
+
+def buscar(q: str, limite: int = 10) -> list[dict]:
+    """Espécies (pelo começo do nome científico) e níveis (gênero, família, ordem) dos outros grupos."""
+    import re
+
+    q = " ".join((q or "").split())
+    if len(q) < 3:
+        return []
+    texto, niveis = _indice()
+    out = []
+
+    def item(l, nivel=None):
+        nome, g, r, c, o, f, comum = l.split("|")
+        ge = nome.split(" ")[0]
+        d = {"cientifico": nome, "nome": nome, "nome_en": comum, "nome_pt": False,
+             "grupo": g, "reino": r, "classe": c, "ordem": o, "familia": f, "genero": ge}
+        if nivel:
+            corta = {"genero": (), "familia": ("genero",), "ordem": ("genero", "familia")}[nivel]
+            v = {"genero": ge, "familia": f, "ordem": o}[nivel]
+            d.update({k: "" for k in corta}, cientifico=v, nome=v, nome_en="", nivel=nivel)
+        return d
+
+    ql = q.lower()
+    for k, (nivel, l) in niveis.items():  # níveis primeiro (poucos), pelo começo do nome
+        if k.startswith(ql):
+            out.append(item(l, nivel))
+            if len(out) >= limite // 2:
+                break
+    for m in re.finditer(NL + "(" + re.escape(q) + "[^" + NL + "]*)", texto, re.I):
+        out.append(item(m.group(1)))
+        if len(out) >= limite:
+            break
+    return out
+
+
 class Classificador:
     """Sugere a espécie entre os grupos escolhidos, com o mesmo modelo BioCLIP das aves.
 
@@ -119,12 +186,15 @@ class Classificador:
         """Probabilidades entre todas as espécies e {grupo: (início, fim, massa)}. A massa do grupo é a
         soma das probabilidades das espécies dele; o tipo que o detector viu (`dica`) conta em dobro."""
         torch = self.torch
-        with torch.no_grad():
-            logits = []
-            for m in self.mats:
-                for a in range(0, m.shape[1], self.PEDACO):
-                    logits.append(self.escala * (vetor @ m[:, a:a + self.PEDACO].float()))
-            p = torch.softmax(torch.cat(logits), 0)
+        if isinstance(vetor, (list, tuple)):  # várias fotos (sequência): média das probabilidades de cada uma
+            p = sum(self._massas(v)[0] for v in vetor) / len(vetor)
+        else:
+            with torch.no_grad():
+                logits = []
+                for m in self.mats:
+                    for a in range(0, m.shape[1], self.PEDACO):
+                        logits.append(self.escala * (vetor @ m[:, a:a + self.PEDACO].float()))
+                p = torch.softmax(torch.cat(logits), 0)
         massas, ini = {}, 0
         for g, m in zip(self.grupos, self.mats):
             if g not in sem:
@@ -136,6 +206,12 @@ class Classificador:
         """O grupo mais provável (entre todos, aves incluídas se pedidas)."""
         _, massas = self._massas(vetor, dica)
         return max(massas, key=lambda x: massas[x][2])
+
+    def certeza_grupo(self, vetor, dica=None) -> float:
+        """Parte das probabilidades (fora as aves) que ficou no grupo mais provável."""
+        _, massas = self._massas(vetor, dica, sem=("aves",))
+        tot = sum(m for _, _, m in massas.values()) or 1
+        return max((m for _, _, m in massas.values()), default=0) / tot
 
     def sugerir(self, vetor, k: int = 3, dica: str | None = None) -> list[dict]:
         """Top-k do grupo mais provável, fora as aves. Primeiro o GRUPO, depois as espécies dele.
@@ -150,8 +226,44 @@ class Classificador:
         bruto = {x: float(p[i:j].sum()) for x, (i, j, _) in massas.items()}
         certeza = bruto[g] / (sum(bruto.values()) or 1)
         top = p[a:b].topk(min(k, b - a))
-        return [dict(self.item(a + int(i), float(s)), certeza_grupo=round(certeza, 3))
-                for s, i in zip(top.values, top.indices)]
+        out = [dict(self.item(a + int(i), float(s)), certeza_grupo=round(certeza, 3))
+               for s, i in zip(top.values, top.indices)]
+        parcial = self.parcial(p, a, b, float(top.values[0]) if len(top.values) else 0.0)
+        if parcial:
+            out.append(dict(parcial, certeza_grupo=round(certeza, 3)))
+        return out
+
+    # IDENTIFICAÇÃO PARCIAL: sem certeza da espécie, o nível mais fundo (gênero > família > ordem) em que a soma
+    # das probabilidades das espécies dele passa de PARCIAL_MIN vira uma opção a mais ("Gênero Nymphaea 73%").
+    PARCIAL_MIN = 0.60
+    NIVEIS = (("genero", 5), ("familia", 4), ("ordem", 3))  # posição na classificação do modelo
+
+    def _codigos(self, pos: int):
+        if not hasattr(self, "_cod"):
+            self._cod = {}
+        if pos not in self._cod:
+            ids, cod = {}, []
+            for t, _ in self.nomes:
+                cod.append(ids.setdefault((t + [""] * 7)[pos], len(ids)))
+            self._cod[pos] = (self.torch.tensor(cod), list(ids))
+        return self._cod[pos]
+
+    def parcial(self, p, a: int, b: int, melhor: float) -> dict | None:
+        if melhor >= self.PARCIAL_MIN:
+            return None  # a espécie já é bem provável
+        for nivel, pos in self.NIVEIS:
+            cod, nomes = self._codigos(pos)
+            soma = self.torch.zeros(len(nomes)).index_add_(0, cod[a:b], p[a:b].float())
+            j = int(soma.argmax())
+            massa = float(soma[j]) / max(float(p[a:b].sum()), 1e-9)
+            if massa >= self.PARCIAL_MIN and nomes[j]:
+                # um exemplo do nível dá a classificação de cima
+                k = a + int((cod[a:b] == j).nonzero()[0])
+                base = self.item(k, massa)
+                corta = {"genero": (), "familia": ("genero",), "ordem": ("genero", "familia")}[nivel]
+                base.update({c: "" for c in corta}, cientifico=nomes[j], nome=nomes[j], nome_en="", nivel=nivel)
+                return base
+        return None
 
     def item(self, j: int, score: float) -> dict:
         t, comum = self.nomes[j]

@@ -146,6 +146,10 @@ def recortar_aves(detector, img: Image.Image, conf_min: float, conf_extra: float
 # (mesma licença do YOLO das aves), com vocabulário próprio de ~4.500 tipos; só os de ser vivo contam
 # (grupos.ROTULOS_DETECTOR). As aves continuam com o detector de sempre.
 YOLOE_MODELO = "yoloe-11l-seg-pf.pt"
+# Nada achado pelos detectores: a foto inteira só vira marcação de outro grupo se o modelo tiver
+# esta certeza do grupo. Medido em 07/12: paisagens e pessoas com verde atrás ficam em 0,3–0,7;
+# planta/fungo/bicho que ocupa a foto, quase sempre acima de 0,8.
+FOTO_INTEIRA_MIN = 0.80
 
 
 def detectar_outros(detector, img: Image.Image, ids: list[int], aves: list, conf_min: float = 0.25,
@@ -567,9 +571,13 @@ def main():
                     v_a = v_a if v_a is not None else geral.vetor(img)
                 if com_aves and (not geral or geral.grupo(v_a) == "aves"):
                     m_aves.append({"rec": img, "conf": None, "caixa": None, "p": p_a, "eh": eh, "vetor": v_a})
-                else:
+                elif geral and geral.certeza_grupo(v_a) >= FOTO_INTEIRA_MIN:
                     # a foto inteira vira a marcação (planta que ocupa a foto, por exemplo): quadrado = a foto toda
                     m_outros.append({"rec": img, "conf": None, "caixa": (0, 0, img.width, img.height), "rot": None, "vetor": v_a})
+                elif com_aves:  # paisagem, pessoa com verde atrás...: fica sem marcação (como "nenhuma ave")
+                    m_aves.append({"rec": img, "conf": None, "caixa": None, "p": p_a, "eh": eh, "vetor": v_a})
+                else:  # sem aves pedidas: idem, sem quadrado (a tela mostra a foto sem marcação)
+                    m_outros.append({"rec": img, "conf": None, "caixa": None, "rot": None, "vetor": v_a})
             marcas = m_aves + m_outros
 
             previa = img.copy()
@@ -681,7 +689,8 @@ def main():
         np.save(args.saida / "vetores.npy", mat)
 
     # Sequências (rajadas da mesma ave): a sugestão do grupo usa a média de todas as fotos dele
-    nums = agrupar([meta[f]["data"] for f in fotos], vetores, args.seg_seq, args.sim_seq)
+    gr_fotos = [((r.get("aves") or [{}])[0].get("grupo") or "aves") if "erro" not in r else None for r in registros]
+    nums = agrupar([meta[f]["data"] for f in fotos], vetores, args.seg_seq, args.sim_seq, gr_fotos)
     grupos = {}
     for r, g, p, v in zip(registros, nums, probs, vetores):
         r["grupo"] = g
@@ -689,6 +698,12 @@ def main():
     seqs = {}
     for g, itens in grupos.items():
         ps = [p for _, p, _ in itens if p is not None]
+        if len(itens) >= 2 and not ps and geral:  # outro grupo (planta...): média das probabilidades das fotos
+            vs = [v for r, _, v in itens if v is not None and (r.get("aves") or [{}])[0].get("grupo")]
+            if len(vs) >= 2:
+                seqs[str(g)] = {"fotos": [r["arquivo"] for r, _, _ in itens], "lista": None, "alerta_fora": None,
+                                "sugestoes": geral.sugerir(vs, args.top)}
+            continue
         if len(itens) < 2 or not ps:
             continue
         import torch

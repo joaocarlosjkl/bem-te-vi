@@ -258,6 +258,11 @@ def casa_busca(f: dict, c: dict, primeiras: list | None = None) -> bool:
         ext = os.path.splitext(f.get("caminho") or "")[1].lower()
         if ext not in (catalogo.EXT_RAW if tipo == "raw" else catalogo.EXT_JPG):
             return False
+    if c.get("grupo"):  # só fotos com uma marcação deste grupo (o da decisão, se houver; senão o da identificação)
+        aves = f.get("aves") or []
+        if not any(a.get("caixa") and ((_decisao_da_ave(f, k, a) or {}).get("grupo") or a.get("grupo") or "aves") == c["grupo"]
+                   for k, a in enumerate(aves)):
+            return False
     decidida = bool(f.get("decisao"))
     # pendente = tem ave marcada e ainda sem decisão (foto sem nenhuma marcação não precisa de nada)
     marcada = any(a.get("caixa") for a in (f.get("aves") or [{"caixa": f.get("caixa")}]))
@@ -328,7 +333,7 @@ def criterios(d: dict) -> dict:
     return {"termos": termos, "local": local, "situacao": d.get("situacao") or "",
             "estrelas": int(est) if est not in (None, "") else None, "op": d.get("op") or ">=",
             "varias": bool(d.get("varias")), "especies": bool(d.get("especies")), "tipo": d.get("tipo") if d.get("tipo") in ("raw", "jpg") else "",
-            "taxons": taxons}
+            "taxons": taxons, "grupo": str(d.get("grupo") or "")}
 # Cópia do .xmp (e do JPG) antes de alterar. Desligado por padrão.
 # Desligado, o 2º sidecar (foto.CR3.xmp), depois de juntado ao foto.xmp, vai para a Lixeira.
 FAZER_BACKUP = False
@@ -856,11 +861,13 @@ class Pasta:
         """Espécie de outro grupo (não ave) sugerida nesta pasta: a sugestão traz a classificação toda."""
         if getattr(self, "_outros_ref", None) is not self.resultados:
             self._outros_ref, self._outros = self.resultados, {}
-            for f in (self.resultados or {}).get("fotos", []):
-                for a in f.get("aves") or []:
-                    for x in a.get("sugestoes") or []:
-                        if x.get("grupo") and x["grupo"] != "aves":
-                            self._outros.setdefault(x["cientifico"], x)
+            res = self.resultados or {}
+            listas = [a.get("sugestoes") or [] for f in res.get("fotos", []) for a in f.get("aves") or []]
+            listas += [q.get("sugestoes") or [] for q in (res.get("sequencias") or {}).values()]
+            for l in listas:
+                for x in l:
+                    if x.get("grupo") and x["grupo"] != "aves":
+                        self._outros.setdefault(x["cientifico"], x)
         return self._outros.get(cientifico)
 
     def aves_da_foto(self, caminho: str) -> list[dict]:
@@ -1034,9 +1041,13 @@ class Pasta:
                 if not d.get("cientifico"):
                     raise ValueError("falta a espécie")
                 outro = self.taxon_de_outro_grupo(d["cientifico"])
+                if not outro and d.get("grupo") not in (None, "", "aves") and d.get("reino"):
+                    outro = d  # outro grupo escolhido na busca "Outra espécie": a classificação vem junto
                 if outro:  # mamífero, planta...: a classificação vem do modelo (o eBird é só de aves)
                     reg.update({k: outro.get(k, "") for k in ("cientifico", "nome", "ordem", "familia",
                                                               "grupo", "reino", "classe", "genero")})
+                    if outro.get("nivel"):  # identificação parcial: só até o gênero, a família ou a ordem
+                        reg["nivel"] = outro["nivel"]
                 else:
                     t = self.tax.resolver(d["cientifico"], d.get("nome_en", ""))
                     reg.update(
@@ -1083,7 +1094,7 @@ class Pasta:
         for x in confirmadas:
             if x and x.get("status") == "confirmada":
                 for t in self.tax.caminho_tags(x["cientifico"], x.get("nome", ""), x.get("ordem", ""), x.get("familia", ""),
-                                               x.get("reino"), x.get("classe"), x.get("genero")):
+                                               x.get("reino"), x.get("classe"), x.get("genero"), x.get("nivel")):
                     if t not in tags:  # duas aves da mesma ordem/família: os níveis de cima não repetem
                         tags.append(t)
         return tags + tags_local(self.local_da_foto(caminho))
@@ -1786,7 +1797,8 @@ class Catalogo:
         status = d.get("status")
         if status not in ("confirmada", "rejeitada", "ignorada", "limpar", "apagar"):
             return {"ok": False, "erro": "ação desconhecida"}
-        esp = {k: d.get(k) for k in ("cientifico", "nome", "nome_en", "ordem", "familia", "grupo") if d.get(k)}
+        esp = {k: d.get(k) for k in ("cientifico", "nome", "nome_en", "ordem", "familia", "grupo",
+                                     "reino", "classe", "genero", "nivel") if d.get(k)}
         if status == "confirmada" and not esp.get("cientifico"):
             return {"ok": False, "erro": "Escolha a espécie."}
         por_pasta = {}
@@ -2101,7 +2113,7 @@ class Catalogo:
         grupos = [g for g in (d.get("grupos") or []) if g in modulos_instalados()]
         if not grupos and (d.get("so") or d.get("novas")):
             grupos = ler_json(catalogo.pasta_dados(pasta) / "resultados.json", {}).get("grupos") or []
-        if d.get("grupos") and grupos:
+        if d.get("grupos") and grupos and not d.get("so"):  # uma foto só não muda o padrão das pastas
             self.config["ultimos_grupos"] = grupos
             catalogo.salvar_config(self.config)
         if grupos:
@@ -2391,10 +2403,13 @@ def criar_handler(app: Catalogo):
                     return self._json(app.gravacao(int(q.get("desde", ["0"])[0])))
                 if u.path == "/api/verificar":
                     return self._json(self._pasta().verificar())
-                if u.path == "/api/buscar":
-                    p = app.atual
-                    return self._json([dict(t, nome=app.tax.nome_pt(t["cientifico"]) or t["nome"])
-                                       for t in app.tax.buscar(q.get("q", [""])[0], p.prioridade if p else set())])
+                if u.path == "/api/buscar":  # aves (eBird) e, com módulos, os outros grupos (espécie, gênero, família, ordem)
+                    p, texto = app.atual, q.get("q", [""])[0]
+                    aves = [dict(t, nome=app.tax.nome_pt(t["cientifico"]) or t["nome"])
+                            for t in app.tax.buscar(texto, p.prioridade if p else set())]
+                    import bioclip_grupos
+                    outros = bioclip_grupos.buscar(texto) if bioclip_grupos.instalados() else []
+                    return self._json(aves[:8] + outros if outros else aves)
                 if u.path.startswith("/cat/"):  # recortes de qualquer pasta (aba Aves: catálogo todo)
                     base = (catalogo.PASTA_CATALOGO / "pastas").resolve()
                     arq = (base / unquote(u.path[len("/cat/"):])).resolve()
@@ -2525,6 +2540,10 @@ def iniciar_servidor(porta: int):
     """Cria o servidor da tela em 127.0.0.1:porta (sem começar a atender). None se a porta estiver
     ocupada por outro programa. O Catalogo fica em srv.app."""
     app = Catalogo()
+    import bioclip_grupos
+
+    if bioclip_grupos.instalados():  # nomes dos outros grupos para a busca "Outra espécie" (uns segundos, em segundo plano)
+        threading.Thread(target=bioclip_grupos._indice, daemon=True).start()
     # No Windows, "reuse address" deixa duas janelas ocuparem a mesma porta e a tela
     # passa a falar com a antiga. Se já houver um aberto (ex.: janela esquecida),
     # pede para ele fechar e assume.
