@@ -2385,8 +2385,9 @@ def iniciar_servidor(porta: int):
     app = Catalogo()
     # No Windows, "reuse address" deixa duas janelas ocuparem a mesma porta e a tela
     # passa a falar com a antiga. Se já houver um aberto (ex.: janela esquecida),
-    # pede para ele fechar e assume.
-    ThreadingHTTPServer.allow_reuse_address = False
+    # pede para ele fechar e assume. No Linux é o contrário: sem "reuse address" a porta fica presa
+    # por um minuto depois de fechar o programa; lá ele não deixa duas janelas na mesma porta.
+    ThreadingHTTPServer.allow_reuse_address = not sistema.WINDOWS
     srv = None
     for tentativa in range(10):
         try:

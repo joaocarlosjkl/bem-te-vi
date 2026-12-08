@@ -341,3 +341,52 @@ def achar_exiftool() -> str:
     if junto.exists():
         return str(junto)
     return shutil.which("exiftool") or (str(padrao) if padrao.exists() else "exiftool")
+
+
+# ---------------------------------------------------------------- janelas para escolher pasta/arquivo (Linux)
+# No Windows quem faz isso é o catalogo.py (tkinter, que lá usa a janela do próprio Windows).
+# No Linux a do tkinter é antiga e difícil de usar: vai a do Qt (que já vem junto, para a janela própria),
+# abrindo na pasta pessoal; sem Qt, a do sistema (zenity/kdialog); por último, a do tkinter.
+
+_QT_PASTA = ("import sys; from PyQt6.QtWidgets import QApplication, QFileDialog; a = QApplication(sys.argv[:1]); "
+             "print(QFileDialog.getExistingDirectory(None, sys.argv[1], sys.argv[2]) or '')")
+_QT_ARQUIVO = ("import sys; from PyQt6.QtWidgets import QApplication, QFileDialog; a = QApplication(sys.argv[:1]); "
+               "print(QFileDialog.getOpenFileName(None, sys.argv[1], sys.argv[2], sys.argv[3])[0] or '')")
+
+
+def _rodar(cmd: list[str]) -> tuple[bool, str]:
+    """(funcionou, o que imprimiu). Cancelar também conta como funcionou (saída vazia)."""
+    env = dict(os.environ, PYTHONIOENCODING="utf-8")
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
+    except OSError:
+        return False, ""
+    return r.returncode in (0, 1) and "Traceback" not in (r.stderr or ""), (r.stdout or "").strip()
+
+
+def escolher_pasta_linux(titulo: str) -> str:
+    casa = str(Path.home())
+    ok, saida = _rodar([sys.executable, "-c", _QT_PASTA, titulo, casa])
+    if ok:
+        return saida
+    if shutil.which("zenity"):
+        return _rodar(["zenity", "--file-selection", "--directory", "--title", titulo, "--filename", casa + "/"])[1]
+    if shutil.which("kdialog"):
+        return _rodar(["kdialog", "--title", titulo, "--getexistingdirectory", casa])[1]
+    codigo = ("import sys, tkinter as tk; from tkinter import filedialog; r = tk.Tk(); r.withdraw(); "
+              "print(filedialog.askdirectory(title=sys.argv[1], initialdir=sys.argv[2]) or '')")
+    return _rodar([sys.executable, "-c", codigo, titulo, casa])[1]
+
+
+def escolher_copia_linux(titulo: str) -> str:
+    casa = str(Path.home())
+    ok, saida = _rodar([sys.executable, "-c", _QT_ARQUIVO, titulo, casa,
+                        "Cópia do Bem-te-vi (Bem-te-vi-copia-*.zip);;Arquivos zip (*.zip)"])
+    if ok:
+        return saida
+    if shutil.which("zenity"):
+        return _rodar(["zenity", "--file-selection", "--title", titulo, "--file-filter", "*.zip"])[1]
+    codigo = ("import sys, tkinter as tk; from tkinter import filedialog; r = tk.Tk(); r.withdraw(); "
+              "print(filedialog.askopenfilename(title=sys.argv[1], initialdir=sys.argv[2], "
+              "filetypes=[('Arquivos zip', '*.zip')]) or '')")
+    return _rodar([sys.executable, "-c", codigo, titulo, casa])[1]

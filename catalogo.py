@@ -360,6 +360,9 @@ def _rodar_janela(codigo: str, *args: str) -> str:
 
 def escolher_pasta_windows(titulo: str = "Bem-te-vi: escolha uma pasta de fotos") -> str:
     """Abre a janela do Windows para escolher uma pasta. Devolve '' se cancelar."""
+    if not sistema.WINDOWS:
+        escolhida = sistema.escolher_pasta_linux(titulo)
+        return normalizar(escolhida) if escolhida else ""
     codigo = ("import sys, tkinter as tk; from tkinter import filedialog; r = tk.Tk(); r.withdraw(); "
               "r.attributes('-topmost', True); print(filedialog.askdirectory(title=sys.argv[1]) or '')")
     escolhida = _rodar_janela(codigo, titulo)
@@ -368,6 +371,9 @@ def escolher_pasta_windows(titulo: str = "Bem-te-vi: escolha uma pasta de fotos"
 
 def escolher_copia_windows() -> str:
     """Janela do Windows para escolher um arquivo de cópia de segurança (.zip). '' se cancelar."""
+    if not sistema.WINDOWS:
+        escolhido = sistema.escolher_copia_linux("Bem-te-vi: escolha a cópia de segurança")
+        return normalizar(escolhido) if escolhido else ""
     codigo = ("import tkinter as tk; from tkinter import filedialog; r = tk.Tk(); r.withdraw(); "
               "r.attributes('-topmost', True); print(filedialog.askopenfilename(title='Bem-te-vi: escolha a cópia de segurança', "
               "filetypes=[('Cópia do Bem-te-vi', 'Bem-te-vi-copia-*.zip'), ('Arquivos zip', '*.zip')]) or '')")
