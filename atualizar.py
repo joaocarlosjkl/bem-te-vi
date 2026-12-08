@@ -17,10 +17,21 @@ from pathlib import Path
 
 AQUI = Path(__file__).parent
 REPO = "joaocarlosjkl/bem-te-vi"
-API = f"https://api.github.com/repos/{REPO}/releases?per_page=10"
+API = f"https://api.github.com/repos/{REPO}/releases?per_page=50"
 CABECALHO = {"User-Agent": "Bem-te-vi", "Accept": "application/vnd.github+json"}
 PASTA = Path(tempfile.gettempdir()) / "Bem-te-vi" / "atualizacao"
 MARCA = re.compile(r"montagem:\s*(\d{8}-\d{4})(?:\s+versao:\s*([\w. ]+?))?\s*-->")
+# Linha de versões que esta cópia acompanha: só Releases cuja tag começa com LINHA (v1, v1.0.3...).
+# Pré-lançamentos (Beta) só valem se ACEITA_BETA. Assim a v1 nunca recebe a v2 Beta.
+LINHA = "v1"
+ACEITA_BETA = False
+
+
+def serve(rel: dict) -> bool:
+    """A Release pertence à linha desta cópia?"""
+    if rel.get("draft") or (rel.get("prerelease") and not ACEITA_BETA):
+        return False
+    return re.match(rf"{re.escape(LINHA)}(?![0-9])", rel.get("tag_name") or "") is not None
 
 
 def montagem() -> str | None:
@@ -38,8 +49,8 @@ def data_legivel(m: str | None) -> str:
 def _ultima_release() -> dict | None:
     with urllib.request.urlopen(urllib.request.Request(API, headers=CABECALHO), timeout=15) as r:
         rels = json.loads(r.read().decode("utf-8"))
-    for rel in rels:  # a mais nova primeiro; Beta (pré-lançamento) também vale
-        if rel.get("draft"):
+    for rel in rels:  # a mais nova primeiro
+        if not serve(rel):
             continue
         exe = next((a for a in rel.get("assets") or [] if a.get("name", "").lower().endswith("-instalador.exe")), None)
         m = MARCA.search(rel.get("body") or "")

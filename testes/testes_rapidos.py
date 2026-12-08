@@ -1038,6 +1038,25 @@ def janela_de_pasta_devolve_acentos(d):
         os.environ.update(env)
 
 
+@teste
+def atualizacao_so_da_mesma_linha(d: Path):
+    import atualizar
+    linha, beta = atualizar.LINHA, atualizar.ACEITA_BETA
+    try:
+        atualizar.LINHA, atualizar.ACEITA_BETA = "v1", False
+        s = atualizar.serve
+        assert s({"tag_name": "v1.0.3"}) and s({"tag_name": "v1.0"})
+        assert not s({"tag_name": "v2.0-beta.1", "prerelease": True})
+        assert not s({"tag_name": "v2.0"}) and not s({"tag_name": "v10.0"})
+        assert not s({"tag_name": "v1.1-beta", "prerelease": True})
+        assert not s({"tag_name": "v1.0.4", "draft": True})
+        atualizar.LINHA, atualizar.ACEITA_BETA = "v2", True
+        assert s({"tag_name": "v2.0-beta.2", "prerelease": True}) and s({"tag_name": "v2.0"})
+        assert not s({"tag_name": "v1.0.5"})
+    finally:
+        atualizar.LINHA, atualizar.ACEITA_BETA = linha, beta
+
+
 # ---------------------------------------------------------------- execução
 
 def rodar() -> dict:
