@@ -2549,6 +2549,20 @@ async function refazerIdentificacao() {
   if (!await resp) return;
   const local = lerSeletor('rf'), grupos = lerGrupos('rf');
   if (grupos && !grupos.length) { avisar('Nada marcado', 'Marque pelo menos um grupo em “O que procurar”.'); return; }
+  // Grupo novo marcado (e nenhum tirado): procura só ele, o que já foi feito fica (aves, decisões, marcações)
+  const ja = E.grupos || ['aves'], novosG = (grupos || []).filter(g => !ja.includes(g));
+  if (novosG.length && ja.every(g => grupos.includes(g))) {
+    const nomes = novosG.map(g => iconeGrupo(g) + ' ' + (GRUPO_NOME[g] || g)).join(', ');
+    const so = await perguntar('Procurar só os grupos novos?', `<div>Grupos novos: <b>${esc(nomes)}</b>.</div>
+      <div class="ajuda" style="margin-top:8px">Só eles são procurados. As aves e tudo o que já foi feito nesta pasta (confirmações, marcações) ficam como estão.</div>`, 'Procurar só os novos', 'Refazer tudo');
+    if (so) {
+      const r = await api('/api/identificar', { caminho: E.pasta, local, grupos, acrescentar: true });
+      if (!r.ok) { msg(r.erro || 'Erro', 'erro'); return; }
+      C.ultimos_grupos = grupos;
+      aposIdentificar(r); desenharCabecalho();
+      return;
+    }
+  }
   const apagar = (document.querySelector('input[name="rfDec"]:checked') || {}).value === 'apagar';
   if (apagar) {
     const ok = await perguntar('Apagar as decisões?', emHtml(`As decisões de ${nDec} foto(s) desta pasta vão ser apagadas e a espécie gravada sai do .xmp delas.\n\nNão dá para desfazer com Ctrl+Z.`), 'Apagar e refazer');

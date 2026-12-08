@@ -2120,6 +2120,10 @@ class Catalogo:
         elif not catalogo.fotos_da_pasta(pasta):  # ex.: "Refazer" com as subpastas juntas (⧉) numa pasta só de subpastas
             return {"ok": False, "erro": "Esta pasta não tem fotos soltas: as fotos estão nas subpastas. "
                                          "Abra a subpasta para identificar."}
+        if not so and d.get("acrescentar"):  # módulo novo numa pasta já identificada: só os grupos novos
+            if not ja_identificada:
+                return {"ok": False, "erro": "Esta pasta ainda não foi identificada."}
+            cmd += ["--acrescentar"]
         if not so and d.get("novas"):  # "Atualizar pasta": só as fotos que entraram depois
             if not ja_identificada:
                 return {"ok": False, "erro": "Esta pasta ainda não foi identificada."}

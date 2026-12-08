@@ -389,6 +389,8 @@ def main():
                     help="identifica só as fotos que entraram depois (pasta já identificada); o resto fica")
     ap.add_argument("--sensivel", action="store_true",
                     help="detecção mais sensível (aves pequenas/escondidas); usado ao refazer uma foto")
+    ap.add_argument("--acrescentar", action="store_true",
+                    help="pasta já identificada: procura SÓ os --grupos novos e acrescenta; o que já existe fica")
     ap.add_argument("--grupos", default="aves",
                     help="o que procurar, separado por vírgula (ex.: aves,mamiferos,plantas); padrão: aves")
     ap.add_argument("--controle", action="store_true",
@@ -410,6 +412,8 @@ def main():
         args.saida = pasta_dados(args.pasta)
     args.saida.mkdir(parents=True, exist_ok=True)
 
+    if args.acrescentar:
+        return acrescentar_grupos(args, checar_pausa)
     if args.sensivel:
         args.conf_ave, args.conf_extra, args.area_min = min(args.conf_ave, 0.10), 0.15, 0.02
     anterior = None
@@ -751,6 +755,77 @@ def main():
     print(f"\nPronto: {len(linhas)} fotos em {time.time() - inicio:.0f}s.")
     print(f"Relatório: {args.saida / 'relatorio.html'}")
     print("Para confirmar as espécies, abra o Bem-te-vi.bat.")
+
+
+def acrescentar_grupos(args, checar_pausa):
+    """Módulo novo numa pasta já identificada: procura só os grupos pedidos e ACRESCENTA as marcações
+    no fim de cada foto. As aves e as outras marcações (e as decisões, que seguem o número de cada uma)
+    ficam como estão. Foto sem nenhuma marcação (a "ave" era a foto inteira, sem quadrado) ganha as novas
+    no lugar dela."""
+    import bioclip_grupos
+    from grupos import GRUPOS, ROTULOS_DETECTOR
+
+    arq = args.saida / "resultados.json"
+    res = json.loads(arq.read_text(encoding="utf-8"))
+    ja = set(res.get("grupos") or ["aves"])
+    novos = [g for g in args.grupos.split(",") if g in GRUPOS and g != "aves" and g not in ja
+             and g in bioclip_grupos.instalados()]
+    if not novos:
+        print("Nenhum grupo novo para procurar.")
+        return
+    print(f"Procurando só: {', '.join(GRUPOS[g]['nome'] for g in novos)} (o que já foi feito fica).")
+    print("Preparando o reconhecimento (pode demorar um pouco, aguarde)...")
+    from ultralytics import YOLOE
+
+    detector = YOLOE(str(Path(__file__).parent / YOLOE_MODELO))  # antes do bioclip (ver main)
+    ids = [i for i, n in detector.names.items() if ROTULOS_DETECTOR.get(n) in novos]
+    from bioclip_aves import classificador
+
+    geral = bioclip_grupos.Classificador(classificador(), novos)
+    pasta_recortes = args.saida / "recortes"
+    pasta_recortes.mkdir(parents=True, exist_ok=True)
+    fotos = [f for f in res["fotos"] if "erro" not in f and Path(f["caminho"]).is_file()]
+    for n, f in enumerate(fotos, 1):
+        checar_pausa()
+        t0 = time.time()
+        try:
+            img = abrir_imagem(Path(f["caminho"]))
+            aves = f.get("aves") or []
+            vazia = len(aves) == 1 and not aves[0].get("caixa")  # nenhuma marcação: a "ave" era a foto inteira
+            existentes = [[c[0] * img.width, c[1] * img.height, c[2] * img.width, c[3] * img.height]
+                          for c in (a.get("caixa") for a in aves) if c]
+            achados = detectar_outros(detector, img, ids, existentes, min(args.conf_ave, 0.25))
+            novas = []
+            for rec, cf, cx, rot in achados:
+                v = geral.vetor(rec)
+                top = geral.sugerir(v, args.top, ROTULOS_DETECTOR.get(rot))
+                if top and top[0]["grupo"] in novos:
+                    novas.append((rec, cf, cx, rot, top))
+            if not novas:
+                print(f"[{n}/{len(fotos)}] {f['arquivo']}: nada novo {time.time() - t0:.1f}s")
+                continue
+            base = [] if vazia else aves
+            for k, (rec, cf, cx, rot, top) in enumerate(novas, len(base) + 1):
+                rec.thumbnail((1024, 1024))
+                nome = f"{Path(f['arquivo']).stem}.jpg" if k == 1 else f"{Path(f['arquivo']).stem}_ave{k}.jpg"
+                rec.save(pasta_recortes / nome, quality=90)
+                caixa = [round(cx[0] / img.width, 4), round(cx[1] / img.height, 4),
+                         round(cx[2] / img.width, 4), round(cx[3] / img.height, 4)]
+                base.append({"caixa": caixa, "recorte": f"recortes/{nome}", "conf": cf, "lista": None,
+                             "alerta_fora": None, "sugestoes": top, "grupo": top[0]["grupo"], "detector": rot})
+            f["aves"] = base
+            if vazia:  # os campos de cima repetem a 1ª marcação
+                f.update(caixa=base[0]["caixa"], recorte=base[0]["recorte"], conf_deteccao=base[0]["conf"],
+                         sugestoes=base[0]["sugestoes"], alerta_fora=None, lista=None)
+            print(f"[{n}/{len(fotos)}] {f['arquivo']}: + " + ", ".join(t[4][0]["nome"] for t in novas)
+                  + f" {time.time() - t0:.1f}s")
+        except Exception as e:  # uma foto com problema não derruba o lote
+            print(f"[{n}/{len(fotos)}] {f['arquivo']}: ERRO {e}")
+    res["grupos"] = sorted(ja) + novos
+    res["gerado_em"] = datetime.now().isoformat(timespec="seconds")  # imagens novas na tela
+    arq.write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
+    print("")
+    print(f"Pronto: {len(fotos)} fotos.")
 
 
 def gerar_relatorio(linhas, destino: Path, top: int):
