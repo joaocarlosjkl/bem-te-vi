@@ -1667,13 +1667,32 @@ $('btAbrirLat').onclick = () => recolherMenu(false);
 if (lerLS('bemtevi.menuRecolhido', false)) $('lateral').classList.add('recolhida');
 
 /* ---------- Abas da esquerda (Pastas | Aves) e a revisão das aves do catálogo todo ---------- */
-let revClasse = null;  // aba Animais: a classe aberta (Aves, Mamíferos...); só as classes que existem no catálogo
+/* Divisão dentro de cada aba (lista vertical; só as que existem no catálogo): Animais = grupos (Aves,
+   Mamíferos...); Plantas e Fungos = classes científicas com nome em português (nas tags continua o latim) */
+let revClasse = null;
+const SUBDIV = {
+  plantas: [['Magnoliopsida', 'Dicotiledôneas', '🌳'], ['Liliopsida', 'Monocotiledôneas', '🌾'], ['Polypodiopsida', 'Samambaias', '🌿'],
+    ['Bryopsida', 'Musgos', '🌱'], ['Pinopsida', 'Coníferas', '🌲'], ['', 'Outras plantas', '🪴']],
+  fungos: [['Agaricomycetes', 'Cogumelos e orelhas-de-pau', '🍄'], ['Lecanoromycetes', 'Liquens', '🪨'], ['', 'Outros fungos', '🍄']],
+};
 const revGrupoItem = it => (it.situacao === 'confirmada' && it.decisao && it.decisao.grupo) || it.g || 'aves';
-const revCasaClasse = it => revReino !== 'animais' || !revClasse || it.naoid || revGrupoItem(it) === revClasse;
-function revClasses() {  // grupos de animais presentes (fora os "Não identificados"), na ordem dos módulos
-  const ordemG = Object.keys(GRUPO_ICONE), n = new Map();
-  for (const it of (REV && REV.itens) || []) if (!it.naoid) { const g = revGrupoItem(it); n.set(g, (n.get(g) || 0) + 1); }
-  return [...n.entries()].sort((a, b) => ordemG.indexOf(a[0]) - ordemG.indexOf(b[0]));
+const revClasseItem = it => ((it.situacao === 'confirmada' && it.decisao) || (it.sugestoes || [])[0] || {}).classe || '';
+function revSubItem(it) {  // chave da divisão a que o item pertence
+  if (revReino === 'animais') return revGrupoItem(it);
+  const l = SUBDIV[revReino] || [], c = revClasseItem(it);
+  return (l.find(x => x[0] && x[0] === c) || l[l.length - 1] || [''])[0] || 'outros';
+}
+function revSubInfo(k) {  // [nome, ícone] da divisão
+  if (revReino === 'animais') return [GRUPO_NOME[k] || k, iconeGrupo(k)];
+  const l = SUBDIV[revReino] || [], x = l.find(y => (y[0] || 'outros') === k);
+  return x ? [x[1], x[2]] : [k, ''];
+}
+const revCasaClasse = it => !revClasse || it.naoid || revSubItem(it) === revClasse;
+function revClasses() {  // divisões presentes (fora os "Não identificados"), na ordem da lista
+  const n = new Map();
+  for (const it of (REV && REV.itens) || []) if (!it.naoid) { const g = revSubItem(it); n.set(g, (n.get(g) || 0) + 1); }
+  const ordem = revReino === 'animais' ? Object.keys(GRUPO_ICONE) : (SUBDIV[revReino] || []).map(x => x[0] || 'outros');
+  return [...n.entries()].sort((a, b) => ordem.indexOf(a[0]) - ordem.indexOf(b[0]));
 }
 let revReino = 'animais';  // aba de revisão aberta: Animais, Plantas ou Fungos (todas usam a mesma tela)
 let aba = 'pastas', REV = null, revVista = 'pend', revSel = new Set(), revAncora = null, revEsc = null, revMudou = false;
@@ -1767,8 +1786,8 @@ function revContagem() {
 function desenharArvAves() {
   if (!REV) return;
   lerModulos();
-  const classes = revReino === 'animais' ? revClasses() : [];
-  if (revReino === 'animais' && !classes.some(([g]) => g === revClasse)) revClasse = classes.length ? classes[0][0] : null;
+  const classes = revClasses();
+  if (!classes.some(([g]) => g === revClasse)) revClasse = classes.length ? classes[0][0] : null;
   const { c, esp } = revContagem();
   const no = (k, nome, n, dica) => `<div class="no${revVista === k ? ' ativo' : ''}" data-v="${esc(k)}" title="${esc(dica)}">
     <span class="nome">${esc(nome)}</span><span class="cont">${n}</span></div>`;
@@ -1780,8 +1799,8 @@ function desenharArvAves() {
   const gruposEsp = [...porGrupo.entries()].sort((a, b) => ordemG.indexOf(a[0]) - ordemG.indexOf(b[0]));
   const dicaEsp = e => e.cientifico && e.cientifico !== e.nome ? `${e.nome} (${e.cientifico})` : e.nome;
   // Animais: "Não identificados" em cima; depois as abas das classes; embaixo, o que é da classe escolhida
-  const abasCl = classes.length > 1 ? `<div class="abas-classe">${classes.map(([g, n]) =>
-    `<button type="button" class="${g === revClasse ? 'on' : ''}" data-cl="${g}" title="${esc(GRUPO_NOME[g] || g)}: ${n} marcação(ões)">${iconeGrupo(g)} ${esc(GRUPO_NOME[g] || g)}<span class="cont">${n}</span></button>`).join('')}</div>` : '';
+  const abasCl = classes.length ? `<div class="abas-classe">${classes.map(([g, n]) =>
+    `<button type="button" class="${g === revClasse ? 'on' : ''}" data-cl="${g}" title="${esc(revSubInfo(g)[0])}${revReino !== 'animais' && g !== 'outros' ? ` (${esc(g)})` : ''}: ${n} marcação(ões)">${revSubInfo(g)[1]} ${esc(revSubInfo(g)[0])}<span class="cont">${n}</span></button>`).join('')}</div>` : '';
   $('arvAves').innerHTML = vistas.filter(([k]) => k === 'naoid').map(([k, v]) => no(k, v.t, c[k], v.d)).join('') + abasCl
     + vistas.filter(([k]) => k !== 'naoid').map(([k, v]) => no(k, v.t, c[k], v.d)).join('')
     + `<div class="rot2">CONFIRMADAS (${esp.reduce((s, e) => s + e.n, 0)})</div>`
