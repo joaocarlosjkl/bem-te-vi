@@ -18,7 +18,7 @@ GRUPOS = {
     "anfibios":     {"nome": "Anfíbios",      "icone": "🐸", "aba": "animais", "reino": "Animalia", "classes": ["Amphibia"]},
     "peixes":       {"nome": "Peixes",        "icone": "🐟", "aba": "animais", "reino": "Animalia",
                      "classes": ["Actinopterygii", "Elasmobranchii", "Sarcopterygii", "Holocephali"]},
-    "insetos":      {"nome": "Insetos",       "icone": "🦋", "aba": "animais", "reino": "Animalia", "classes": ["Insecta"]},
+    "insetos":      {"nome": "Insetos",       "icone": "🪲", "aba": "animais", "reino": "Animalia", "classes": ["Insecta"]},
     "aracnideos":   {"nome": "Aracnídeos",    "icone": "🕷", "aba": "animais", "reino": "Animalia", "classes": ["Arachnida"]},
     "invertebrados": {"nome": "Outros invertebrados", "icone": "🐌", "aba": "animais", "reino": "Animalia",
                      "classes": ["Gastropoda", "Malacostraca", "Bivalvia", "Diplopoda", "Chilopoda", "Clitellata",

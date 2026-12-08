@@ -2265,6 +2265,10 @@ function desenharVazio() {
 const GRUPO_ICONE = {}, GRUPO_NOME = {};
 function lerModulos() { (C && C.modulos || []).forEach(m => { GRUPO_ICONE[m.chave] = m.icone; GRUPO_NOME[m.chave] = m.nome; }); }
 const iconeGrupo = g => GRUPO_ICONE[g || 'aves'] || '🪶';
+/* Insetos: ícone pela ordem (borboleta só para borboletas e mariposas); sem ícone próprio = o do grupo */
+const ICONE_ORDEM = {Lepidoptera: '🦋', Coleoptera: '🪲', Hymenoptera: '🐝', Orthoptera: '🦗', Diptera: '🪰', Blattodea: '🪳'};
+const iconeTax = o => !o ? iconeGrupo() : o.grupo === 'insetos'
+  ? (o.familia === 'Formicidae' ? '🐜' : ICONE_ORDEM[o.ordem] || iconeGrupo(o.grupo)) : iconeGrupo(o.grupo);
 const soAves = f => avesDe(f).every(a => !a.grupo || a.grupo === 'aves');  // só aves: os textos continuam falando de "aves"
 function seletorGrupos(pre, marcados) {
   lerModulos();
@@ -3133,7 +3137,8 @@ function corBotaoQuadros() {
 /* Etiqueta de cada ave: a espécie escolhida agora (com a %), a decisão, ou a 1ª sugestão com "?" */
 function rotuloAve(f, k) {
   const a0 = avesDe(f)[k - 1] || {};
-  const pre = (a0.caixa ? iconeGrupo(a0.grupo) + ' ' : '') + (avesDe(f).length > 1 ? `${k}: ` : '');
+  const tx = (k === aveAtual && escolha && !escolha.especial ? escolha : null) || (decAve(f, k) || {}).ordem && decAve(f, k) || (a0.sugestoes || [])[0];
+  const pre = (a0.caixa ? (tx && tx.grupo === 'insetos' ? iconeTax(tx) : iconeGrupo(a0.grupo)) + ' ' : '') + (avesDe(f).length > 1 ? `${k}: ` : '');
   if (k === aveAtual && escolha) return pre + maiusc(escolha.nome) + (escolha.score != null ? ' ' + pct(escolha.score) : '');  // (especial: "Sem ave"…)
   const d = decAve(f, k);
   if (d) return pre + (d.status === 'confirmada' ? maiusc(d.nome) : rotuloStatus(d.status, k));
@@ -3498,7 +3503,7 @@ function painel() {
   }
   const nPend = nAves > 1 && !f0.erro ? avesDe(f0).filter((_, i) => !decAve(f0, i + 1)).length : 0;
   $('btTodasAves').hidden = nPend < 2;
-  if (nPend > 1) $('btTodasAves').textContent = `✓ Confirmar as ${nPend} ${soAves(f) ? 'aves' : 'marcações'} desta foto`;
+  if (nPend > 1) $('btTodasAves').textContent = `✓ Confirmar as ${nPend} ${soAves(f0) ? 'aves' : 'marcações'} desta foto`;
   $('recorte').style.visibility = f0 ? 'visible' : 'hidden';
   const locs = al.map(i => E.fotos[i].local_usado);
   const L = locs[0];
@@ -3582,7 +3587,7 @@ function desenharSugestoes() {
   const linha = (o, i, tecla) => `
     <div class="sug${o.fora ? ' fora' : ''}${padraoSemAve && !(escolha && escolha.cientifico === o.cientifico) ? ' apagada' : ''}" data-i="${i}" role="button" tabindex="-1">
       <span class="tecla">${tecla}</span>
-      <span class="nomes"><b>${o.grupo && o.grupo !== 'aves' ? iconeGrupo(o.grupo) + ' ' : ''}${esc(maiusc(o.nome))}${rotNivel(o)}</b>${o.nome !== o.cientifico ? `<i>${esc(o.cientifico)}</i>` : o.nome_en ? `<i>${esc(o.nome_en)}</i>` : ''}
+      <span class="nomes"><b>${o.grupo && o.grupo !== 'aves' ? iconeTax(o) + ' ' : ''}${esc(maiusc(o.nome))}${rotNivel(o)}</b>${o.nome !== o.cientifico ? `<i>${esc(o.cientifico)}</i>` : o.nome_en ? `<i>${esc(o.nome_en)}</i>` : ''}
         ${o.fora ? '<span class="aviso">Não é comum neste local, mas a semelhança é muito grande</span>' : ''}
         ${o.xmp ? '<span class="xmp">Já estava nas tags da foto (XMP)</span>' : ''}
         ${i === -1 ? '<span class="xmp">Escolhida na busca / recentes</span>' : ''}
@@ -4111,7 +4116,7 @@ $('busca').addEventListener('input', () => {
 function desenharBusca() {
   const L = $('listaBusca');
   if (!resultadosBusca.length) { L.innerHTML = '<button type="button" disabled>Nada encontrado</button>'; L.hidden = false; return; }
-  L.innerHTML = resultadosBusca.map((t, i) => `<button type="button" data-i="${i}" class="${i === ativoBusca ? 'ativo' : ''}">${t.grupo && t.grupo !== 'aves' ? iconeGrupo(t.grupo) + ' ' : ''}${esc(maiusc(t.nome))}${rotNivel(t)}<i>${esc(t.nome !== t.cientifico ? t.cientifico : t.nome_en || '')}</i></button>`).join('');
+  L.innerHTML = resultadosBusca.map((t, i) => `<button type="button" data-i="${i}" class="${i === ativoBusca ? 'ativo' : ''}">${t.grupo && t.grupo !== 'aves' ? iconeTax(t) + ' ' : ''}${esc(maiusc(t.nome))}${rotNivel(t)}<i>${esc(t.nome !== t.cientifico ? t.cientifico : t.nome_en || '')}</i></button>`).join('');
   L.querySelectorAll('button').forEach(b => b.onmousedown = e => { e.preventDefault(); escolherBusca(+b.dataset.i); });
   L.hidden = false;
 }
