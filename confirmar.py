@@ -2517,24 +2517,37 @@ class Catalogo:
                     break
 
     # ---- Módulos (grupos de seres vivos): ⚙ Configurações > Adicionar módulo ----
-    MODULO = {"rodando": None, "erro": None, "feitos": []}
+    MODULO = {"rodando": None, "erro": None, "feitos": [], "fila": []}
+    TRAVA_MODULO = threading.Lock()
 
     def modulo(self, d: dict):
         """Baixa/prepara os dados de um grupo (vetores do modelo + detector), em segundo plano.
+        Pedir outro enquanto um baixa = entra na fila (um por vez, na ordem). {"acao": "tirar"} tira da fila.
         {"acao": "estado"} só devolve a situação."""
         M = self.MODULO
-        if d.get("acao") != "adicionar":
-            return {"ok": True, "rodando": M["rodando"], "erro": M["erro"], "modulos": modulos()}
+        estado = lambda: {"ok": True, "rodando": M["rodando"], "fila": list(M["fila"]), "erro": M["erro"],
+                          "feitos": len(M["feitos"]), "modulos": modulos()}
+        acao = d.get("acao")
+        if acao not in ("adicionar", "tirar"):
+            return estado()
         from grupos import GRUPOS
 
         g = d.get("chave")
         if g not in GRUPOS or g == "aves":
             return {"ok": False, "erro": "módulo desconhecido"}
-        if M["rodando"]:
-            return {"ok": False, "erro": "Já estou preparando outro módulo. Espere terminar."}
-        M.update(rodando=g, erro=None)
+        with self.TRAVA_MODULO:
+            if acao == "tirar":
+                if g in M["fila"]:
+                    M["fila"].remove(g)
+                return estado()
+            if g == M["rodando"] or g in M["fila"]:
+                return estado()
+            if M["rodando"]:
+                M["fila"].append(g)
+                return estado()
+            M.update(rodando=g, erro=None)
 
-        def preparar():
+        def preparar(g):
             try:
                 import bioclip_grupos
 
@@ -2549,11 +2562,17 @@ class Catalogo:
                 M["feitos"].append(g)
             except Exception as e:
                 M["erro"] = f"{GRUPOS[g]['nome']}: {e}"
-            finally:
-                M["rodando"] = None
 
-        threading.Thread(target=preparar, daemon=True).start()
-        return {"ok": True, "rodando": g, "modulos": modulos()}
+        def rodar_fila():
+            g = M["rodando"]
+            while g:
+                preparar(g)
+                with self.TRAVA_MODULO:
+                    g = M["fila"].pop(0) if M["fila"] else None
+                    M["rodando"] = g
+
+        threading.Thread(target=rodar_fila, daemon=True).start()
+        return estado()
 
     def estado_job(self):
         j = self.job

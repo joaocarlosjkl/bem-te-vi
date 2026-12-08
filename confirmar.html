@@ -4302,6 +4302,7 @@ $('btConfig').onclick = () => {
   desenharCopia();
   api('/api/info_padrao', {}).then(r => { $('cfgAutor').value = r.autor || ''; $('cfgCopy').value = r.copyright || ''; $('cfgAutorLigado').checked = r.ligado !== false; });
   desenharModulos();
+  api('/api/modulo', { acao: 'estado' }).then(st => { desenharModulos(st); if (st.rodando) acompanharModulos(); });
 };
 async function salvarPadraoInfo() {
   await api('/api/info_padrao', { salvar: true, autor: $('cfgAutor').value, copyright: $('cfgCopy').value, ligado: $('cfgAutorLigado').checked });
@@ -4312,27 +4313,40 @@ async function salvarPadraoInfo() {
 let timerMod = null;
 function desenharModulos(est) {
   const mods = (est && est.modulos) || (C && C.modulos) || [];
-  const rodando = est && est.rodando;
+  const rodando = est && est.rodando, fila = (est && est.fila) || [];
   $('cfgModulos').innerHTML = mods.map(m => `<div class="cfg-mod"><span>${m.icone} ${esc(m.nome)}</span>` +
     (m.instalado ? '<span class="ok-mod">✓ instalado</span>'
       : rodando === m.chave ? '<span class="sub">Baixando…</span>'
-      : `<button class="bt bt-peq" type="button" data-mod="${m.chave}"${rodando ? ' disabled' : ''}>＋ Adicionar módulo</button>`) + '</div>').join('');
-  $('cfgModInfo').textContent = (est && est.erro) ? '⚠ Não consegui: ' + est.erro : rodando ? 'Pode continuar usando o programa enquanto isso.' : '';
+      : fila.includes(m.chave) ? `<span class="sub">Na fila (${fila.indexOf(m.chave) + 1}) <button class="bt bt-peq" type="button" data-tirar="${m.chave}" title="Tirar da fila">✕</button></span>`
+      : `<button class="bt bt-peq" type="button" data-mod="${m.chave}">＋ Adicionar módulo</button>`) + '</div>').join('');
+  $('cfgModInfo').textContent = (est && est.erro) ? '⚠ Não consegui: ' + est.erro
+    : rodando ? 'Um módulo por vez; os outros esperam na fila. Pode continuar usando o programa enquanto isso.' : '';
+}
+let modFeitos = 0;
+function acompanharModulos() {
+  if (timerMod) return;
+  timerMod = setInterval(async () => {
+    const st = await api('/api/modulo', { acao: 'estado' });
+    if (C) C.modulos = st.modulos;
+    if ($('dlgConfig').open) desenharModulos(st);
+    if (st.feitos !== modFeitos) { modFeitos = st.feitos; lerModulos(); mostrarAbasReino(); }
+    if (!st.rodando) {
+      clearInterval(timerMod); timerMod = null;
+      if (!st.erro) msg('Módulos prontos. Eles já aparecem em “O que procurar”.', 'ok');
+    }
+  }, 1500);
 }
 $('cfgModulos').addEventListener('click', async e => {
+  const t = e.target.closest('[data-tirar]');
+  if (t) { desenharModulos(await api('/api/modulo', { acao: 'tirar', chave: t.dataset.tirar })); return; }
   const b = e.target.closest('[data-mod]');
   if (!b) return;
   b.disabled = true;
   const r = await api('/api/modulo', { acao: 'adicionar', chave: b.dataset.mod });
   if (!r.ok) { avisar('Não deu para adicionar', emHtml(r.erro || 'Erro')); desenharModulos(); return; }
+  modFeitos = r.feitos;
   desenharModulos(r);
-  clearInterval(timerMod);
-  timerMod = setInterval(async () => {
-    const st = await api('/api/modulo', { acao: 'estado' });
-    if (C) C.modulos = st.modulos;
-    if ($('dlgConfig').open) desenharModulos(st);
-    if (!st.rodando) { clearInterval(timerMod); lerModulos(); mostrarAbasReino(); if (!st.erro) msg('Módulo pronto. Ele já aparece em “O que procurar”.', 'ok'); }
-  }, 1500);
+  acompanharModulos();
 });
 $('cfgTema').addEventListener('change', e => { tema = e.target.value; salvarLS('bemtevi.tema', tema); aplicarTema(); });
 $('cfgGravar').addEventListener('change', e => { gravarAuto = e.target.checked; salvarLS('bemtevi.gravarSozinho', gravarAuto); desenharGravar(); });
