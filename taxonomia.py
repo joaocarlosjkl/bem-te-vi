@@ -21,6 +21,8 @@ import tempfile
 import unicodedata
 from pathlib import Path
 
+import sistema
+
 # Windows: nenhum programa chamado por nós (ExifTool, tasklist, identificação...) abre janela preta.
 # Vale para o processo todo; todo processo que chama o ExifTool importa este módulo.
 if os.name == "nt" and not getattr(subprocess.Popen, "_sem_janela", False):
@@ -200,60 +202,9 @@ def sidecar(foto: Path) -> Path:
     return foto.with_suffix(".xmp")
 
 
-def tem_lixeira(pasta: Path) -> bool:
-    """O disco desta pasta tem Lixeira ligada? (pendrive, rede ou Lixeira desligada: não; o arquivo sumiria de vez)"""
-    if os.name != "nt":
-        return False
-    import ctypes
-    import winreg
-
-    k32 = ctypes.windll.kernel32
-    raiz, volume = ctypes.create_unicode_buffer(1024), ctypes.create_unicode_buffer(100)
-    if not k32.GetVolumePathNameW(str(Path(pasta).resolve()), raiz, 1024):
-        return False
-    if k32.GetDriveTypeW(raiz.value) != 3 or not k32.GetVolumeNameForVolumeMountPointW(raiz.value, volume, 100):  # 3 = disco fixo
-        return False
-
-    def ligado(chave, nome):
-        try:
-            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, chave) as k:
-                return bool(winreg.QueryValueEx(k, nome)[0])
-        except OSError:
-            return False
-
-    base = r"Software\Microsoft\Windows\CurrentVersion"
-    guid = volume.value[volume.value.index("{"):].rstrip("\\")
-    return not (ligado(base + rf"\Explorer\BitBucket\Volume\{guid}", "NukeOnDelete")
-                or ligado(base + r"\Policies\Explorer", "NoRecycleFiles"))
-
-
-def para_lixeira(arquivo: Path | list[Path]) -> list[Path]:
-    """Manda o arquivo para a Lixeira do Windows (dá para recuperar). Fora do Windows, apaga.
-    Com uma lista: manda todos de uma vez e devolve os que não foram."""
-    varios = arquivo if isinstance(arquivo, list) else [arquivo]
-    if os.name != "nt":
-        for a in varios:
-            a.unlink()
-        return []
-    import ctypes
-    from ctypes import wintypes
-
-    class SHFILEOPSTRUCTW(ctypes.Structure):
-        _fields_ = [("hwnd", wintypes.HWND), ("wFunc", wintypes.UINT), ("pFrom", wintypes.LPCWSTR),
-                    ("pTo", wintypes.LPCWSTR), ("fFlags", ctypes.c_ushort), ("fAnyOperationsAborted", wintypes.BOOL),
-                    ("hNameMappings", ctypes.c_void_p), ("lpszProgressTitle", wintypes.LPCWSTR)]
-
-    FO_DELETE, FOF_SILENT, FOF_NOCONFIRMATION, FOF_ALLOWUNDO, FOF_NOERRORUI = 3, 0x4, 0x10, 0x40, 0x400
-    FOF_WANTNUKEWARNING = 0x4000  # se fosse apagar de vez, o Windows pergunta antes
-    op = SHFILEOPSTRUCTW(None, FO_DELETE, "\0".join(str(a.absolute()) for a in varios) + "\0", None,
-                         FOF_SILENT | FOF_NOCONFIRMATION | FOF_ALLOWUNDO | FOF_NOERRORUI | FOF_WANTNUKEWARNING,
-                         False, None, None)
-    erro = ctypes.windll.shell32.SHFileOperationW(ctypes.byref(op))
-    if isinstance(arquivo, list):
-        return [a for a in varios if a.exists()]
-    if erro != 0 or arquivo.exists():
-        raise RuntimeError(f"não consegui mandar {arquivo.name} para a Lixeira")
-    return []
+# Lixeira: no sistema.py (Windows e Linux)
+tem_lixeira = sistema.tem_lixeira
+para_lixeira = sistema.para_lixeira
 
 
 def sidecar_extra(foto: Path) -> Path | None:
@@ -576,15 +527,7 @@ def tags_ave_da_foto(existentes: dict[str, list[str]]) -> list[str]:
     return ["|".join(c) for c in sorted(sair, key=lambda c: (len(c), c))]
 
 
-def achar_exiftool() -> str:
-    """Caminho do exiftool: o que vem com o instalador, no PATH ou no local padrão de instalação."""
-    import shutil as _sh
-
-    junto = Path(__file__).parent / "exiftool" / "exiftool.exe"
-    if junto.exists():
-        return str(junto)
-    padrao = Path(r"C:\Program Files\exiftool\exiftool.exe")
-    return _sh.which("exiftool") or (str(padrao) if padrao.exists() else "exiftool")
+achar_exiftool = sistema.achar_exiftool  # no sistema.py (Windows e Linux)
 
 
 def tags_sem_ave(existentes: dict[str, list[str]], incluir_aves: bool = False) -> list[str]:

@@ -1,10 +1,10 @@
 """
 Bem-te-vi em janela própria, como um programa comum (sem navegador e sem a janela preta).
 
-A tela é a mesma (confirmar.html + servidor local do confirmar.py), mostrada pelo WebView2,
-o motor de páginas que já vem no Windows 10/11 (via pywebview). Fechar a janela fecha o
-programa. O que o programa escreveria na janela preta vai para catalogo/bemtevi.log.
-Sem o pywebview/WebView2, abre no navegador como antes.
+A tela é a mesma (confirmar.html + servidor local do confirmar.py), mostrada pelo pywebview:
+no Windows com o WebView2 (já vem no Windows 10/11); no Linux com o Qt (vem junto com o programa).
+Fechar a janela fecha o programa. O que o programa escreveria na janela preta vai para
+catalogo/bemtevi.log. Sem a janela própria, abre no navegador.
 """
 
 import os
@@ -24,21 +24,26 @@ try:
     PORTA = int(USO.get("porta") or PORTA)
 except (OSError, ValueError):
     USO = None
+if os.environ.get("BEMTEVI_PORTA"):  # testes e desenvolvimento: porta própria, sem fechar a instalada
+    PORTA = int(os.environ["BEMTEVI_PORTA"])
 
 os.chdir(AQUI)
 sys.path.insert(0, str(AQUI))
-(AQUI / "catalogo").mkdir(exist_ok=True)
+import sistema  # noqa: E402
+
+CATALOGO = sistema.pasta_catalogo()
+CATALOGO.mkdir(parents=True, exist_ok=True)
 # pythonw não tem console: sem isto, qualquer print/aviso derrubaria o servidor
-_log = open(AQUI / "catalogo" / "bemtevi.log", "a", encoding="utf-8", buffering=1)
+_log = open(CATALOGO / "bemtevi.log", "a", encoding="utf-8", buffering=1)
 sys.stdout = sys.stderr = _log
 
 
 def preparar_se_preciso():
     """Instalado mas a preparação não terminou (internet caiu?): roda de novo, numa janela visível."""
-    python = AQUI / "python" / "python.exe"
+    python = AQUI / "python" / ("python.exe" if sistema.WINDOWS else "bin/python3")
     if python.exists() and not (AQUI / "instalado.ok").exists():
         subprocess.run([str(python), str(AQUI / "preparar.py")], cwd=AQUI,
-                       creationflags=subprocess.CREATE_NEW_CONSOLE)
+                       creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
 
 
 def main():
@@ -48,10 +53,12 @@ def main():
     titulo = f"Bem-te-vi {confirmar.VERSAO}: catálogo de fotos" + (f" ({USO.get('nome') or 'uso'})" if USO else "")
     srv = confirmar.iniciar_servidor(PORTA)
     if srv is None:
-        import ctypes
+        aviso = "O Bem-te-vi não conseguiu abrir. Reinicie o computador e tente de novo."
+        print(aviso)
+        if sistema.WINDOWS:
+            import ctypes
 
-        ctypes.windll.user32.MessageBoxW(0, "O Bem-te-vi não conseguiu abrir. Reinicie o computador e tente de novo.",
-                                         titulo, 0x10)
+            ctypes.windll.user32.MessageBoxW(0, aviso, titulo, 0x10)
         return
     url = f"http://127.0.0.1:{PORTA}/"
     try:
@@ -62,12 +69,13 @@ def main():
         return
 
     # Ícone e agrupamento próprios na barra de tarefas (senão aparece como "Python")
-    try:
-        import ctypes
+    if sistema.WINDOWS:
+        try:
+            import ctypes
 
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("BemTeVi.CatalogoDeFotos" + (".Uso" if USO else ""))
-    except Exception:
-        pass
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("BemTeVi.CatalogoDeFotos" + (".Uso" if USO else ""))
+        except Exception:
+            pass
 
     barra = {"escura": True}  # muda pelo tema escolhido na tela
 
@@ -115,7 +123,10 @@ def main():
         return True
 
     def barra_escura(*_):
-        """Barra de título escura (ou clara, no modo claro), como o resto da tela (Windows 10 20H1+ e 11)."""
+        """Barra de título escura (ou clara, no modo claro), como o resto da tela (Windows 10 20H1+ e 11).
+        No Linux quem desenha a barra é o próprio sistema (segue o tema dele)."""
+        if not sistema.WINDOWS:
+            return
         try:
             import ctypes
 
@@ -129,9 +140,10 @@ def main():
     janela.events.shown += barra_escura
     icone = AQUI / "bem-te-vi.ico"
     try:
-        webview.start(private_mode=False, storage_path=str(AQUI / "catalogo" / "janela"),
-                      icon=str(icone) if icone.exists() else None)
-    except Exception as e:  # sem WebView2: navegador
+        webview.start(private_mode=False, storage_path=str(CATALOGO / "janela"),
+                      icon=str(icone) if icone.exists() else None,
+                      gui=None if sistema.WINDOWS else "qt")  # Linux: o Qt que vem junto (não depende do sistema)
+    except Exception as e:  # sem WebView2/Qt: navegador
         print(f"Janela própria indisponível ({e}); abrindo no navegador.")
         webbrowser.open(url)
         threading.Event().wait()

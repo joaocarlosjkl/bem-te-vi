@@ -33,6 +33,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 import atualizar
 import catalogo
 import copia
+import sistema
 from taxonomia import Taxonomia, grava_dentro, gravar_xmp
 
 AQUI = Path(__file__).parent
@@ -353,44 +354,7 @@ def salvar_json(arq: Path, dados):
     catalogo.trocar_arquivo(tmp, arq)  # espera um instante se outro programa estiver com ele aberto
 
 
-def processos_abertos() -> set[str]:
-    """Nomes dos programas abertos agora (ex.: "lightroom.exe"), perguntando direto ao Windows:
-    alguns milésimos de segundo (o comando tasklist levava meio segundo)."""
-    try:
-        import ctypes
-        from ctypes import wintypes
-
-        class Entrada(ctypes.Structure):
-            _fields_ = [("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD), ("th32ProcessID", wintypes.DWORD),
-                        ("th32DefaultHeapID", ctypes.c_size_t), ("th32ModuleID", wintypes.DWORD),
-                        ("cntThreads", wintypes.DWORD), ("th32ParentProcessID", wintypes.DWORD),
-                        ("pcPriClassBase", wintypes.LONG), ("dwFlags", wintypes.DWORD),
-                        ("szExeFile", wintypes.WCHAR * 260)]
-
-        k = ctypes.WinDLL("kernel32", use_last_error=True)
-        k.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
-        k.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
-        k.Process32FirstW.argtypes = k.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(Entrada)]
-        k.CloseHandle.argtypes = [wintypes.HANDLE]
-        foto = k.CreateToolhelp32Snapshot(0x2, 0)
-        nomes, e = set(), Entrada()
-        e.dwSize = ctypes.sizeof(Entrada)
-        try:
-            ok = k.Process32FirstW(foto, ctypes.byref(e))
-            while ok:
-                nomes.add(e.szExeFile.lower())
-                ok = k.Process32NextW(foto, ctypes.byref(e))
-        finally:
-            k.CloseHandle(foto)
-        if nomes:
-            return nomes
-    except Exception:
-        pass
-    try:  # reserva
-        r = subprocess.run(["tasklist", "/NH", "/FO", "CSV"], capture_output=True, text=True, errors="replace")
-        return {l.split('","')[0].strip('"').lower() for l in r.stdout.splitlines() if l}
-    except Exception:
-        return set()
+processos_abertos = sistema.processos_abertos  # no sistema.py (Windows e Linux)
 
 
 def processo_rodando(nome: str) -> bool:
@@ -399,7 +363,9 @@ def processo_rodando(nome: str) -> bool:
 
 # Programas que catalogam/editam fotos e podem gravar nos mesmos arquivos (nomes do processo no Windows)
 PROGRAMAS_DE_FOTOS = {"lightroom.exe", "digikam.exe", "darktable.exe", "bridge.exe", "acdsee.exe",
-                      "acdseepro.exe", "photomechanic.exe", "photo mechanic.exe", "xnviewmp.exe"}
+                      "acdseepro.exe", "photomechanic.exe", "photo mechanic.exe", "xnviewmp.exe",
+                      # Linux (nome do processo, sem .exe)
+                      "digikam", "darktable", "xnviewmp", "photomechanic", "rawtherapee", "shotwell"}
 
 
 def programa_de_fotos_aberto() -> bool:
@@ -407,27 +373,9 @@ def programa_de_fotos_aberto() -> bool:
     return bool(processos_abertos() & PROGRAMAS_DE_FOTOS)
 
 
-def copiar_arquivos(caminhos: list[str]) -> None:
-    """Põe os arquivos na área de transferência do Windows, como o Ctrl+C do Explorer
-    (depois é só colar numa pasta, num e-mail...). Os caminhos vão por variável de ambiente,
-    sem passar pela linha de comando (acentos e espaços ficam intactos)."""
-    env = dict(os.environ, BEMTEVI_COPIAR=chr(10).join(caminhos))
-    r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
-                        "Set-Clipboard -LiteralPath ($env:BEMTEVI_COPIAR -split \"`n\")"],
-                       env=env, capture_output=True, text=True, errors="replace", stdin=subprocess.DEVNULL)
-    if r.returncode != 0:
-        raise RuntimeError("não deu para copiar: " + (r.stderr.strip().splitlines() or ["erro"])[-1])
-
-
-def arquivos_copiados() -> list[str]:
-    """Arquivos que estão na área de transferência do Windows (copiados no Explorer, por exemplo)."""
-    r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
-                        "[Console]::OutputEncoding = [Text.Encoding]::UTF8; "
-                        "Get-Clipboard -Format FileDropList | ForEach-Object { $_.FullName }"],
-                       capture_output=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL)
-    if r.returncode != 0:
-        raise RuntimeError("não deu para ler o que foi copiado: " + (r.stderr.strip().splitlines() or ["erro"])[-1])
-    return [x.strip() for x in r.stdout.splitlines() if x.strip()]
+# área de transferência: no sistema.py (Windows e Linux)
+copiar_arquivos = sistema.copiar_arquivos
+arquivos_copiados = sistema.arquivos_copiados
 
 
 _GRANDES: dict = {}  # últimas imagens grandes (zoom), por caminho + data
@@ -530,8 +478,8 @@ def copiar_como_jpg(caminho: str) -> str:
 
 
 def mostrar_no_explorer(caminho: str) -> None:
-    """Abre a pasta da foto no Explorer, com a foto selecionada."""
-    subprocess.Popen(f'explorer /select,"{caminho}"')
+    """Abre a pasta da foto no gerenciador de arquivos, com a foto selecionada."""
+    sistema.mostrar_arquivo(caminho)
 
 
 class Pasta:
@@ -1863,7 +1811,7 @@ class Catalogo:
             para = catalogo.normalizar(d.get("para") or "")
             if not d.get("para") or not os.path.isdir(para):
                 return {"ok": False, "erro": "Pasta de destino não encontrada."}
-            if para.lower() == velho.lower() or para.lower().startswith(velho.lower() + "\\"):
+            if para.lower() == velho.lower() or para.lower().startswith(velho.lower() + os.sep):
                 return {"ok": False, "erro": "Não dá para mover uma pasta para dentro dela mesma."}
             if os.path.dirname(velho).lower() == para.lower():
                 return {"ok": False, "erro": "A pasta já está aí."}
@@ -1873,7 +1821,7 @@ class Catalogo:
             return {"ok": True, "novo": novo, **self.info()}
         if os.path.exists(novo) and novo.lower() != velho.lower():
             return {"ok": False, "erro": f"Já existe uma pasta “{os.path.basename(novo)}” aí."}
-        dentro = lambda c: bool(c) and (c.lower() == velho.lower() or c.lower().startswith(velho.lower() + "\\"))
+        dentro = lambda c: bool(c) and (c.lower() == velho.lower() or c.lower().startswith(velho.lower() + os.sep))
         if (self.job and self.job["rodando"] and dentro(self.job["pasta"])) or any(dentro(x["pasta"]) for x in self.fila):
             return {"ok": False, "erro": "Esta pasta (ou uma subpasta) está sendo identificada ou está na fila. Espere terminar."}
         with self.grav_trava:
@@ -2035,7 +1983,7 @@ class Catalogo:
         caminho = catalogo.normalizar(d.get("caminho") or "")
         if not os.path.isdir(caminho):
             return {"ok": False, "erro": "Pasta não encontrada."}
-        os.startfile(caminho)  # abre a pasta no Explorer do Windows
+        sistema.abrir(caminho)  # abre a pasta no gerenciador de arquivos
         return {"ok": True}
 
     # ---- Identificação (roda o identificar.py em segundo plano) ----
@@ -2381,7 +2329,7 @@ def criar_handler(app: Catalogo):
                     "/api/identificar": lambda: app.identificar(d),
                     "/api/pausar": lambda: app.pausar(d),
                     "/api/fila": lambda: app.tirar_da_fila(d),
-                    "/api/abrir_midia": lambda: (os.startfile(arquivo_midia(self._pasta().pasta, d.get("nome") or "")),
+                    "/api/abrir_midia": lambda: (sistema.abrir(arquivo_midia(self._pasta().pasta, d.get("nome") or "")),
                                                  {"ok": True})[1],
                     "/api/decidir": lambda: self._pasta().decidir(d),
                     "/api/apagar_confirmacoes": lambda: app.apagar_confirmacoes(d),

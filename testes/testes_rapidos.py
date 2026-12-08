@@ -625,6 +625,8 @@ def deletar_para_descartadas(d):
     assert r["feitas"] and sha(desc / "a.CR3") == antes and (desc / "a_2.CR3").read_bytes() == b"outra"
     assert (desc / "a_2.xmp").read_text(encoding="utf-8") == "novo" and (desc / "a.xmp").read_text(encoding="utf-8") == "x a.xmp"
 
+    if os.name != "nt":  # no Linux, arquivo aberto por outro programa pode ser movido (não fica preso)
+        return
     with open(cam("c.CR3"), "rb"):  # arquivo em uso: fica tudo no lugar
         r = app.deletar({"caminhos": [cam("c.CR3")], "destino": "descartadas"})
     assert not r["feitas"] and len(r["erros"]) == 1 and (pasta / "c.CR3").exists() and (pasta / "c.xmp").exists()
@@ -661,9 +663,10 @@ def deletar_para_lixeira(d):
 
 
 @teste
-def programas_abertos_lidos_do_windows(d):
+def programas_abertos_lidos_do_sistema(d):
     nomes = C.processos_abertos()
-    assert len(nomes) > 10 and "explorer.exe" in nomes and any(n.startswith("python") for n in nomes), nomes
+    sistema = "explorer.exe" if os.name == "nt" else "systemd"  # um programa que sempre está aberto
+    assert len(nomes) > 10 and sistema in nomes and any(n.startswith("python") for n in nomes), nomes
     t0 = time.time()
     C.processos_abertos()
     assert time.time() - t0 < 0.2, "ficou lento"
@@ -768,7 +771,7 @@ def renomear_e_mover_pasta_leva_o_catalogo(d):
         for pasta, nome in ((V, "a.CR3"), (S, "b.CR3"), (O, "c.CR3")):
             area = K.pasta_dados(pasta)
             area.mkdir(parents=True)
-            foto = pasta + "\\" + nome
+            foto = pasta + os.sep + nome
             (area / "confirmacoes.json").write_text(json.dumps({foto: {"status": "confirmada"}}), encoding="utf-8")
             (area / "dentro_das_fotos.json").write_text(json.dumps({foto.lower(): {"estrelas": 1}}), encoding="utf-8")
             (area / "resultados.json").write_text(json.dumps({"fotos": [{"caminho": foto, "previa": "previas/x.jpg"}]}), encoding="utf-8")
@@ -776,23 +779,23 @@ def renomear_e_mover_pasta_leva_o_catalogo(d):
         nova = K.normalizar(str(fotos / "Nova"))
         os.rename(V, nova)
         assert K.migrar_dados(V, nova) == 2
-        N, NS = nova, nova + "\\Dia 1"
+        N, NS = nova, nova + os.sep + "Dia 1"
         assert not K.pasta_dados(V).exists() and not K.pasta_dados(S).exists()
         conf = json.loads((K.pasta_dados(NS) / "confirmacoes.json").read_text(encoding="utf-8"))
-        assert list(conf) == [NS + "\\b.CR3"], conf
+        assert list(conf) == [NS + os.sep + "b.CR3"], conf
         dentro = json.loads((K.pasta_dados(N) / "dentro_das_fotos.json").read_text(encoding="utf-8"))
-        assert list(dentro) == [(N + "\\a.CR3").lower()], dentro
+        assert list(dentro) == [(N + os.sep + "a.CR3").lower()], dentro
         res = json.loads((K.pasta_dados(N) / "resultados.json").read_text(encoding="utf-8"))
-        assert res["fotos"][0] == {"caminho": N + "\\a.CR3", "previa": "previas/x.jpg"}
+        assert res["fotos"][0] == {"caminho": N + os.sep + "a.CR3", "previa": "previas/x.jpg"}
         assert K.ler_config()["ultima"] == NS
         intacta = json.loads((K.pasta_dados(O) / "confirmacoes.json").read_text(encoding="utf-8"))
-        assert list(intacta) == [O + "\\c.CR3"]  # "Velha2" começa igual, mas é outra pasta
+        assert list(intacta) == [O + os.sep + "c.CR3"]  # "Velha2" começa igual, mas é outra pasta
         # mover para dentro de outra pasta (mesmo disco)
         destino = K.normalizar(str(outra / "Nova"))
         os.rename(N, destino)
         assert K.migrar_dados(N, destino) == 2
-        conf = json.loads((K.pasta_dados(destino + "\\Dia 1") / "confirmacoes.json").read_text(encoding="utf-8"))
-        assert list(conf) == [destino + "\\Dia 1\\b.CR3"]
+        conf = json.loads((K.pasta_dados(destino + os.sep + "Dia 1") / "confirmacoes.json").read_text(encoding="utf-8"))
+        assert list(conf) == [destino + os.sep + "Dia 1" + os.sep + "b.CR3"]
     finally:
         K.PASTA_CATALOGO, K.ARQ_CONFIG = antes
 
@@ -965,6 +968,8 @@ def gravar_espera_arquivo_aberto_por_outro(d):
     th.join()
     assert json.loads(arq.read_text(encoding="utf-8")) == {"foto.CR3": {"status": "confirmada"}}
     assert not list(d.glob("*.tmp"))
+    if os.name != "nt":  # no Linux, arquivo aberto não impede a troca
+        return
     # arquivo preso o tempo todo: desiste com o erro (não fica esperando para sempre)
     tmp = d / "x.tmp"
     tmp.write_text("1", encoding="utf-8")

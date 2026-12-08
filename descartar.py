@@ -16,6 +16,7 @@ import time
 from pathlib import Path
 
 import catalogo
+import sistema
 from taxonomia import para_lixeira, tem_lixeira
 
 
@@ -40,7 +41,7 @@ def _insistir(acao, tentativas: int = 6):
 
 
 def mesmo_disco(a, b) -> bool:
-    return os.path.splitdrive(os.path.abspath(a))[0].lower() == os.path.splitdrive(os.path.abspath(b))[0].lower()
+    return sistema.mesmo_disco(a, b)
 
 
 def mover_arquivo(x: Path, y: Path) -> None:

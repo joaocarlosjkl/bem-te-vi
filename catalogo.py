@@ -15,8 +15,10 @@ import subprocess
 import sys
 from pathlib import Path
 
+import sistema
+
 AQUI = Path(__file__).parent
-PASTA_CATALOGO = AQUI / "catalogo"
+PASTA_CATALOGO = sistema.pasta_catalogo()  # Windows: <programa>\catalogo; Linux: ~/.local/share/bem-te-vi
 ARQ_CONFIG = PASTA_CATALOGO / "config.json"
 
 EXT_RAW = {".cr3", ".cr2", ".nef", ".arw", ".dng", ".orf", ".rw2"}
@@ -383,7 +385,7 @@ def trocar_prefixo(s: str, velho: str, novo: str) -> str:
     if not isinstance(s, str):
         return s
     sl, vl = s.lower(), velho.lower()
-    if sl != vl and not sl.startswith(vl.rstrip("\\") + "\\"):
+    if sl != vl and not sl.startswith(vl.rstrip(os.sep) + os.sep):
         return s
     base = novo.lower() if s[:len(velho)] == vl and velho != vl else novo
     return base + s[len(velho):]

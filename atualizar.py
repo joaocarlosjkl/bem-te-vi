@@ -15,6 +15,8 @@ import threading
 import urllib.request
 from pathlib import Path
 
+import sistema
+
 AQUI = Path(__file__).parent
 REPO = "joaocarlosjkl/bem-te-vi"
 API = f"https://api.github.com/repos/{REPO}/releases?per_page=10"
@@ -125,5 +127,5 @@ class Baixador:
         st = self.estado()
         if st["fase"] != "pronto" or not Path(st["arquivo"]).exists():
             raise ValueError("O instalador ainda não foi baixado.")
-        os.startfile(st["arquivo"])  # noqa: S606 — abre como um clique duplo
+        sistema.abrir(st["arquivo"])  # abre como um clique duplo
         return st["arquivo"]
