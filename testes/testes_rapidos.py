@@ -1013,6 +1013,28 @@ def rodar() -> dict:
     return res
 
 
+@teste
+def tags_de_outros_grupos_e_grupo_do_taxon(d: Path):
+    """Mamífero/planta: árvore Biota|Reino|Classe|Ordem|Família|Gênero|Espécie (científica); ave igual a antes;
+    o grupo sai da classificação do modelo (peixe sob "Metazoa" conta como animal)."""
+    from grupos import grupo_do_taxon
+
+    t = TAX.caminho_tags("Callithrix penicillata", "Callithrix penicillata", "Primates", "Callitrichidae",
+                         "Animalia", "Mammalia", "Callithrix")
+    assert t[-1] == "Biota|Animalia|Mammalia|Primates|Callitrichidae|Callithrix|Callithrix penicillata", t
+    assert t[0] == "Biota" and len(t) == 7, t
+    p = TAX.caminho_tags("Nymphaea elegans", "", "Nymphaeales", "Nymphaeaceae", "Plantae", "Magnoliopsida", "Nymphaea")
+    assert p[-1] == "Biota|Plantae|Magnoliopsida|Nymphaeales|Nymphaeaceae|Nymphaea|Nymphaea elegans", p
+    sem_classe = TAX.caminho_tags("Xus yus", "", "", "Xidae", "Fungi", "", "Xus")
+    assert sem_classe[-1] == "Biota|Fungi|Xidae|Xus|Xus yus", sem_classe  # nível vazio é pulado
+    assert TAX.caminho_tags("Turdus rufiventris")[2] == "Biota|Animalia|Aves"  # aves: como sempre
+    assert grupo_do_taxon(["Animalia", "Chordata", "Mammalia", "Primates"]) == "mamiferos"
+    assert grupo_do_taxon(["Metazoa", "Chordata", "Actinopterygii"]) == "peixes"
+    assert grupo_do_taxon(["Plantae", "Tracheophyta", "Magnoliopsida"]) == "plantas"
+    assert grupo_do_taxon(["Fungi", "Basidiomycota", "Agaricomycetes"]) == "fungos"
+    assert grupo_do_taxon(["Animalia", "Chordata", "Aves"]) == "aves"
+
+
 def main():
     print("Bem-te-vi: testes rápidos")
     res = rodar()

@@ -564,7 +564,8 @@ def main():
                 if com_aves and (not geral or geral.grupo(v_a) == "aves"):
                     m_aves.append({"rec": img, "conf": None, "caixa": None, "p": p_a, "eh": eh, "vetor": v_a})
                 else:
-                    m_outros.append({"rec": img, "conf": None, "caixa": None, "rot": None, "vetor": v_a})
+                    # a foto inteira vira a marcação (planta que ocupa a foto, por exemplo): quadrado = a foto toda
+                    m_outros.append({"rec": img, "conf": None, "caixa": (0, 0, img.width, img.height), "rot": None, "vetor": v_a})
             marcas = m_aves + m_outros
 
             previa = img.copy()
@@ -734,6 +735,7 @@ def main():
     (args.saida / "resultados.json").write_text(json.dumps({
         "pasta": str(args.pasta.resolve()),
         "local": local,
+        "grupos": [g for g in grupos_pedidos if g == "aves"] + outros,
         "gerado_em": datetime.now().isoformat(timespec="seconds"),
         "fotos": registros,
         "sequencias": seqs,

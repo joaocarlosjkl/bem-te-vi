@@ -146,8 +146,12 @@ class Classificador:
             return []
         g = max(massas, key=lambda x: massas[x][2])
         a, b, _ = massas[g]
+        # Certeza do grupo: parte das probabilidades (fora as aves) que ficou nele. Baixa = "Não identificados"
+        bruto = {x: float(p[i:j].sum()) for x, (i, j, _) in massas.items()}
+        certeza = bruto[g] / (sum(bruto.values()) or 1)
         top = p[a:b].topk(min(k, b - a))
-        return [self.item(a + int(i), float(s)) for s, i in zip(top.values, top.indices)]
+        return [dict(self.item(a + int(i), float(s)), certeza_grupo=round(certeza, 3))
+                for s, i in zip(top.values, top.indices)]
 
     def item(self, j: int, score: float) -> dict:
         t, comum = self.nomes[j]
