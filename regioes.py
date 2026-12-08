@@ -296,13 +296,26 @@ def _baixar_nomes(grupo: str) -> None:
     print(f"  {len(nomes)} de {len(binomios)} espécies com nome em português.")
 
 
+# Bichos domésticos: no Wikidata o nome em português fica em outro item (ex.: "gado" não é Bos taurus)
+NOMES_FIXOS = {
+    "Bos taurus": "Boi", "Bos indicus": "Zebu", "Equus caballus": "Cavalo", "Equus asinus": "Jumento",
+    "Felis catus": "Gato", "Canis familiaris": "Cachorro", "Canis lupus": "Lobo", "Capra hircus": "Cabra",
+    "Ovis aries": "Ovelha", "Sus scrofa": "Porco", "Bubalus bubalis": "Búfalo", "Oryctolagus cuniculus": "Coelho",
+    "Cavia porcellus": "Porquinho-da-índia", "Mus musculus": "Camundongo", "Rattus rattus": "Rato-preto",
+    "Rattus norvegicus": "Ratazana", "Apis mellifera": "Abelha-europeia",
+}
+
+
 def _nomes() -> dict[str, str]:
     if "nomes" not in _CACHE:
         todos = {}
         for arq in PASTA.glob("nomes_*.json"):
-            todos.update(json.loads(arq.read_text(encoding="utf-8")))
+            # rótulo que é outro nome científico (sinônimo, ex.: "Heraclides thoas") não é nome popular
+            todos.update({b: n for b, n in json.loads(arq.read_text(encoding="utf-8")).items()
+                          if not _BINOMIO.fullmatch(n.strip())})
         if ARQ_FLORA.exists():  # plantas e fungos: o nome da Flora e Funga do Brasil vale mais
             todos.update(nomes_populares_flora())
+        todos.update(NOMES_FIXOS)
         _CACHE["nomes"] = todos
     return _CACHE["nomes"]
 

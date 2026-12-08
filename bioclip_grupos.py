@@ -134,27 +134,28 @@ def buscar(q: str, limite: int = 10) -> list[dict]:
             d.update({k: "" for k in corta}, cientifico=v, nome=v, nome_en="", nome_pt=False, nivel=nivel)
         return d
 
+    from regioes import nomes_por_texto
+
+    # 1º o nome em português ("capivara", "quati"), depois os níveis e as espécies pelo nome científico
+    for b in nomes_por_texto(q, limite // 2):
+        m = re.search(NL + "(" + re.escape(b) + "[|][^" + NL + "]*)", texto)
+        if m:
+            out.append(item(m.group(1)))
+    ja = {d["cientifico"] for d in out}
     ql = q.lower()
-    for k, (nivel, l) in niveis.items():  # níveis primeiro (poucos), pelo começo do nome
+    n_niveis = 0
+    for k, (nivel, l) in niveis.items():  # níveis (poucos), pelo começo do nome
         if k.startswith(ql):
             out.append(item(l, nivel))
-            if len(out) >= limite // 2:
+            n_niveis += 1
+            if n_niveis >= limite // 2 or len(out) >= limite:
                 break
     for m in re.finditer(NL + "(" + re.escape(q) + "[^" + NL + "]*)", texto, re.I):
-        out.append(item(m.group(1)))
         if len(out) >= limite:
             break
-    if len(out) < limite:  # pelo nome em português (começo do nome primeiro)
-        from regioes import nomes_por_texto
-
-        ja = {d["cientifico"] for d in out}
-        for b in nomes_por_texto(q, limite):
-            m = re.search(NL + "(" + re.escape(b) + "[|][^" + NL + "]*)", texto)
-            if m and b not in ja:
-                out.append(item(m.group(1)))
-                ja.add(b)
-                if len(out) >= limite:
-                    break
+        d = item(m.group(1))
+        if d["cientifico"] not in ja:
+            out.append(d)
     return out
 
 
