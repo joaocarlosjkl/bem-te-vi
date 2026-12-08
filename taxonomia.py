@@ -147,8 +147,23 @@ class Taxonomia:
         achados.sort(key=lambda x: x[0])
         return [t for _, t in achados[:limite]]
 
-    def caminho_tags(self, cientifico: str, nome_pt: str = "", ordem: str = "", familia: str = "") -> list[str]:
-        """Lista de tags (do mais geral ao mais específico) para gravar. Cada item é um caminho "A|B|C"."""
+    def caminho_tags(self, cientifico: str, nome_pt: str = "", ordem: str = "", familia: str = "",
+                     reino: str | None = None, classe: str | None = None, genero: str | None = None,
+                     nivel: str | None = None) -> list[str]:
+        """Lista de tags (do mais geral ao mais específico) para gravar. Cada item é um caminho "A|B|C".
+        Outros grupos (com `reino`): Biota|Reino|Classe|Ordem|Família|Gênero|Espécie, tudo científico
+        (nível vazio no modelo é pulado). `nivel` (identificação parcial: "genero", "familia" ou "ordem"):
+        a árvore termina nesse nível."""
+        if reino:
+            limpa = lambda s: (s or "").replace("/", "-").replace("|", "-").strip()
+            if nivel in ("genero", "familia", "ordem"):
+                corte = {"ordem": [ordem], "familia": [ordem, familia], "genero": [ordem, familia, genero or cientifico]}[nivel]
+                niveis = [n for n in map(limpa, ["Biota", reino, classe] + corte) if n]
+                return ["|".join(niveis[:i]) for i in range(1, len(niveis) + 1)]
+            especie = f"{maiuscula(nome_pt)} ({cientifico})" if nome_pt and nome_pt != cientifico else cientifico
+            niveis = [n for n in map(limpa, ["Biota", reino, classe, ordem, familia, genero or cientifico.split()[0]]) if n]
+            niveis.append(limpa(especie))
+            return ["|".join(niveis[:i]) for i in range(1, len(niveis) + 1)]
         t = self.por_cientifico.get(cientifico, {})
         ordem = t.get("ordem") or ordem
         familia = t.get("familia") or familia
