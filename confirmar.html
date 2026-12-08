@@ -2403,7 +2403,12 @@ function seletorGrupos(pre, marcados) {
   const mods = (C && C.modulos || []).filter(m => m.instalado);
   if (mods.length < 2) return '';
   const sel = new Set(marcados || C.ultimos_grupos || ['aves']);
-  return `<b style="color:var(--txt)">🔍 O que procurar</b><div class="sel-grupos" id="${pre}Grupos">` +
+  const todos = mods.every(m => sel.has(m.chave));
+  // "Marcar todos" fica fora da lista dos grupos (lerGrupos só lê a lista) e acompanha as caixinhas
+  return `<div style="display:flex;align-items:center;gap:14px"><b style="color:var(--txt)">🔍 O que procurar</b>` +
+    `<label class="ajuda" style="display:flex;gap:5px;align-items:center;cursor:pointer;margin:0"><input type="checkbox" id="${pre}Todos"${todos ? ' checked' : ''} ` +
+    `onchange="document.querySelectorAll('#${pre}Grupos input').forEach(i => i.checked = this.checked)"> Marcar todos</label></div>` +
+    `<div class="sel-grupos" id="${pre}Grupos" onchange="const t = document.getElementById('${pre}Todos'); if (t) t.checked = [...this.querySelectorAll('input')].every(i => i.checked)">` +
     mods.map(m => `<label title="${esc(m.nome)}"><input type="checkbox" value="${m.chave}"${sel.has(m.chave) ? ' checked' : ''}> ${m.icone} ${esc(m.nome)}</label>`).join('') +
     `</div><div class="ajuda" style="margin:2px 0 12px">Cada grupo marcado deixa a identificação um pouco mais demorada.</div>`;
 }
