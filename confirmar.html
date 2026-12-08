@@ -912,6 +912,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     <section><h3>Gravação</h3><ul>
       <li>Ave, estrelas e local são gravados na hora, num arquivo <b>.xmp</b> ao lado da foto. A foto não muda.</li>
       <li>A espécie vira uma árvore de tags: <b>Biota › Animalia › Aves › ordem › família › gênero › espécie</b>.</li>
+      <li>Foto que já tem a espécie gravada pelo Bem-te-vi (ex.: depois de formatar o computador) volta confirmada ao identificar a pasta.</li>
       <li><b>⚠ não gravada(s)</b>: feche os outros programas de fotos e clique nele.</li>
       <li>Para gravar só quando quiser: <b>⚙ Configurações</b>.</li></ul></section>
     <section><h3>Metadados (autor, legenda…)</h3><ul>
@@ -1088,6 +1089,9 @@ async function carregar(semFiltro) {
   $('bLimpar').hidden = !E.busca && !temCrit(critB());
   marcarBotaoBusca();
   if (E.busca) $('avisoNovas').hidden = true;
+  if (E.reconhecidas)  // fotos com a espécie já gravada pelo Bem-te-vi no .xmp (ex.: computador formatado)
+    msg(E.reconhecidas === 1 ? '1 foto já tinha a espécie gravada pelo Bem-te-vi: voltou confirmada.'
+      : `${E.reconhecidas} fotos já tinham a espécie gravada pelo Bem-te-vi: voltaram confirmadas.`, 'ok');
   // Filtro "Nesta pasta" ligado: vale também para a pasta que acabou de abrir
   if (!semFiltro && !E.busca && escopo === 'pasta' && temCrit(critB())) buscar();
   else if (!E.busca && !temCrit(critB())) $('bInfo').textContent = '';
