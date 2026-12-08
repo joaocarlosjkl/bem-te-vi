@@ -7,8 +7,13 @@ para o estado onde a foto foi tirada (Brasil).
 
 Você só confirma: um clique (ou `Enter`) por foto, ou uma sequência inteira de uma vez.
 
-> **Versão 1.0**, a primeira depois da fase de testes (Beta), já usada num acervo real.
-> Como com qualquer programa que mexe nos seus arquivos, mantenha uma cópia de segurança das fotos.
+> **Versão 2 Beta (de teste).** Instala ao lado da versão 1, com catálogo próprio, e traz:
+> outros grupos além das aves (mamíferos, répteis, anfíbios, peixes, insetos, aracnídeos, plantas,
+> fungos), como módulos que você adiciona em ⚙ Configurações; estrelas automáticas pela qualidade
+> da foto (botão direito na pasta → Classificar); e a espécie gravada pelo Bem-te-vi volta
+> confirmada quando a pasta é aberta de novo. As duas versões gravam nos mesmos `.xmp`:
+> para testar, use pastas de teste ou uma cópia das fotos.
+> A versão estável continua sendo a 1.x: https://github.com/joaocarlosjkl/bem-te-vi/releases/latest
 
 *Bird species suggestions for your photo folders (Brazil), confirmed by you and written as
 standard XMP tags. Runs locally on Windows. Interface in Portuguese.*
@@ -230,7 +235,7 @@ RAW e JPG intocados, tags e estrelas, caminhos com acento, busca.
 
 - Só Windows 10 ou 11 (64 bits). Linux e Mac: talvez no futuro.
 - Interface só em português; listas de espécies e locais só do Brasil.
-- Só aves. Outros grupos estão nos planos (veja abaixo).
+- Outros grupos além das aves: em teste nesta versão 2 Beta.
 - Roda no processador: identificar leva uns 2 a 3 segundos por foto (uma vez por pasta).
 - Ainda não grava tags nos vídeos.
 
@@ -238,9 +243,8 @@ RAW e JPG intocados, tags e estrelas, caminhos com acento, busca.
 
 O que está planejado para as próximas versões (sem data definida):
 
-- [ ] **Outros grupos além das aves**: identificar outros animais, plantas e também pessoas.
-- [ ] **Avaliação automática das imagens**: sugerir estrelas pela qualidade da foto (foco,
-  nitidez, exposição).
+- [x] **Outros grupos além das aves** (em teste na 2 Beta). Pessoas: nos planos.
+- [x] **Avaliação automática das imagens**: estrelas pela qualidade da foto (em teste na 2 Beta).
 - [ ] **Tags nos vídeos**: espécie, local e estrelas também nos vídeos.
 
 Sugestões são bem-vindas (veja Contato). Encontrou um problema? Abra uma *issue* aqui no

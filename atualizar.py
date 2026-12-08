@@ -23,8 +23,8 @@ PASTA = Path(tempfile.gettempdir()) / "Bem-te-vi" / "atualizacao"
 MARCA = re.compile(r"montagem:\s*(\d{8}-\d{4})(?:\s+versao:\s*([\w. ]+?))?\s*-->")
 # Linha de versões que esta cópia acompanha: só Releases cuja tag começa com LINHA (v1, v1.0.3...).
 # Pré-lançamentos (Beta) só valem se ACEITA_BETA. Assim a v1 nunca recebe a v2 Beta.
-LINHA = "v1"
-ACEITA_BETA = False
+LINHA = "v2"
+ACEITA_BETA = True
 
 
 def serve(rel: dict) -> bool:
