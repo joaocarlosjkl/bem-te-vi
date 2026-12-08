@@ -47,9 +47,11 @@ aside.sem-marc #rotSug,aside.sem-marc #sugestoes,aside.sem-marc #blocoRecentes,a
 .lat-aves{display:flex;flex-direction:column;min-height:0;flex:1}
 .lat-aves .no .cont{margin-left:auto}
 .lat-aves .rot2{font-size:11px;letter-spacing:.06em;color:var(--fraco);padding:12px 12px 4px}
-.lat-aves .abas-classe{display:flex;flex-wrap:wrap;gap:4px;padding:6px 8px 8px;border-bottom:1px solid var(--borda);margin-bottom:4px}
+.lat-aves .abas-classe{display:flex;flex-direction:column;gap:1px;padding:4px 6px 6px;border-bottom:1px solid var(--borda);margin-bottom:4px}
 .nivel{font-weight:400;color:var(--sub);font-size:.9em}
-.abas-classe button{font:inherit;font-size:12px;padding:3px 8px;border-radius:12px;border:1px solid var(--borda);background:transparent;color:var(--txt2);cursor:pointer}
+.abas-classe button{font:inherit;font-size:13px;display:flex;align-items:center;gap:6px;width:100%;text-align:left;padding:5px 8px;border-radius:6px;border:1px solid transparent;background:transparent;color:var(--txt2);cursor:pointer}
+.abas-classe button:hover{background:var(--btn)}
+.abas-classe button .cont{margin-left:auto;color:var(--fraco);font-size:12px}
 .abas-classe button.on{background:var(--verde-bg);border-color:var(--verde);color:var(--verde);font-weight:600}
 .lat-aves .rot3{font-size:12px;color:var(--sub);padding:8px 12px 2px;font-weight:600}
 /* Aba Aves: a tela de revisão ocupa o lugar das fotos */
@@ -1779,7 +1781,7 @@ function desenharArvAves() {
   const dicaEsp = e => e.cientifico && e.cientifico !== e.nome ? `${e.nome} (${e.cientifico})` : e.nome;
   // Animais: "Não identificados" em cima; depois as abas das classes; embaixo, o que é da classe escolhida
   const abasCl = classes.length > 1 ? `<div class="abas-classe">${classes.map(([g, n]) =>
-    `<button type="button" class="${g === revClasse ? 'on' : ''}" data-cl="${g}" title="${esc(GRUPO_NOME[g] || g)} (${n})">${iconeGrupo(g)} ${esc(GRUPO_NOME[g] || g)}</button>`).join('')}</div>` : '';
+    `<button type="button" class="${g === revClasse ? 'on' : ''}" data-cl="${g}" title="${esc(GRUPO_NOME[g] || g)}: ${n} marcação(ões)">${iconeGrupo(g)} ${esc(GRUPO_NOME[g] || g)}<span class="cont">${n}</span></button>`).join('')}</div>` : '';
   $('arvAves').innerHTML = vistas.filter(([k]) => k === 'naoid').map(([k, v]) => no(k, v.t, c[k], v.d)).join('') + abasCl
     + vistas.filter(([k]) => k !== 'naoid').map(([k, v]) => no(k, v.t, c[k], v.d)).join('')
     + `<div class="rot2">CONFIRMADAS (${esp.reduce((s, e) => s + e.n, 0)})</div>`
