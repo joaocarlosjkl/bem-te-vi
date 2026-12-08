@@ -535,6 +535,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     <div style="padding:0 12px 8px"><input class="campo campo-peq" id="buscaPasta" type="search" placeholder="Buscar pasta pelo nome…" autocomplete="off"></div>
     <div class="arvore" id="arvore"></div>
     <div class="lat-job" id="latJob" hidden></div>
+    <div class="lat-job" id="latCl" hidden></div>
   </nav>
   <div class="conteudo">
   <div class="barra-busca" id="barraBusca">
@@ -828,6 +829,11 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     <b>Ao confirmar</b>
     <div class="cfg-opcoes"><label><input type="checkbox" id="cfgAvancar"> Ir para a próxima foto pendente</label></div>
     <div class="ajuda" style="margin-top:6px">Desligado: fica na mesma foto. Com “Só pendentes” ligado, a foto confirmada sai da lista e aparece a próxima.</div>
+  </div>
+  <div class="cfg-grupo" style="margin-top:12px">
+    <b>Estrelas automáticas (⭐ Classificar)</b>
+    <div class="cfg-opcoes"><label><input type="checkbox" id="cfgPrimeiro"> 1º registro de cada espécie nunca fica com nota baixa</label></div>
+    <div class="ajuda" style="margin-top:6px">Recomendado ligar só depois que todo o seu acervo estiver no Bem-te-vi: antes disso, quase toda espécie parece nova. Espécie rara no estado fica sempre com ★★★ ou mais.</div>
   </div>
   <div class="cfg-grupo" style="margin-top:12px">
     <b>Ao deletar fotos</b>
@@ -1462,6 +1468,7 @@ $('arvore').addEventListener('contextmenu', async e => {
     itens.push(['tudo', soSub ? '♻️ Refazer a identificação (abra a subpasta)' : `♻️ Refazer a identificação…${fila}`, ocupada || soSub]);
     const np = E.busca ? 0 : (E.fotos || []).filter(x => !x.decisao && !x.erro).length;
     itens.push(['todas', np ? `✅ Confirmar todas as ${np} pendentes…` : '✅ Confirmar todas as pendentes (nenhuma)', !np]);
+    if (!E.busca) itens.push(['classificar', CL && CL.rodando ? '⭐ Classificando…' : '⭐ Classificar…', !!(CL && CL.rodando)]);
   }
   if (!E.busca && (nf || E.identificada || E.tem_sub)) itens.push(['local', `📍 Local: ${rotuloLocalPasta()}…`, false]);
   if (nf && !(E.subpastas && !E.busca && !E.fotos_proprias)) itens.push(['renomear', '✏️ Renomear fotos…', rodando && jobAqui()]);  // renomeia as fotos soltas da pasta aberta
@@ -1498,6 +1505,7 @@ $('menuPasta').addEventListener('click', async e => {
   else if (a === 'nova_pasta') novaPasta(c);
   else if (a === 'colar') colarNaPasta(c);
   else if (a === 'todas') confirmarTodas();
+  else if (a === 'classificar') abrirClassificar();
   else if (a === 'tirar') {
     if (await perguntar('Remover esta pasta do Bem-te-vi?', `<b>${esc(c)}</b><br><br>Ela e as subpastas saem do menu. <b>Nenhuma foto é apagada</b>, nem o que o Bem-te-vi já sabe delas: dá para adicionar de novo depois com “+ Adicionar pasta”.`, 'Remover')) {
       Object.assign(C, await api('/api/raiz', { acao: 'remover', caminho: c }));
@@ -1505,6 +1513,75 @@ $('menuPasta').addEventListener('click', async e => {
     }
   }
 });
+
+/* ---------- ⭐ Classificar: estrelas pela qualidade da ave (nitidez, luz, tamanho); classificar.py ---------- */
+let CL = null, timerCl = null;
+const rotEstrelas = n => n ? '★'.repeat(n) : 'Sem estrela';
+async function abrirClassificar() {
+  msg('Contando as estrelas…');
+  const r = await api('/api/classificar', { acao: 'contar' });
+  if (!r.ok) { msg(r.erro || 'Erro', 'erro'); return; }
+  $('toast').classList.remove('ver');
+  const html = `<p style="margin:0 0 4px">Quais fotos classificar?</p>
+    <label style="display:block;margin-bottom:2px"><input type="checkbox" id="clTodas"> <b>Todas</b></label>
+    <div class="cfg-opcoes" id="clNiveis" style="flex-direction:column;gap:0;padding-left:20px">${r.niveis.map((q, n) => `<label><input type="checkbox" value="${n}" ${n === 0 && q ? 'checked' : ''} ${q ? '' : 'disabled'}> ${rotEstrelas(n)} (${q})</label>`).join('')}</div>
+    <p class="ajuda" style="margin:12px 0 0">A nota vem da nitidez, da luz e do tamanho da ave. Foto muito ruim fica sem estrela (provável descarte). Espécie rara no estado${lerLS('bemtevi.primeiroRegistro', false) ? ' ou 1º registro' : ''} fica com ★★★ ou mais.${gravarAuto ? ' As estrelas vão direto para as fotos.' : ''}</p>`;
+  const resp = perguntar('⭐ Classificar', html, 'Classificar');
+  const todas = $('clTodas'), caixas = [...document.querySelectorAll('#clNiveis input:not(:disabled)')];
+  const marcarTodas = () => { const k = caixas.filter(i => i.checked).length; todas.checked = k === caixas.length && k > 0; todas.indeterminate = k > 0 && k < caixas.length; };
+  todas.disabled = !caixas.length;
+  todas.onchange = () => { caixas.forEach(i => { i.checked = todas.checked; }); marcarTodas(); };
+  caixas.forEach(i => { i.onchange = marcarTodas; });
+  marcarTodas();
+  if (!await resp) return;
+  const niveis = [...document.querySelectorAll('#clNiveis input:checked')].map(i => +i.value);
+  if (!niveis.length) { msg('Nenhuma opção marcada.', 'erro'); return; }
+  const s = await api('/api/classificar', { acao: 'iniciar', niveis, gravar: gravarAuto, primeiro: lerLS('bemtevi.primeiroRegistro', false) });
+  if (!s.ok) { msg(s.erro || 'Erro', 'erro'); return; }
+  CL = s.job; desenharCl(); vigiarCl();
+}
+// Barra no canto de baixo do menu de pastas, igual à da identificação; ao terminar fica o resumo por alguns segundos
+let timerClFim = null;
+function desenharCl() {
+  const j = CL, el = $('latCl');
+  clearTimeout(timerClFim);
+  if (!j) { el.hidden = true; return; }
+  el.hidden = false;
+  if (j.rodando) {
+    const p = j.total ? Math.round(100 * j.feitas / j.total) : 2;
+    el.innerHTML = `<div>⭐ Classificando <b>${esc(nomeDe(j.pasta))}</b>: ${j.total ? `${j.feitas}/${j.total}` : '…'}</div><div class="barra-prog"><div style="width:${p}%"></div></div><div><button type="button" class="bt bt-peq" id="btPararCl"${j.parar ? ' disabled' : ''}>${j.parar ? 'Parando…' : 'Parar'}</button></div>`;
+    return;
+  }
+  el.innerHTML = `<div>${j.erro ? '⚠ Erro ao classificar' : '⭐ Classificada'}: <b>${esc(nomeDe(j.pasta))}</b> (${j.classificadas || 0} foto(s))</div>`;
+  timerClFim = setTimeout(() => { el.hidden = true; }, 8000);
+}
+document.addEventListener('click', async e => {
+  if (!e.target.closest('#btPararCl')) return;
+  await api('/api/classificar', { acao: 'parar' });
+  if (CL) { CL.parar = true; desenharCl(); }
+});
+function vigiarCl() { clearTimeout(timerCl); timerCl = setTimeout(verCl, 600); }
+async function verCl() {
+  let r;
+  try { r = await api('/api/classificar', { acao: 'estado' }); } catch { return; }
+  const j = r.job;
+  if (!j) return;
+  CL = j;
+  desenharCl();
+  if (j.rodando) { vigiarCl(); return; }
+  const por = j.estrelas || {};
+  if (E && E.identificada && E.fotos.length && !E.busca && mesma(E.pasta, j.pasta)) {
+    (E.todas || E.fotos).forEach(f => { if (por[f.arquivo] != null) f.estrelas = por[f.arquivo]; });
+    if (j.pendentes_gravar != null) E.pendentes_gravar = j.pendentes_gravar;
+    desenharEstrelas();
+    if (modo === 'grade') atualizarGrade();
+    pintarFila(); desenharGravar();
+    if (gravarAuto && j.mudaram) vigiarGravacao();
+  }
+  if (j.erro) { msg('Não deu para classificar: ' + j.erro, 'erro'); return; }
+  const cont = [5, 4, 3, 2, 1, 0].map(n => [n, Object.values(por).filter(x => x === n).length]).filter(x => x[1]);
+  msg(`⭐ ${j.classificadas} foto(s) classificada(s)` + (cont.length ? ': ' + cont.map(([n, q]) => n ? `${n}★ ${q}` : `sem estrela (descarte?) ${q}`).join(' · ') : '.'), 'ok');
+}
 
 /* ---------- Colar: os arquivos copiados (Ctrl+C no Explorer ou "Copiar a foto") vão para a pasta ---------- */
 let colando = false;
@@ -2812,6 +2889,10 @@ async function inicio() {
   desenharArvore();
   desenharJob();
   if (JOB && JOB.rodando) vigiarJob();
+  try {  // ⭐ Classificar rodando (tela recarregada): a barra volta
+    const c = await api('/api/classificar', { acao: 'estado' });
+    if (c.job && c.job.rodando) { CL = c.job; desenharCl(); vigiarCl(); }
+  } catch {}
 }
 
 /* ---------- Sequências ---------- */
@@ -4210,6 +4291,7 @@ $('btConfig').onclick = () => {
   $('cfgBoasVindas').checked = querBoasVindas();
   $('cfgGravar').checked = gravarAuto;
   $('cfgAvancar').checked = avancarAoConfirmar;
+  $('cfgPrimeiro').checked = lerLS('bemtevi.primeiroRegistro', false);
   for (const r of document.querySelectorAll('#cfgDel input')) r.checked = r.value === delDestino();
   $('cfgDelPerguntar').checked = delPerguntar();
   $('dlgConfig').showModal();
@@ -4250,6 +4332,7 @@ $('cfgModulos').addEventListener('click', async e => {
 });
 $('cfgTema').addEventListener('change', e => { tema = e.target.value; salvarLS('bemtevi.tema', tema); aplicarTema(); });
 $('cfgGravar').addEventListener('change', e => { gravarAuto = e.target.checked; salvarLS('bemtevi.gravarSozinho', gravarAuto); desenharGravar(); });
+$('cfgPrimeiro').addEventListener('change', e => salvarLS('bemtevi.primeiroRegistro', e.target.checked));
 $('cfgAvancar').addEventListener('change', e => { avancarAoConfirmar = e.target.checked; salvarLS('bemtevi.avancar', avancarAoConfirmar); });
 $('cfgDel').addEventListener('change', e => salvarLS('bemtevi.delDestino', e.target.value));
 $('cfgDelPerguntar').addEventListener('change', e => salvarLS('bemtevi.delPerguntar', e.target.checked));
