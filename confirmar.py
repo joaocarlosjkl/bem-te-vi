@@ -562,6 +562,11 @@ class Pasta:
         self.saida = catalogo.pasta_dados(self.pasta).resolve()
         self.tax = tax
         self.resultados = ler_json(self.saida / "resultados.json", None)
+        if self.resultados and any(g != "aves" for g in self.resultados.get("grupos") or []):
+            import regioes  # nomes em português dos outros grupos (pastas identificadas antes deles)
+
+            regioes.completar_nomes(self.resultados.get("fotos"))
+            regioes.completar_nomes(self.resultados.get("sequencias"))
         self.arq_dec = self.saida / "confirmacoes.json"
         self.arq_grav = self.saida / "gravadas.json"
         self.decisoes = ler_json(self.arq_dec, {})
@@ -2552,6 +2557,9 @@ class Catalogo:
                 import bioclip_grupos
 
                 bioclip_grupos.preparar(g)
+                import regioes  # lista do Brasil do grupo (as dos estados vêm quando forem usadas)
+
+                regioes.preparar(g)
                 if not (AQUI / "yoloe-11l-seg-pf.pt").exists():  # detector dos outros grupos (uma vez só)
                     import urllib.request
 

@@ -27,9 +27,16 @@ Learning*. NeurIPS 2025. https://arxiv.org/abs/2505.23883
   Clements, J. F., P. C. Rasmussen, T. S. Schulenberg, M. J. Iliff, J. A. Gerbracht, D. Lepage,
   A. Spencer, S. M. Billerman, B. L. Sullivan, M. Smith e C. L. Wood. *The eBird/Clements
   checklist of Birds of the World*. https://www.birds.cornell.edu/clementschecklist/download/
-- **GBIF** (Global Biodiversity Information Facility): ocorrências de aves por estado, usadas
-  para montar as listas de espécies esperadas. Fonte: [GBIF.org](https://www.gbif.org). Os
-  registros vêm de muitas instituições, cada uma com a sua licença (CC0, CC BY ou CC BY-NC).
+- **GBIF** (Global Biodiversity Information Facility): ocorrências de aves e, nos módulos, dos
+  outros animais por estado, usadas para montar as listas de espécies esperadas. Fonte:
+  [GBIF.org](https://www.gbif.org). Os registros vêm de muitas instituições, cada uma com a sua
+  licença (CC0, CC BY ou CC BY-NC).
+- **Flora e Funga do Brasil** (Jardim Botânico do Rio de Janeiro): estados onde ocorre cada
+  espécie de planta e de fungo e os nomes populares, nos módulos Plantas e Fungos. Licença
+  CC BY. Fonte: Flora e Funga do Brasil, Jardim Botânico do Rio de Janeiro,
+  https://floradobrasil.jbrj.gov.br
+- **Wikidata**: nomes populares em português dos outros animais (módulos). Licença CC0.
+  Fonte: https://www.wikidata.org
 - **IBGE**: lista de municípios e malha municipal (para transformar GPS em cidade). Dados
   públicos abertos (Lei 12.527/2011). Fonte: IBGE, https://servicodados.ibge.gov.br
 

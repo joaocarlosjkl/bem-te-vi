@@ -16,6 +16,7 @@ import numpy as np
 
 from bioclip_aves import REVISAO, URL, _pedaco
 from grupos import GRUPOS, grupo_do_taxon
+from regioes import nome_popular
 
 PASTA = Path(__file__).parent / "dados_grupos"
 CACHE_HF = (Path.home() / ".cache" / "huggingface" / "hub" / "datasets--imageomics--TreeOfLife-200M" / "snapshots"
@@ -124,12 +125,13 @@ def buscar(q: str, limite: int = 10) -> list[dict]:
     def item(l, nivel=None):
         nome, g, r, c, o, f, comum = l.split("|")
         ge = nome.split(" ")[0]
-        d = {"cientifico": nome, "nome": nome, "nome_en": comum, "nome_pt": False,
+        pt = nome_popular(nome)
+        d = {"cientifico": nome, "nome": pt or nome, "nome_en": comum, "nome_pt": bool(pt),
              "grupo": g, "reino": r, "classe": c, "ordem": o, "familia": f, "genero": ge}
         if nivel:
             corta = {"genero": (), "familia": ("genero",), "ordem": ("genero", "familia")}[nivel]
             v = {"genero": ge, "familia": f, "ordem": o}[nivel]
-            d.update({k: "" for k in corta}, cientifico=v, nome=v, nome_en="", nivel=nivel)
+            d.update({k: "" for k in corta}, cientifico=v, nome=v, nome_en="", nome_pt=False, nivel=nivel)
         return d
 
     ql = q.lower()
@@ -142,6 +144,17 @@ def buscar(q: str, limite: int = 10) -> list[dict]:
         out.append(item(m.group(1)))
         if len(out) >= limite:
             break
+    if len(out) < limite:  # pelo nome em português (começo do nome primeiro)
+        from regioes import nomes_por_texto
+
+        ja = {d["cientifico"] for d in out}
+        for b in nomes_por_texto(q, limite):
+            m = re.search(NL + "(" + re.escape(b) + "[|][^" + NL + "]*)", texto)
+            if m and b not in ja:
+                out.append(item(m.group(1)))
+                ja.add(b)
+                if len(out) >= limite:
+                    break
     return out
 
 
@@ -153,7 +166,10 @@ class Classificador:
 
     PEDACO = 50_000
 
-    def __init__(self, clf, grupos: list[str]):
+    def __init__(self, clf, grupos: list[str], uf: str | None = None, limiar: float = 0.05,
+                 conf_fora: float = 0.80):
+        """`uf`: estado das fotos (listas do estado -> Brasil -> todas, como nas aves; ver regioes.py).
+        `limiar`: a lista vale se as espécies dela somarem pelo menos isso das chances do grupo."""
         import torch
 
         self.torch = torch
@@ -174,6 +190,23 @@ class Classificador:
             self.nomes += n
             self.grupo_de += [g] * len(n)
         self.escala = float(clf.model.logit_scale.detach().exp())
+        self.limiar, self.conf_fora = limiar, conf_fora
+        self.ultimo = {"lista": None, "alerta_fora": None}  # da última sugestão (lista usada, aviso)
+        self.listas = {}  # grupo -> [(rótulo, posições na lista geral)]
+        import regioes
+
+        ini = 0
+        for g, m in zip(self.grupos, self.mats):
+            n = m.shape[1]
+            if g != "aves" and regioes.tem_lista(g):
+                binomios = [f"{t[5]} {t[6]}" if len(t) > 6 else "" for t, _ in self.nomes[ini:ini + n]]
+                for rotulo, u in ([(uf.upper(), uf)] if uf else []) + [("Brasil", None)]:
+                    conj = regioes.lista(g, u)
+                    pos = [ini + i for i, b in enumerate(binomios) if b in conj]
+                    if pos:
+                        self.listas.setdefault(g, []).append((rotulo, torch.tensor(pos)))
+                        print(f"  Lista de {GRUPOS[g]['nome'].lower()} pronta: {rotulo} ({len(pos)} espécies)")
+            ini += n
 
     def __bool__(self):
         return any(g != "aves" for g in self.grupos)
@@ -225,13 +258,38 @@ class Classificador:
         # Certeza do grupo: parte das probabilidades (fora as aves) que ficou nele. Baixa = "Não identificados"
         bruto = {x: float(p[i:j].sum()) for x, (i, j, _) in massas.items()}
         certeza = bruto[g] / (sum(bruto.values()) or 1)
-        top = p[a:b].topk(min(k, b - a))
+        q, self.ultimo = self._na_lista(p, g, a, b)
+        top = q[a:b].topk(min(k, b - a))
         out = [dict(self.item(a + int(i), float(s)), certeza_grupo=round(certeza, 3))
                for s, i in zip(top.values, top.indices)]
-        parcial = self.parcial(p, a, b, float(top.values[0]) if len(top.values) else 0.0)
+        parcial = self.parcial(q, a, b, float(top.values[0]) if len(top.values) else 0.0)
         if parcial:
             out.append(dict(parcial, certeza_grupo=round(certeza, 3)))
         return out
+
+    def _na_lista(self, p, g: str, a: int, b: int):
+        """Como nas aves: a lista do estado vale se as espécies dela somarem pelo menos `limiar` das chances
+        do grupo; senão a do Brasil; senão todas ("fora do esperado"). Dentro da lista as chances são
+        reescaladas para somar o mesmo que o grupo inteiro. Espécie de fora da lista com chance muito alta:
+        aviso (raridade?)."""
+        listas = self.listas.get(g)
+        if not listas:
+            return p, {"lista": None, "alerta_fora": None}
+        tot = float(p[a:b].sum()) or 1e-12
+        rotulo, pos = "fora do esperado", None
+        for r, idx in listas:
+            if float(p[idx].sum()) >= self.limiar * tot:
+                rotulo, pos = r, idx
+                break
+        if pos is None:
+            return p, {"lista": rotulo, "alerta_fora": None}
+        q = self.torch.zeros_like(p)
+        q[pos] = p[pos] * (tot / float(p[pos].sum()))
+        alerta = None
+        j = a + int(p[a:b].argmax())
+        if float(q[j]) == 0 and float(p[j]) / tot >= self.conf_fora:
+            alerta = self.item(j, float(p[j]))
+        return q, {"lista": rotulo, "alerta_fora": alerta}
 
     # IDENTIFICAÇÃO PARCIAL: sem certeza da espécie, o nível mais fundo (gênero > família > ordem) em que a soma
     # das probabilidades das espécies dele passa de PARCIAL_MIN vira uma opção a mais ("Gênero Nymphaea 73%").
@@ -271,7 +329,8 @@ class Classificador:
         cientifico = f"{genero} {epiteto}".strip()
         from grupos import REINO_IGUAL
 
-        return {"cientifico": cientifico, "nome": cientifico, "nome_en": comum, "nome_pt": False, "score": score,
+        pt = nome_popular(cientifico)
+        return {"cientifico": cientifico, "nome": pt or cientifico, "nome_en": comum, "nome_pt": bool(pt), "score": score,
                 "grupo": self.grupo_de[j], "reino": REINO_IGUAL.get(reino, reino), "filo": filo, "classe": classe,
                 "ordem": ordem, "familia": familia, "genero": genero}
 

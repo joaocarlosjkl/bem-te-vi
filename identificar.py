@@ -495,7 +495,9 @@ def main():
 
     sugestor = Sugestor(classificador(),  # BioCLIP 2 só com as aves (ver bioclip_aves.py)
                         listas, args.limiar_lista, args.conf_fora)
-    geral = bioclip_grupos.Classificador(sugestor.clf, (["aves"] if com_aves else []) + outros) if outros else None
+    geral = bioclip_grupos.Classificador(sugestor.clf, (["aves"] if com_aves else []) + outros,
+                                         local["uf"] if local else None, args.limiar_lista,
+                                         args.conf_fora) if outros else None
     print(f"Procurando: {', '.join(GRUPOS[g]['nome'] for g in ([g for g in grupos_pedidos if g == 'aves'] + outros))}.")
 
     # Memória: as fotos que o usuário já confirmou ajudam a sugerir (ver memoria.py)
@@ -598,9 +600,9 @@ def main():
                                  "lista": s_k["lista"], "alerta_fora": al, "sugestoes": top_k})
                 else:
                     top_k = geral.sugerir(m["vetor"], args.top, ROTULOS_DETECTOR.get(m["rot"]))
-                    s_k = {"eh_ave": None, "lista": None, "massa_lista": 0.0, "alerta_fora": None}
+                    s_k = {"eh_ave": None, "massa_lista": 0.0, **geral.ultimo}  # lista usada (estado/Brasil)
                     aves.append({"caixa": pct_caixa(m["caixa"]), "recorte": f"recortes/{arq_k.name}", "conf": m["conf"],
-                                 "lista": None, "alerta_fora": None, "sugestoes": top_k,
+                                 **geral.ultimo, "sugestoes": top_k,
                                  "grupo": top_k[0]["grupo"] if top_k else None, "detector": m["rot"]})
                 if k == 1:
                     s, top, alerta = s_k, top_k, aves[0]["alerta_fora"]
@@ -701,8 +703,8 @@ def main():
         if len(itens) >= 2 and not ps and geral:  # outro grupo (planta...): média das probabilidades das fotos
             vs = [v for r, _, v in itens if v is not None and (r.get("aves") or [{}])[0].get("grupo")]
             if len(vs) >= 2:
-                seqs[str(g)] = {"fotos": [r["arquivo"] for r, _, _ in itens], "lista": None, "alerta_fora": None,
-                                "sugestoes": geral.sugerir(vs, args.top)}
+                sug = geral.sugerir(vs, args.top)
+                seqs[str(g)] = {"fotos": [r["arquivo"] for r, _, _ in itens], **geral.ultimo, "sugestoes": sug}
             continue
         if len(itens) < 2 or not ps:
             continue
@@ -796,7 +798,8 @@ def acrescentar_grupos(args, checar_pausa):
     ids = [i for i, n in detector.names.items() if ROTULOS_DETECTOR.get(n) in novos]
     from bioclip_aves import classificador
 
-    geral = bioclip_grupos.Classificador(classificador(), novos)
+    uf = (res.get("local") or {}).get("uf")
+    geral = bioclip_grupos.Classificador(classificador(), novos, uf, args.limiar_lista, args.conf_fora)
     pasta_recortes = args.saida / "recortes"
     pasta_recortes.mkdir(parents=True, exist_ok=True)
     fotos = [f for f in res["fotos"] if "erro" not in f and Path(f["caminho"]).is_file()]
@@ -815,23 +818,23 @@ def acrescentar_grupos(args, checar_pausa):
                 v = geral.vetor(rec)
                 top = geral.sugerir(v, args.top, ROTULOS_DETECTOR.get(rot))
                 if top and top[0]["grupo"] in novos:
-                    novas.append((rec, cf, cx, rot, top))
+                    novas.append((rec, cf, cx, rot, top, dict(geral.ultimo)))
             if not novas:
                 print(f"[{n}/{len(fotos)}] {f['arquivo']}: nada novo {time.time() - t0:.1f}s")
                 continue
             base = [] if vazia else aves
-            for k, (rec, cf, cx, rot, top) in enumerate(novas, len(base) + 1):
+            for k, (rec, cf, cx, rot, top, ult) in enumerate(novas, len(base) + 1):
                 rec.thumbnail((1024, 1024))
                 nome = f"{Path(f['arquivo']).stem}.jpg" if k == 1 else f"{Path(f['arquivo']).stem}_ave{k}.jpg"
                 rec.save(pasta_recortes / nome, quality=90)
                 caixa = [round(cx[0] / img.width, 4), round(cx[1] / img.height, 4),
                          round(cx[2] / img.width, 4), round(cx[3] / img.height, 4)]
-                base.append({"caixa": caixa, "recorte": f"recortes/{nome}", "conf": cf, "lista": None,
-                             "alerta_fora": None, "sugestoes": top, "grupo": top[0]["grupo"], "detector": rot})
+                base.append({"caixa": caixa, "recorte": f"recortes/{nome}", "conf": cf, **ult,
+                             "sugestoes": top, "grupo": top[0]["grupo"], "detector": rot})
             f["aves"] = base
             if vazia:  # os campos de cima repetem a 1ª marcação
                 f.update(caixa=base[0]["caixa"], recorte=base[0]["recorte"], conf_deteccao=base[0]["conf"],
-                         sugestoes=base[0]["sugestoes"], alerta_fora=None, lista=None)
+                         sugestoes=base[0]["sugestoes"], alerta_fora=base[0]["alerta_fora"], lista=base[0]["lista"])
             print(f"[{n}/{len(fotos)}] {f['arquivo']}: + " + ", ".join(t[4][0]["nome"] for t in novas)
                   + f" {time.time() - t0:.1f}s")
         except Exception as e:  # uma foto com problema não derruba o lote

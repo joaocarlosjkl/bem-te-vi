@@ -4261,7 +4261,7 @@ function fecharBusca() { $('listaBusca').hidden = true; resultadosBusca = []; at
 function escolherBusca(i) {
   const t = resultadosBusca[i];
   if (!t) return;
-  const o = { ...t, nome_pt: !t.grupo || t.grupo === 'aves' };
+  const o = { ...t, nome_pt: !t.grupo || t.grupo === 'aves' || !!t.nome_pt };
   buscadas = [{ ...o, em: agora() }, ...buscadas.filter(b => b.cientifico !== o.cientifico)].slice(0, 10);
   escolher(o);
   $('busca').value = `${maiusc(t.nome)} (${t.cientifico})`;

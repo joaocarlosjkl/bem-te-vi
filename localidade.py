@@ -210,8 +210,37 @@ def local_do_nome(nomes: list[str]) -> dict | None:
 
 
 def _get_json(url: str):
-    with urllib.request.urlopen(url, timeout=60) as r:
-        return json.load(r)
+    import time
+    import urllib.error
+
+    for tentativa in range(6):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Bem-te-vi"}),
+                                        timeout=120) as r:
+                return json.load(r)
+        except urllib.error.HTTPError as e:
+            if e.code != 429 or tentativa == 5:  # 429 = o GBIF pediu para ir mais devagar
+                raise
+            time.sleep(2 ** tentativa)
+
+
+FACET_PAGINA = 1000   # o GBIF manda no máximo 1.000 itens por vez num "facet"...
+FACET_FIM = 10000     # ...e só até a posição 10.000
+
+
+def facet(params: dict, campo: str) -> tuple[dict, bool]:
+    """Todas as entradas do facet `campo` de uma busca de registros, de 1.000 em 1.000.
+    Devolve ({nome: registros}, completo); completo=False se passou do limite do GBIF."""
+    out: dict = {}
+    for pos in range(0, FACET_FIM + 1, FACET_PAGINA):
+        q = {**params, "limit": 0, "facet": campo, "facetLimit": FACET_PAGINA, "facetOffset": pos}
+        dados = _get_json(f"{API}/occurrence/search?{urllib.parse.urlencode(q, doseq=True)}")
+        itens = dados["facets"][0]["counts"] if dados.get("facets") else []
+        for c in itens:
+            out[c["name"]] = out.get(c["name"], 0) + c["count"]
+        if len(itens) < FACET_PAGINA:
+            return out, True
+    return out, False
 
 
 def _nomes_das_chaves(chaves: list[int]) -> dict[int, str]:
@@ -237,16 +266,27 @@ def _nomes_das_chaves(chaves: list[int]) -> dict[int, str]:
 
 
 def _baixar(filtro: dict, destino: Path):
-    params = {"classKey": CLASSE_AVES, "limit": 0, "facet": "speciesKey", "facetLimit": 10000, **filtro}
-    dados = _get_json(f"{API}/occurrence/search?{urllib.parse.urlencode(params)}")
-    contagens = {int(c["name"]): c["count"] for c in dados["facets"][0]["counts"]}
+    contagens, _ = facet({"classKey": CLASSE_AVES, **filtro}, "speciesKey")
+    contagens = {int(k): c for k, c in contagens.items()}
     nomes = _nomes_das_chaves(list(contagens))
     with open(destino, "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f, delimiter=";")
-        w.writerow(["especie", "registros"])
+        w.writerow(["especie", "registros", LISTA_COMPLETA])
         for k, n in sorted(contagens.items(), key=lambda kv: -kv[1]):
             if k in nomes:
                 w.writerow([nomes[k], n])
+
+
+LISTA_COMPLETA = "completa"  # 3ª coluna do cabeçalho das listas baixadas com todas as páginas
+
+
+def _cortada(arq: Path) -> bool:
+    """Lista antiga que pode ter parado nas 1.000 espécies (o GBIF mudou o limite): sem a marca de
+    completa e com perto de 1.000 linhas (as que têm bem menos estão inteiras)."""
+    with open(arq, encoding="utf-8") as f:
+        if LISTA_COMPLETA in f.readline():
+            return False
+        return sum(1 for _ in f) >= 900
 
 
 def carregar_lista(uf: str | None, min_registros: int) -> set[str]:
@@ -262,6 +302,19 @@ def carregar_lista(uf: str | None, min_registros: int) -> set[str]:
         destino = PASTA_DADOS / "gbif_aves_BR.csv"
         filtro = {"country": "BR"}
 
+    if destino.exists() and _cortada(destino):
+        # Lista baixada quando o GBIF passou a mandar só 1.000 espécies por vez: baixa de novo
+        # (sem internet, fica a que já existe)
+        velha = destino.with_suffix(".cortada")
+        destino.replace(velha)
+        print(f"Atualizando a lista de aves {'de ' + uf if uf else 'do Brasil'} (estava incompleta)...")
+        try:
+            _baixar(filtro, destino)
+            velha.unlink(missing_ok=True)
+        except Exception as e:
+            destino.unlink(missing_ok=True)
+            velha.replace(destino)
+            print(f"  Não consegui baixar ({e}); seguindo com a lista antiga.")
     if not destino.exists():
         print(f"Baixando lista de aves {'de ' + uf if uf else 'do Brasil'} do GBIF (uma vez só)...")
         try:

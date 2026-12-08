@@ -1196,6 +1196,41 @@ def tags_de_outros_grupos_e_grupo_do_taxon(d: Path):
     assert o[-1] == "Biota|Animalia|Mammalia|Primates", o
 
 
+@teste
+def outros_grupos_lista_do_estado_depois_brasil(d: Path):
+    """Outros grupos seguem a ordem das aves: lista do estado -> Brasil -> todas ("fora do esperado");
+    dentro da lista as chances somam o mesmo que o grupo; espécie de fora muito provável vira aviso.
+    Nomes do GBIF viram binômio (autor, subespécie e gênero sozinho não contam)."""
+    import torch
+    import regioes
+    from bioclip_grupos import Classificador
+
+    b = regioes.binomio
+    assert b("Tapirira guianensis Aubl.") == "Tapirira guianensis"
+    assert b("Myrcia DC. ex Guill.") is None and b("Rubiaceae") is None
+    assert b("Equus ferus caballus L.") == "Equus ferus" and b("Salix x rubens") is None
+    c = Classificador.__new__(Classificador)
+    c.torch, c.limiar, c.conf_fora = torch, 0.05, 0.80
+    c.nomes = [[["Plantae", "", "", "", "", "G", f"e{i}"], ""] for i in range(6)]
+    c.grupo_de = ["plantas"] * 6
+    c.listas = {"plantas": [("MG", torch.tensor([1])), ("Brasil", torch.tensor([1, 2, 3]))]}
+    p = torch.tensor([0.0, 0.5, 0.2, 0.1, 0.1, 0.1])  # posição 0 = outro grupo
+    q, info = c._na_lista(p, "plantas", 1, 6)
+    assert info["lista"] == "MG" and abs(float(q[1:6].sum()) - 1.0) < 1e-6 and float(q[2]) == 0, (q, info)
+    p = torch.tensor([0.0, 0.01, 0.3, 0.2, 0.0, 0.49])  # MG com 1% -> Brasil
+    q, info = c._na_lista(p, "plantas", 1, 6)
+    assert info["lista"] == "Brasil" and float(q[5]) == 0 and float(q[2]) > 0.3, (q, info)
+    p = torch.tensor([0.0, 0.0, 0.01, 0.01, 0.0, 0.98])  # nenhuma lista -> todas, sem aviso
+    q, info = c._na_lista(p, "plantas", 1, 6)
+    assert info["lista"] == "fora do esperado" and torch.equal(q, p) and info["alerta_fora"] is None
+    p = torch.tensor([0.0, 0.1, 0.0, 0.0, 0.0, 0.9])  # MG passa do limiar, mas a de fora tem 90%: aviso
+    q, info = c._na_lista(p, "plantas", 1, 6)
+    assert info["lista"] == "MG" and info["alerta_fora"] and info["alerta_fora"]["cientifico"] == "G e5", info
+    c.listas = {}
+    q, info = c._na_lista(p, "plantas", 1, 6)  # grupo sem lista: como antes
+    assert torch.equal(q, p) and info["lista"] is None
+
+
 def main():
     print("Bem-te-vi: testes rápidos")
     res = rodar()
