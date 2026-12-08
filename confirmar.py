@@ -1438,7 +1438,7 @@ class Catalogo:
 
     def info(self):
         return {"raizes": catalogo.raizes(self.config), "atual": self.atual.pasta if self.atual else None,
-                "job": self.estado_job(), "versao": VERSAO, "montagem": atualizar.data_legivel(atualizar.montagem()), "ultimo_local": self.config.get("ultimo_local"),
+                "job": self.estado_job(), "versao": VERSAO, "sistema": "linux" if sistema.LINUX else "windows", "montagem": atualizar.data_legivel(atualizar.montagem()), "ultimo_local": self.config.get("ultimo_local"),
                 "ultimo_texto_renomear": self.config.get("ultimo_texto_renomear", ""),
                 "desmembradas": self._desmembradas()}
 

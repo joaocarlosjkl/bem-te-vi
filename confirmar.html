@@ -465,7 +465,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
 <body>
 <div class="app">
   <header>
-    <div class="titulo">Bem-te-vi: catálogo de fotos <span class="versao-cab" id="versaoCab" title="Versão do programa"></span></div>
+    <div class="titulo">Bem-te-vi: catálogo de fotos <span id="pinguim" title="Versão para Linux" hidden>🐧</span> <span class="versao-cab" id="versaoCab" title="Versão do programa"></span></div>
     <div class="pasta" id="pasta"></div>
     <div class="tax-cab" id="taxCab" aria-label="Classificação da ave da foto"></div>
     <div class="sub" id="contador"></div>
@@ -2616,6 +2616,7 @@ function vigiarJob() {
 async function inicio() {
   C = await api('/api/catalogo');
   $('versaoCab').textContent = C.versao || '';
+  $('pinguim').hidden = C.sistema !== 'linux';  // 🐧 só na versão para Linux
   document.title = `Bem-te-vi ${C.versao || ''}`.trim();
   boasVindasAoAbrir();
   JOB = C.job;
