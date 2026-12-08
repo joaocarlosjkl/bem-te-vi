@@ -36,6 +36,9 @@ if (Path(__file__).parent / "python").is_dir():
 
 from PIL import Image
 
+# O ultralytics instala pacotes sozinho quando acha que falta algum: aqui nunca (o ambiente é o do programa)
+os.environ.setdefault("YOLO_AUTOINSTALL", "False")
+
 from catalogo import EXT_JPG, EXT_RAW, pasta_dados
 COCO_BIRD = 14  # índice da classe "bird" no COCO
 ROTACAO_RAW = {3: 180, 5: 90, 6: 270}  # rawpy sizes.flip -> graus (sentido anti-horário do PIL)
@@ -136,6 +139,51 @@ def recortar_aves(detector, img: Image.Image, conf_min: float, conf_extra: float
         x2, y2 = min(img.width, x2 + w * margem), min(img.height, y2 + h * margem)
         caixa = (int(x1), int(y1), int(x2), int(y2))
         out.append((img.crop(caixa), conf, caixa))
+    return out
+
+
+# Detector dos outros grupos (mamíferos, insetos, plantas, fungos...): YOLOE "sem texto" da Ultralytics
+# (mesma licença do YOLO das aves), com vocabulário próprio de ~4.500 tipos; só os de ser vivo contam
+# (grupos.ROTULOS_DETECTOR). As aves continuam com o detector de sempre.
+YOLOE_MODELO = "yoloe-11l-seg-pf.pt"
+
+
+def detectar_outros(detector, img: Image.Image, ids: list[int], aves: list, conf_min: float = 0.25,
+                    maximo: int = 5, area_min: float = 0.10, margem: float = 0.10):
+    """Seres vivos que não são aves: [(recorte, confiança, caixa, rótulo), ...], do maior para o menor.
+    Fica de fora o que cai em cima de uma ave já achada (`aves`: caixas na foto original)."""
+    from grupos import ROTULOS_DETECTOR
+
+    menor = img.copy()
+    menor.thumbnail((1600, 1600), Image.LANCZOS)
+    esc = img.width / menor.width
+    res = detector.predict(menor, classes=ids, conf=conf_min, imgsz=640, verbose=False)[0]
+    if res.boxes is None or len(res.boxes) == 0:
+        return []
+    area = lambda c: max(0.0, c[2] - c[0]) * max(0.0, c[3] - c[1])
+    inter = lambda a, b: area([max(a[0], b[0]), max(a[1], b[1]), min(a[2], b[2]), min(a[3], b[3])])
+    itens = [([v * esc for v in cx], cf, detector.names[int(k)])
+             for cx, cf, k in zip(res.boxes.xyxy.tolist(), res.boxes.conf.tolist(), res.boxes.cls.tolist())]
+    itens.sort(key=lambda x: area(x[0]), reverse=True)
+    aceitas = []
+    for cx, cf, rot in itens:
+        if ROTULOS_DETECTOR.get(rot) == "aves" and aves:
+            continue
+        if any(inter(cx, a) > 0.5 * min(area(cx), area(a)) for a in aves):
+            continue
+        if aceitas and area(cx) < area_min * area(aceitas[0][0]):
+            continue
+        if any(inter(cx, a[0]) > 0.6 * area(cx) for a in aceitas):
+            continue
+        aceitas.append((cx, cf, rot))
+        if len(aceitas) >= maximo:
+            break
+    out = []
+    for (x1, y1, x2, y2), cf, rot in aceitas:
+        w, h = x2 - x1, y2 - y1
+        caixa = (int(max(0, x1 - w * margem)), int(max(0, y1 - h * margem)),
+                 int(min(img.width, x2 + w * margem)), int(min(img.height, y2 + h * margem)))
+        out.append((img.crop(caixa), cf, caixa, rot))
     return out
 
 
@@ -341,6 +389,8 @@ def main():
                     help="identifica só as fotos que entraram depois (pasta já identificada); o resto fica")
     ap.add_argument("--sensivel", action="store_true",
                     help="detecção mais sensível (aves pequenas/escondidas); usado ao refazer uma foto")
+    ap.add_argument("--grupos", default="aves",
+                    help="o que procurar, separado por vírgula (ex.: aves,mamiferos,plantas); padrão: aves")
     ap.add_argument("--controle", action="store_true",
                     help="aceitar pausar/continuar pelo stdin (usado pela tela do Bem-te-vi)")
     args = ap.parse_args()
@@ -420,10 +470,25 @@ def main():
     # TORCH_FORCE_WEIGHTS_ONLY_LOAD=true ao ser importado, e isso impede o torch
     # de abrir o checkpoint do Ultralytics.
     detector = YOLO(args.yolo)
+    from grupos import GRUPOS, ROTULOS_DETECTOR
+
+    grupos_pedidos = [g.strip() for g in args.grupos.split(",") if g.strip() in GRUPOS] or ["aves"]
+    com_aves = "aves" in grupos_pedidos
+    import bioclip_grupos
+
+    outros = [g for g in grupos_pedidos if g != "aves" and g in bioclip_grupos.instalados()]
+    detector_outros, ids_outros = None, []
+    if outros:
+        from ultralytics import YOLOE
+
+        detector_outros = YOLOE(str(Path(__file__).parent / YOLOE_MODELO))
+        ids_outros = [i for i, n in detector_outros.names.items() if ROTULOS_DETECTOR.get(n) in outros + ["aves"]]
     from bioclip_aves import classificador
 
     sugestor = Sugestor(classificador(),  # BioCLIP 2 só com as aves (ver bioclip_aves.py)
                         listas, args.limiar_lista, args.conf_fora)
+    geral = bioclip_grupos.Classificador(sugestor.clf, (["aves"] if com_aves else []) + outros) if outros else None
+    print(f"Procurando: {', '.join(GRUPOS[g]['nome'] for g in ([g for g in grupos_pedidos if g == 'aves'] + outros))}.")
 
     # Memória: as fotos que o usuário já confirmou ajudam a sugerir (ver memoria.py)
     from memoria import Memoria, misturar
@@ -472,38 +537,63 @@ def main():
         t0 = time.time()
         try:
             img = abrir_imagem(foto)
-            achadas = recortar_aves(detector, img, args.conf_ave, args.conf_extra, args.area_min)
-            recorte, conf, caixa = achadas[0]  # a maior: ave principal (usada nas sequências)
+            pct_caixa = lambda c: [round(c[0] / img.width, 4), round(c[1] / img.height, 4),
+                                   round(c[2] / img.width, 4), round(c[3] / img.height, 4)] if c else None
+            # Aves (detector de sempre) e outros seres vivos (detector novo). Cada marcação:
+            # {rec, conf, caixa, rot, vetor, p (só ave)}; as aves vêm primeiro (a 1ª é a principal).
+            achadas = recortar_aves(detector, img, args.conf_ave, args.conf_extra, args.area_min) if com_aves else []
+            achadas = [x for x in achadas if x[2] is not None]  # sem ave: nada (a foto inteira é vista abaixo)
+            achados_outros = (detectar_outros(detector_outros, img, ids_outros, [cx for _, _, cx in achadas],
+                                              min(args.conf_ave, 0.25)) if detector_outros else [])
+            m_aves, m_outros = [], []
+            for rec, cf, cx in achadas:
+                p_a, eh, v_a = sugestor.analisar(rec)
+                # O detector de aves às vezes marca borboleta, folha...: o modelo decide o grupo
+                if geral and geral.grupo(v_a, "aves") != "aves":
+                    m_outros.append({"rec": rec, "conf": cf, "caixa": cx, "rot": None, "vetor": v_a})
+                else:
+                    m_aves.append({"rec": rec, "conf": cf, "caixa": cx, "p": p_a, "eh": eh, "vetor": v_a})
+            for rec, cf, cx, rot in achados_outros:
+                m_outros.append({"rec": rec, "conf": cf, "caixa": cx, "rot": rot, "vetor": geral.vetor(rec)})
+            area = lambda m: (m["caixa"][2] - m["caixa"][0]) * (m["caixa"][3] - m["caixa"][1])
+            m_outros.sort(key=area, reverse=True)
+            if not m_aves and not m_outros:  # nada achado: a foto inteira (ave, se pedida e for o grupo mais provável)
+                p_a, eh, v_a = sugestor.analisar(img) if com_aves else (None, None, None)
+                if geral:
+                    v_a = v_a if v_a is not None else geral.vetor(img)
+                if com_aves and (not geral or geral.grupo(v_a) == "aves"):
+                    m_aves.append({"rec": img, "conf": None, "caixa": None, "p": p_a, "eh": eh, "vetor": v_a})
+                else:
+                    m_outros.append({"rec": img, "conf": None, "caixa": None, "rot": None, "vetor": v_a})
+            marcas = m_aves + m_outros
 
             previa = img.copy()
             previa.thumbnail((1600, 1600))
             previa.save(pasta_previas / f"{foto.stem}.jpg", quality=85)
-            pct_caixa = lambda c: [round(c[0] / img.width, 4), round(c[1] / img.height, 4),
-                                   round(c[2] / img.width, 4), round(c[3] / img.height, 4)] if c else None
-            caixa_pct = pct_caixa(caixa)
-
-            recorte.thumbnail((1024, 1024))
-            arq_recorte = pasta_recortes / f"{foto.stem}.jpg"
-            recorte.save(arq_recorte, quality=90)
-
-            p, eh_ave, vetor = sugestor.analisar(recorte)
-            s, top = sugerir_com_memoria(p, [vetor], str(foto.resolve()))
-            s = {"eh_ave": eh_ave, **s}
-            probs.append(p)
-            vetores.append(vetor)
-            alerta = com_nome(s["alerta_fora"]) if s["alerta_fora"] else None
-            # Cada ave da foto, com as suas sugestões (a 1ª é a principal, igual aos campos de cima)
-            aves = [{"caixa": caixa_pct, "recorte": f"recortes/{arq_recorte.name}", "conf": conf,
-                     "lista": s["lista"], "alerta_fora": alerta, "sugestoes": top}]
-            for k, (rec_k, conf_k, caixa_k) in enumerate(achadas[1:], 2):
-                rec_k.thumbnail((1024, 1024))
-                arq_k = pasta_recortes / f"{foto.stem}_ave{k}.jpg"
-                rec_k.save(arq_k, quality=90)
-                p_k, _, v_k = sugestor.analisar(rec_k)
-                s_k, top_k = sugerir_com_memoria(p_k, [v_k])
-                aves.append({"caixa": pct_caixa(caixa_k), "recorte": f"recortes/{arq_k.name}", "conf": conf_k,
-                             "lista": s_k["lista"], "sugestoes": top_k,
-                             "alerta_fora": com_nome(s_k["alerta_fora"]) if s_k["alerta_fora"] else None})
+            aves = []
+            s = {"eh_ave": None, "lista": None, "massa_lista": 0.0, "alerta_fora": None}
+            for k, m in enumerate(marcas, 1):
+                rec = m["rec"].copy() if m["rec"] is img else m["rec"]
+                rec.thumbnail((1024, 1024))
+                arq_k = pasta_recortes / (f"{foto.stem}.jpg" if k == 1 else f"{foto.stem}_ave{k}.jpg")
+                rec.save(arq_k, quality=90)
+                if "p" in m:  # ave: listas do local + memória das confirmações, como sempre
+                    s_k, top_k = sugerir_com_memoria(m["p"], [m["vetor"]], str(foto.resolve()) if k == 1 else None)
+                    s_k = {"eh_ave": m["eh"], **s_k}
+                    al = com_nome(s_k["alerta_fora"]) if s_k["alerta_fora"] else None
+                    aves.append({"caixa": pct_caixa(m["caixa"]), "recorte": f"recortes/{arq_k.name}", "conf": m["conf"],
+                                 "lista": s_k["lista"], "alerta_fora": al, "sugestoes": top_k})
+                else:
+                    top_k = geral.sugerir(m["vetor"], args.top, ROTULOS_DETECTOR.get(m["rot"]))
+                    s_k = {"eh_ave": None, "lista": None, "massa_lista": 0.0, "alerta_fora": None}
+                    aves.append({"caixa": pct_caixa(m["caixa"]), "recorte": f"recortes/{arq_k.name}", "conf": m["conf"],
+                                 "lista": None, "alerta_fora": None, "sugestoes": top_k,
+                                 "grupo": top_k[0]["grupo"] if top_k else None, "detector": m["rot"]})
+                if k == 1:
+                    s, top, alerta = s_k, top_k, aves[0]["alerta_fora"]
+                    arq_recorte, conf, caixa_pct = arq_k, m["conf"], aves[0]["caixa"]
+                    probs.append(m.get("p"))
+                    vetores.append(m["vetor"])
             registros.append({
                 "arquivo": foto.name,
                 "caminho": str(foto.resolve()),
@@ -525,7 +615,7 @@ def main():
                 "ave_detectada": "sim" if conf is not None else "não",
                 "conf_deteccao": f"{conf:.2f}" if conf is not None else "",
                 "classificador_viu_ave": {True: "sim", False: "não"}.get(s["eh_ave"], ""),
-                "lista": s["lista"],
+                "lista": s["lista"] or "",
                 "massa_lista": f"{s['massa_lista']:.2f}",
                 "alerta_fora": f"{alerta['cientifico']} ({alerta['score']:.2f})" if alerta else "",
                 "recorte": f"recortes/{arq_recorte.name}",
@@ -673,7 +763,7 @@ def gerar_relatorio(linhas, destino: Path, top: int):
             for i in range(1, top + 1) if l.get(f"especie_{i}")
         )
         aviso = "" if l["ave_detectada"] == "sim" else "<p class=e>Nenhuma ave detectada: foto inteira</p>"
-        aviso += f"<p><span>Lista: {html.escape(l.get('lista', ''))}</span></p>"
+        aviso += f"<p><span>Lista: {html.escape(l.get('lista') or '')}</span></p>"
         if l.get("alerta_fora"):
             aviso += f"<p class=e>Fora do esperado, mas provável: <i>{html.escape(l['alerta_fora'])}</i></p>"
         cards.append(
