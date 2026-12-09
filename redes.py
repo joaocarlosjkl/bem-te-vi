@@ -33,7 +33,20 @@ def ligar(chave: str) -> None:
 
 
 def pasta_base() -> Path:
+    """Pasta temporária (usada só nos testes, sem pasta escolhida)."""
     return Path(tempfile.gettempdir()) / "Bem-te-vi" / "wikiaves"
+
+
+def destino() -> str:
+    """Pasta escolhida pela pessoa para criar as preparações ('' = ainda não escolheu)."""
+    d = catalogo.ler_config().get("wikiaves_pasta") or ""
+    return d if d and os.path.isdir(d) else ""
+
+
+def definir_destino(pasta: str) -> None:
+    c = catalogo.ler_config()
+    c["wikiaves_pasta"] = pasta
+    catalogo.salvar_config(c)
 
 
 def _limpar_antigas(base: Path, dias: int = 7) -> None:
@@ -88,14 +101,16 @@ def jpg_para_wikiaves(caminho: str, destino: Path) -> dict:
     return {"largura": w, "altura": h, "bytes": destino.stat().st_size, "pequena": min(w, h) < MIN_LADO}
 
 
-def preparar_wikiaves(fotos: list[dict]) -> dict:
+def preparar_wikiaves(fotos: list[dict], base: Path | None = None) -> dict:
     """fotos: [{"caminho", "local": {uf, municipio...} | None, "especies": [{nome, cientifico}], "data"}].
-    Cria uma pasta por município e devolve o que mostrar na tela."""
+    Cria, dentro de `base`, a pasta "WikiAves <data hora>" com uma subpasta por município.
+    Na pasta escolhida pela pessoa nada é apagado; só a temporária (testes) é limpa."""
     from localidade import nome_uf
 
-    base = pasta_base()
-    _limpar_antigas(base)
-    raiz = base / datetime.now().strftime("%Y-%m-%d_%H%M%S")
+    if base is None:
+        base = pasta_base()
+        _limpar_antigas(base)
+    raiz = Path(base) / ("WikiAves " + datetime.now().strftime("%Y-%m-%d %H%M%S"))
     grupos: dict[str, dict] = {}
     for f in fotos:
         loc = f.get("local") or {}

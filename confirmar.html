@@ -795,6 +795,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
 <dialog id="dlgWiki" class="wiki-dlg">
   <h2>🐦 Pronto para o WikiAves</h2>
   <div class="ajuda" id="wkInfo"></div>
+  <div class="ajuda" style="margin-top:6px">📁 Onde criar: <b id="wkDestino"></b> <button class="bt bt-peq" type="button" id="wkTrocar">Trocar…</button></div>
   <div id="wkCorpo"></div>
   <div class="linha-bts">
     <button class="bt" type="button" id="wkPasta">📂 Abrir a pasta</button>
@@ -3592,15 +3593,20 @@ $('menuWikiBt').onclick = () => { $('menuDel').hidden = true; prepararWikiaves(d
 let wkPasta = '';
 async function prepararWikiaves(fotos) {
   if (!fotos.length) return;
+  if (!(await api('/api/wikiaves', { ver_destino: true })).destino) {  // 1ª vez: onde criar as pastas (fica guardado)
+    if (!await perguntar('🐦 WikiAves', 'Escolha a pasta onde as fotos preparadas para o WikiAves serão criadas. Dá para trocar depois.', 'Escolher a pasta…')) return;
+    if (!(await api('/api/wikiaves', { escolher_destino: true })).destino) return;
+  }
   msg(`Preparando ${fotos.length > 1 ? fotos.length + ' fotos' : 'a foto'} para o WikiAves…`);
   const r = await api('/api/wikiaves', { caminhos: fotos.map(f => f.caminho) });
   if (!r.ok) { msg(r.erro || 'Erro', 'erro'); return; }
+  $('wkDestino').textContent = r.destino || '';
   msg('');
   wkPasta = r.pasta;
   const dataBr = d => d ? d.slice(0, 10).split('-').reverse().join('/') : '';
   const copiar = t => t ? ` <button class="wk-copiar" type="button" data-copiar="${esc(t)}" title="Copiar">⧉</button>` : '';
   const nG = r.grupos.length;
-  $('wkInfo').innerHTML = `Os JPGs estão na pasta que abriu${nG > 1 ? `, <b>uma subpasta por município</b> (no WikiAves cada envio começa pelo local)` : ''}. No site: indique o local, arraste as fotos e preencha a espécie. Nada foi enviado.`;
+  $('wkInfo').innerHTML = `Os JPGs estão na pasta “${esc(nomeDe(r.pasta))}”, que abriu${nG > 1 ? `, <b>uma subpasta por município</b> (no WikiAves cada envio começa pelo local)` : ''}. No site: indique o local, arraste as fotos e preencha a espécie. Nada foi enviado.`;
   $('wkCorpo').innerHTML = r.grupos.map(g => `<div class="wk-local">📍 ${esc(g.local)}${copiar(g.municipio)}${g.municipio ? '' : ' <span class="sub">(sem cidade: escolha o município no site)</span>'}` +
     (nG > 1 ? ` <button class="bt bt-peq" type="button" data-wkpasta="${esc(g.pasta)}">📂</button>` : '') + '</div>' +
     g.fotos.map(f => `<div class="wk-foto"><span class="wk-arq" title="${esc(f.original)}">${esc(f.arquivo)}</span><span class="wk-esp">` +
@@ -3618,6 +3624,7 @@ $('wkCorpo').addEventListener('click', async e => {
   if (p) api('/api/wikiaves', { abrir_pasta: p.dataset.wkpasta });
 });
 $('wkPasta').onclick = async () => { const r = await api('/api/wikiaves', { abrir_pasta: wkPasta }); if (!r.ok) msg(r.erro, 'erro'); };
+$('wkTrocar').onclick = async () => { const e = await api('/api/wikiaves', { escolher_destino: true }); if (e.destino) { $('wkDestino').textContent = e.destino; msg('Das próximas vezes as fotos vão para esta pasta.', 'ok'); } };
 $('wkSite').onclick = () => api('/api/wikiaves', { abrir_site: true });
 $('wkFechar').onclick = () => $('dlgWiki').close();
 $('menuRestBt').onclick = () => { $('menuDel').hidden = true; restaurarFotos(delAlvos); };

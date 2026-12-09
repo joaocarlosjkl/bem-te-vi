@@ -1777,12 +1777,23 @@ class Catalogo:
         if d.get("abrir_site"):
             webbrowser.open(redes.URL_WIKIAVES)
             return {"ok": True}
+        if d.get("ver_destino"):
+            return {"ok": True, "destino": redes.destino()}
+        if d.get("escolher_destino"):  # janela do Windows; a pasta fica guardada para as próximas vezes
+            pasta = catalogo.escolher_pasta_windows("Bem-te-vi: onde criar as fotos preparadas para o WikiAves")
+            if pasta:
+                redes.definir_destino(pasta)
+            return {"ok": True, "destino": redes.destino()}
         if d.get("abrir_pasta"):  # só pastas preparadas pelo próprio módulo
             alvo = Path(os.path.abspath(d["abrir_pasta"]))
-            if redes.pasta_base().resolve() not in alvo.resolve().parents or not alvo.is_dir():
-                return {"ok": False, "erro": "Essa pasta não existe mais (as preparações duram uma semana)."}
-            os.startfile(str(alvo))
+            bases = [Path(b).resolve() for b in (redes.destino(), redes.pasta_base()) if b]
+            if not alvo.is_dir() or not any(b == alvo.resolve() or b in alvo.resolve().parents for b in bases):
+                return {"ok": False, "erro": "Essa pasta não existe mais."}
+            subprocess.Popen(f'explorer "{alvo}"')
             return {"ok": True}
+        dest = redes.destino()
+        if not dest and d.get("abrir", True):
+            return {"ok": False, "sem_destino": True}
         caminhos = (d.get("caminhos") or [])[:200]
         fotos = []
         for p, cs in self._donos(caminhos).values():
@@ -1796,10 +1807,10 @@ class Catalogo:
                     esps.append({"nome": e.get("nome") or "", "cientifico": e.get("cientifico") or ""})
                 fotos.append({"caminho": c, "local": p.local_da_foto(c), "especies": esps,
                               "data": p.por_caminho.get(c, {}).get("data")})
-        r = redes.preparar_wikiaves(fotos)
-        if d.get("abrir", True):
-            os.startfile(r["pasta"])
-            webbrowser.open(r["url"])
+        r = redes.preparar_wikiaves(fotos, dest or None)
+        r["destino"] = dest
+        if d.get("abrir", True):  # abre a pasta para arrastar as fotos; o site só pelo botão da janela
+            subprocess.Popen(f'explorer "{r["pasta"]}"')
         return r
 
     def info_fotos(self, d: dict) -> dict:
