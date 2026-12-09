@@ -22,7 +22,13 @@ AREA_OBJ = 0.005     # objeto menor que isso da foto fica de fora
 MAX_OBJ = 5
 MIN_CENA = 0.15      # cena mais provável abaixo disso: sem marcação de cena
 CAT_SEM_CAIXA = {"Cena", "Céu"}       # o detector viu uma cena: quem cuida é o módulo Cenas
-CENA_SEM_MARCA = {"Vida selvagem", "Objetos"}  # foto de um bicho/planta ou de um objeto: os outros módulos cuidam
+# Coisas que não fazem sentido no Brasil (neve, gelo, esqui, hóquei, críquete...): o detector nem procura,
+# e o quadrado fica com o tipo mais provável que sobra (ex.: limpa-neve -> caminhão)
+import re as _re
+
+FORA_DO_BRASIL = _re.compile(r"snow|(?<!water )ski\b|skiing|^ski |sled|sleigh|icicle|igloo|glacier|iceberg|ice (cave|floe|shelf|"
+                             r"sculpture|skating|hockey)|frost\b|frosty|tundra|hockey|cricket|curling|blizzard")
+CENA_SEM_MARCA = {"Vida selvagem", "Objetos", "Retrato"}  # bicho/planta, objeto ou pessoa: os outros módulos cuidam
 
 # (caminho na árvore em português, texto em inglês para o modelo)
 CENAS = [
@@ -126,6 +132,26 @@ for _x in _R.replace("\n", " ").split(";"):
     if len(_p) == 3 and _p[0]:
         ROTULOS[_p[0]] = (_p[1], _PLURAL.get(_p[2], _p[2]))
 
+# Pessoas, bichos e plantas têm módulos próprios: o módulo Objetos não marca nada disso. Ficam de fora
+# a categoria "À parte" (pessoas, partes do corpo...), as partes de bicho/planta abaixo e os rótulos sem
+# tradução que são pessoa, bicho, planta ou corpo (coisas_fora.json, tirado do WordNet).
+SERES_VIVOS = {"person", "feather", "footprint", "spider web", "autumn leave", "limb", "stump", "tree root", "hedge",
+               "plume", "rosemary", "seashell"}
+_FORA = None
+
+
+def _fora(rotulo: str) -> bool:
+    global _FORA
+    if _FORA is None:
+        import json
+
+        arq = AQUI / "coisas_fora.json"
+        _FORA = set(json.loads(arq.read_text(encoding="utf-8"))) if arq.exists() else set()
+    if rotulo in SERES_VIVOS or ROTULOS.get(rotulo, ("", ""))[1] == "À parte":
+        return True
+    return rotulo not in ROTULOS and rotulo in _FORA  # os traduzidos já foram escolhidos à mão
+
+
 _MOD = {}
 
 
@@ -214,7 +240,8 @@ def _ids(det) -> list[int]:
 
     chave = ("ids", id(det))
     if chave not in _MOD:
-        _MOD[chave] = [i for i, n in det.names.items() if n not in ROTULOS_DETECTOR
+        _MOD[chave] = [i for i, n in det.names.items() if n not in ROTULOS_DETECTOR and not FORA_DO_BRASIL.search(n)
+                       and not _fora(n)
                        and ROTULOS.get(n, ("", ""))[1] not in CAT_SEM_CAIXA]
     return _MOD[chave]
 
@@ -277,7 +304,7 @@ def buscar(texto: str, limite: int = 8) -> list[dict]:
     if len(q) < 2:
         return []
     out, vistos = [], set()
-    for nome, cat, grupo in ([(n, c, "objetos") for n, c in ROTULOS.values() if c not in CAT_SEM_CAIXA | {"À parte"}]
+    for nome, cat, grupo in ([(n, c, "objetos") for r, (n, c) in ROTULOS.items() if c not in CAT_SEM_CAIXA and not FORA_DO_BRASIL.search(r) and not _fora(r)]
                              + [(c.split("|")[1], c.split("|")[0], "cenas") for c, _ in CENAS if c.split("|")[0] not in CENA_SEM_MARCA]):
         if (grupo, nome) in vistos:
             continue

@@ -16,7 +16,8 @@ m, _, _ = open_clip.create_model_and_transforms(coisas.MODELO_CENAS[0], pretrain
                                                 cache_dir=str(coisas.PASTA_DADOS))
 tok = open_clip.get_tokenizer(coisas.MODELO_CENAS[0])
 m.eval()
-objs = sorted(r for r, (_, cat) in coisas.ROTULOS.items() if cat not in coisas.CAT_SEM_CAIXA | {"À parte"})
+objs = sorted(r for r, (_, cat) in coisas.ROTULOS.items()
+              if cat not in coisas.CAT_SEM_CAIXA and not coisas.FORA_DO_BRASIL.search(r) and not coisas._fora(r))
 
 
 def vetores(textos):

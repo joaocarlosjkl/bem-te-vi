@@ -701,6 +701,11 @@ def main(argv=None, checar=None):
                     al = com_nome(s_k["alerta_fora"]) if s_k["alerta_fora"] else None
                     extra = {"lista": s_k["lista"], "alerta_fora": al}
                     minimo = MIN_MARCA_AVE
+                elif geral is None:  # só objetos/cenas pedidos e nada achado: foto sem marcação
+                    top_k = []
+                    s_k = {"eh_ave": None, "lista": None, "massa_lista": 0.0, "alerta_fora": None}
+                    extra = {"lista": None, "alerta_fora": None, "grupo": None, "detector": None}
+                    minimo = 0
                 else:
                     top_k = geral.sugerir(m["vetor"], args.top, ROTULOS_DETECTOR.get(m["rot"]))
                     s_k = {"eh_ave": None, "massa_lista": 0.0, **geral.ultimo}  # lista usada (estado/Brasil)
