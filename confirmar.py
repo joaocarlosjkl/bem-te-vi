@@ -1236,6 +1236,8 @@ class Pasta:
                                                               "grupo", "reino", "classe", "genero")})
                     if outro.get("nivel"):  # identificação parcial: só até o gênero, a família ou a ordem
                         reg["nivel"] = outro["nivel"]
+                    if outro.get("nome_grupo") and not outro.get("nome_pt"):  # "(efêmeras)": só para mostrar
+                        reg["nome_grupo"] = outro["nome_grupo"]
                 else:
                     t = self.tax.resolver(d["cientifico"], d.get("nome_en", ""))
                     reg.update(

@@ -3050,7 +3050,7 @@ function opcoesModelo(al) {
 }
 
 const deDecisao = d => OPS.find(o => o.cientifico === d.cientifico) ||
-  { cientifico: d.cientifico, nome: d.nome, ordem: d.ordem, familia: d.familia, nome_pt: true,
+  { cientifico: d.cientifico, nome: d.nome, ordem: d.ordem, familia: d.familia, nome_pt: !d.nome_grupo, nome_grupo: d.nome_grupo || '',
     ...(d.nivel ? { nivel: d.nivel, genero: d.genero || '' } : {}), ...(d.grupo ? { grupo: d.grupo, reino: d.reino, classe: d.classe } : {}) };
 
 function recentes() {
@@ -3333,11 +3333,11 @@ function rotuloAve(f, k) {
   const a0 = avesDe(f)[k - 1] || {};
   const tx = (k === aveAtual && escolha && !escolha.especial ? escolha : null) || (decAve(f, k) || {}).ordem && decAve(f, k) || (a0.sugestoes || [])[0];
   const pre = (a0.caixa ? (tx && tx.grupo === 'insetos' ? iconeTax(tx) : iconeGrupo(a0.grupo)) + ' ' : '') + (avesDe(f).length > 1 ? `${k}: ` : '');
-  if (k === aveAtual && escolha) return pre + maiusc(escolha.nome) + (escolha.score != null ? ' ' + pct(escolha.score) : '');  // (especial: "Sem ave"…)
+  if (k === aveAtual && escolha) return pre + maiusc(escolha.nome) + nomeGrupo(escolha) + (escolha.score != null ? ' ' + pct(escolha.score) : '');  // (especial: "Sem ave"…)
   const d = decAve(f, k);
-  if (d) return pre + (d.status === 'confirmada' ? maiusc(d.nome) : rotuloStatus(d.status, k));
+  if (d) return pre + (d.status === 'confirmada' ? maiusc(d.nome) + nomeGrupo(d) : rotuloStatus(d.status, k));
   const a = avesDe(f)[k - 1], s = (a.sugestoes || [])[0];
-  return pre + (s ? maiusc(s.nome) + '?' : a.manual ? 'marcada à mão' : 'ave ' + pct(a.conf));
+  return pre + (s ? maiusc(s.nome) + nomeGrupo(s) + '?' : a.manual ? 'marcada à mão' : 'ave ' + pct(a.conf));
 }
 const rotuloCaixa = posicionarCaixa;
 /* Ave marcada "não é ave"/"sem ave" não mostra o quadrado (a não ser que esteja selecionada) */
@@ -3793,7 +3793,7 @@ function desenharSugestoes() {
   const linha = (o, i, tecla) => `
     <div class="sug${o.fora ? ' fora' : ''}${padraoSemAve && !(escolha && escolha.cientifico === o.cientifico) ? ' apagada' : ''}" data-i="${i}" role="button" tabindex="-1">
       <span class="tecla">${tecla}</span>
-      <span class="nomes"><b>${o.grupo && o.grupo !== 'aves' ? iconeTax(o) + ' ' : ''}${esc(maiusc(o.nome))}${rotNivel(o)}</b>${o.nome !== o.cientifico ? `<i>${esc(o.cientifico)}</i>` : o.nome_en ? `<i>${esc(o.nome_en)}</i>` : ''}
+      <span class="nomes"><b>${o.grupo && o.grupo !== 'aves' ? iconeTax(o) + ' ' : ''}${esc(maiusc(o.nome))}${o.nome_grupo && !o.nome_pt ? `<span class="nivel">${esc(nomeGrupo(o))}</span>` : ''}${rotNivel(o)}</b>${o.nome !== o.cientifico ? `<i>${esc(o.cientifico)}</i>` : o.nome_en ? `<i>${esc(o.nome_en)}</i>` : ''}
         ${o.fora ? '<span class="aviso">Não é comum neste local, mas a semelhança é muito grande</span>' : ''}
         ${o.xmp ? '<span class="xmp">Já estava nas tags da foto (XMP)</span>' : ''}
         ${i === -1 ? `<span class="xmp">${o.base ? 'Sem certeza da espécie: só até este nível' : 'Escolhida na busca / recentes'}</span>` : ''}
@@ -4327,6 +4327,8 @@ const taxCorpo = p => {
   return c;
 };
 const rotNivel = o => o.nivel ? ` <span class="nivel">(${NIVEL_TAX[o.nivel].toLowerCase()})</span>` : '';
+/* Sem nome próprio em português: o nome do grupo mais próximo, ex. "Hexagenia albivitta (efêmeras)" */
+const nomeGrupo = o => o && o.nome_grupo && !o.nome_pt ? ` (${o.nome_grupo})` : '';
 /* ---------- Busca de outra espécie ---------- */
 let timerBusca;
 $('busca').addEventListener('input', () => {

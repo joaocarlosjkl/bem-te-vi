@@ -22,6 +22,7 @@ from regioes import binomio, lista, tem_lista  # noqa: E402
 from grupos import cientifico  # noqa: E402
 
 SAIDA = RAIZ / "nomes_inaturalist.json"
+SAIDA_GRUPOS = RAIZ / "nomes_grupos_inaturalist.json"
 GRUPOS_DADOS = RAIZ / "dados_grupos"
 
 
@@ -37,6 +38,19 @@ def especies_do_modelo() -> set[str]:
                 b = binomio(cientifico(t[5], t[6]))
                 if b and b in brasil:
                     out.add(b)
+    return out
+
+
+def grupos_do_modelo() -> dict[str, set]:
+    """Gêneros, famílias, ordens e classes do modelo (fora as aves)."""
+    out = {"classe": set(), "ordem": set(), "familia": set(), "genero": set()}
+    for arq in GRUPOS_DADOS.glob("*.json"):
+        if arq.stem == "aves":
+            continue
+        for t, _ in json.loads(arq.read_text(encoding="utf-8")).get("nomes", []):
+            for k, i in (("classe", 2), ("ordem", 3), ("familia", 4), ("genero", 5)):
+                if len(t) > i and t[i]:
+                    out[k].add(t[i])
     return out
 
 
@@ -69,6 +83,19 @@ def main(zip_inat: str) -> None:
     SAIDA.write_text(json.dumps(dict(sorted(out.items())), ensure_ascii=False, indent=0),
                      encoding="utf-8")
     print(f"{len(out)} espécies com nome em português -> {SAIDA.name}")
+    # Nomes dos grupos de cima (gênero, família, ordem, classe): a tela mostra "Hexagenia albivitta (efêmeras)"
+    # quando a espécie não tem nome em português. Só os grupos que existem no modelo; aves fora.
+    acima = grupos_do_modelo()
+    rank = {"genus": "genero", "family": "familia", "order": "ordem", "class": "classe"}
+    sup: dict[str, dict] = {v: {} for v in rank.values()}
+    with z.open("taxa.csv") as f:
+        for r in csv.DictReader(io.TextIOWrapper(f, "utf-8")):
+            k = rank.get(r["taxonRank"])
+            if k and r["id"] in nomes and r["scientificName"] in acima[k] and r.get("class") != "Aves":
+                sup[k][r["scientificName"]] = min(nomes[r["id"]])[2]
+    SAIDA_GRUPOS.write_text(json.dumps({k: dict(sorted(v.items())) for k, v in sup.items()}, ensure_ascii=False, indent=0),
+                            encoding="utf-8")
+    print("grupos com nome em português:", {k: len(v) for k, v in sup.items()}, "->", SAIDA_GRUPOS.name)
 
 
 if __name__ == "__main__":

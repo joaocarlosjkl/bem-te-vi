@@ -33,6 +33,7 @@ ARQ_FLORA = PASTA / "flora_funga_brasil.json"
 URL_FAUNA = "https://ipt.jbrj.gov.br/jbrj/archive.do?r=catalogo_taxonomico_da_fauna_do_brasil"
 ARQ_FAUNA = PASTA / "fauna_brasil.json"
 ARQ_INAT = Path(__file__).parent / "nomes_inaturalist.json"
+ARQ_INAT_GRUPOS = Path(__file__).parent / "nomes_grupos_inaturalist.json"  # gênero, família, ordem, classe
 
 # Chaves das classes no GBIF (conferidas na API). Répteis: no GBIF cada ordem é uma classe.
 CHAVES_GBIF = {
@@ -427,6 +428,19 @@ def nomes_por_texto(q: str, limite: int = 10) -> list[str]:
     return [b for _, _, b in achados[:limite]]
 
 
+def nome_do_grupo(o: dict) -> str:
+    """Nome em português do grupo mais próximo (gênero > família > ordem), em minúsculas,
+    para quando a espécie não tem nome próprio: "Hexagenia albivitta" -> "efêmeras"."""
+    if "grupos_sup" not in _CACHE:
+        _CACHE["grupos_sup"] = json.loads(ARQ_INAT_GRUPOS.read_text(encoding="utf-8")) if ARQ_INAT_GRUPOS.exists() else {}
+    sup = _CACHE["grupos_sup"]
+    for k in ("genero", "familia", "ordem"):  # classe é larga demais ("insetos", "dicotiledóneas")
+        n = (sup.get(k) or {}).get(o.get(k) or "")
+        if n and "," not in n:  # listas ("manacás, eucaliptos, camarambaias e afins") confundem mais que ajudam
+            return n.lower()
+    return ""
+
+
 def completar_nomes(obj) -> None:
     """Põe o nome em português nas sugestões dos outros grupos (resultados identificados antes)."""
     if isinstance(obj, dict):
@@ -434,6 +448,8 @@ def completar_nomes(obj) -> None:
             pt = nome_popular(obj["cientifico"])
             if pt:
                 obj.update(nome=pt, nome_pt=True)
+            elif "nome_grupo" not in obj:
+                obj["nome_grupo"] = nome_do_grupo(obj)
         for v in obj.values():
             if isinstance(v, (dict, list)):
                 completar_nomes(v)

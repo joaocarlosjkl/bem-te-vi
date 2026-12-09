@@ -334,6 +334,9 @@ class Classificador:
                 base = self.item(k, massa)
                 corta = {"genero": (), "familia": ("genero",), "ordem": ("genero", "familia")}[nivel]
                 base.update({c: "" for c in corta}, cientifico=nomes[j], nome=nomes[j], nome_en="", nivel=nivel)
+                import regioes
+
+                base["nome_grupo"] = regioes.nome_do_grupo(base)
                 return base
         return None
 
@@ -345,9 +348,14 @@ class Classificador:
         cientifico = _cientifico(genero, epiteto)
 
         pt = nome_popular(cientifico)
-        return {"cientifico": cientifico, "nome": pt or cientifico, "nome_en": comum, "nome_pt": bool(pt), "score": score,
-                "grupo": self.grupo_de[j], "reino": REINO_IGUAL.get(reino, reino), "filo": filo, "classe": classe,
-                "ordem": ordem, "familia": familia, "genero": genero}
+        out = {"cientifico": cientifico, "nome": pt or cientifico, "nome_en": comum, "nome_pt": bool(pt), "score": score,
+               "grupo": self.grupo_de[j], "reino": REINO_IGUAL.get(reino, reino), "filo": filo, "classe": classe,
+               "ordem": ordem, "familia": familia, "genero": genero}
+        if not pt:  # sem nome próprio: o do grupo mais próximo ("efêmeras"), só para mostrar
+            import regioes
+
+            out["nome_grupo"] = regioes.nome_do_grupo(out)
+        return out
 
 
 if __name__ == "__main__":
