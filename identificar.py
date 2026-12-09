@@ -163,6 +163,10 @@ YOLOE_MODELO = "yoloe-11l-seg-pf.pt"
 # esta certeza do grupo. Medido em 07/12: paisagens e pessoas com verde atrás ficam em 0,3–0,7;
 # planta/fungo/bicho que ocupa a foto, quase sempre acima de 0,8.
 FOTO_INTEIRA_MIN = 0.80
+# Marcação cuja 1ª sugestão tem chance abaixo disto não é mostrada (nos testes, as
+# abaixo de 2% nos outros grupos e de ~20% nas aves eram céu, pedra, galho, teia...).
+MIN_MARCA_OUTROS = 0.02
+MIN_MARCA_AVE = 0.12
 
 # Modelos já carregados neste processo. No modo residente (--residente) o processo fica aberto entre
 # uma pasta e outra, e as pastas seguintes não carregam tudo de novo.
@@ -673,23 +677,34 @@ def main(argv=None, checar=None):
             previa.save(pasta_previas / f"{foto.stem}.jpg", quality=85)
             aves = []
             s = {"eh_ave": None, "lista": None, "massa_lista": 0.0, "alerta_fora": None}
-            for k, m in enumerate(marcas, 1):
+            # Primeiro as sugestões de cada marcação; marcação com certeza muito baixa sai (nos testes eram
+            # céu, pedra, galho...). Se nada sobrar, a foto fica sem marcação.
+            calc = []
+            for m in marcas:
+                if "p" in m:  # ave: listas do local + memória das confirmações, como sempre
+                    s_k, top_k = sugerir_com_memoria(m["p"], [m["vetor"]], str(foto.resolve()) if not calc else None)
+                    s_k = {"eh_ave": m["eh"], **s_k}
+                    al = com_nome(s_k["alerta_fora"]) if s_k["alerta_fora"] else None
+                    extra = {"lista": s_k["lista"], "alerta_fora": al}
+                    minimo = MIN_MARCA_AVE
+                else:
+                    top_k = geral.sugerir(m["vetor"], args.top, ROTULOS_DETECTOR.get(m["rot"]))
+                    s_k = {"eh_ave": None, "massa_lista": 0.0, **geral.ultimo}  # lista usada (estado/Brasil)
+                    extra = {**geral.ultimo, "grupo": top_k[0]["grupo"] if top_k else None, "detector": m["rot"]}
+                    minimo = MIN_MARCA_OUTROS
+                fraca = m["caixa"] is not None and (not top_k or top_k[0].get("score", 0) < minimo)
+                calc.append((m, s_k, top_k, extra, fraca))
+            fortes = [c for c in calc if not c[4]]
+            if not fortes:  # tudo fraco: sem marcação (a 1ª fica, sem quadrado, como "nenhuma ave")
+                m, s_k, top_k, extra, _ = calc[0]
+                fortes = [(dict(m, caixa=None, rec=img, conf=None), s_k, top_k, extra, False)]
+            for k, (m, s_k, top_k, extra, _) in enumerate(fortes, 1):
                 rec = m["rec"].copy() if m["rec"] is img else m["rec"]
                 rec.thumbnail((1024, 1024))
                 arq_k = pasta_recortes / (f"{foto.stem}.jpg" if k == 1 else f"{foto.stem}_ave{k}.jpg")
                 rec.save(arq_k, quality=90)
-                if "p" in m:  # ave: listas do local + memória das confirmações, como sempre
-                    s_k, top_k = sugerir_com_memoria(m["p"], [m["vetor"]], str(foto.resolve()) if k == 1 else None)
-                    s_k = {"eh_ave": m["eh"], **s_k}
-                    al = com_nome(s_k["alerta_fora"]) if s_k["alerta_fora"] else None
-                    aves.append({"caixa": pct_caixa(m["caixa"]), "recorte": f"recortes/{arq_k.name}", "conf": m["conf"],
-                                 "lista": s_k["lista"], "alerta_fora": al, "sugestoes": top_k})
-                else:
-                    top_k = geral.sugerir(m["vetor"], args.top, ROTULOS_DETECTOR.get(m["rot"]))
-                    s_k = {"eh_ave": None, "massa_lista": 0.0, **geral.ultimo}  # lista usada (estado/Brasil)
-                    aves.append({"caixa": pct_caixa(m["caixa"]), "recorte": f"recortes/{arq_k.name}", "conf": m["conf"],
-                                 **geral.ultimo, "sugestoes": top_k,
-                                 "grupo": top_k[0]["grupo"] if top_k else None, "detector": m["rot"]})
+                aves.append({"caixa": pct_caixa(m["caixa"]), "recorte": f"recortes/{arq_k.name}", "conf": m["conf"],
+                             **extra, "sugestoes": top_k})
                 if k == 1:
                     s, top, alerta = s_k, top_k, aves[0]["alerta_fora"]
                     arq_recorte, conf, caixa_pct = arq_k, m["conf"], aves[0]["caixa"]
@@ -901,7 +916,7 @@ def acrescentar_grupos(args, checar_pausa):
             for rec, cf, cx, rot in achados:
                 v = geral.vetor(rec)
                 top = geral.sugerir(v, args.top, ROTULOS_DETECTOR.get(rot))
-                if top and top[0]["grupo"] in novos:
+                if top and top[0]["grupo"] in novos and top[0].get("score", 0) >= MIN_MARCA_OUTROS:
                     novas.append((rec, cf, cx, rot, top, dict(geral.ultimo)))
             if not novas:
                 print(f"[{n}/{len(fotos)}] {f['arquivo']}: nada novo {time.time() - t0:.1f}s")

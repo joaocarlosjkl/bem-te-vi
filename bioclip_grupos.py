@@ -162,6 +162,11 @@ def buscar(q: str, limite: int = 10) -> list[dict]:
 _VETORES: dict = {}  # (arquivo, data) -> (vetores float16, nomes), carregados uma vez por processo
 
 
+# Grupos em que a lista do Brasil não serve de reserva para a do estado: a do Brasil dos peixes é quase toda
+# de peixes do mar (tubarão sugerido para rio do interior). Com o estado escolhido, fica a lista dele.
+SO_DO_ESTADO = {"peixes"}
+
+
 class Classificador:
     """Sugere a espécie entre os grupos escolhidos, com o mesmo modelo BioCLIP das aves.
 
@@ -207,7 +212,8 @@ class Classificador:
         for g, m in zip(self.grupos, self.mats):
             n = m.shape[1]
             if g != "aves" and regioes.tem_lista(g):
-                binomios = [f"{t[5]} {t[6]}" if len(t) > 6 else "" for t, _ in self.nomes[ini:ini + n]]
+                from grupos import cientifico as _cient
+                binomios = [_cient(t[5], t[6]) if len(t) > 6 else "" for t, _ in self.nomes[ini:ini + n]]
                 for rotulo, u in ([(uf.upper(), uf)] if uf else []) + [("Brasil", None)]:
                     conj = regioes.lista(g, u)
                     pos = [ini + i for i, b in enumerate(binomios) if b in conj]
@@ -286,7 +292,7 @@ class Classificador:
         tot = float(p[a:b].sum()) or 1e-12
         rotulo, pos = "fora do esperado", None
         for r, idx in listas:
-            if float(p[idx].sum()) >= self.limiar * tot:
+            if float(p[idx].sum()) >= self.limiar * tot or (g in SO_DO_ESTADO and r != "Brasil"):
                 rotulo, pos = r, idx
                 break
         if pos is None:
@@ -328,19 +334,28 @@ class Classificador:
                 base = self.item(k, massa)
                 corta = {"genero": (), "familia": ("genero",), "ordem": ("genero", "familia")}[nivel]
                 base.update({c: "" for c in corta}, cientifico=nomes[j], nome=nomes[j], nome_en="", nivel=nivel)
+                import regioes
+
+                base["nome_grupo"] = regioes.nome_do_grupo(base)
                 return base
         return None
 
     def item(self, j: int, score: float) -> dict:
         t, comum = self.nomes[j]
         reino, filo, classe, ordem, familia, genero, epiteto = (t + [""] * 7)[:7]
-        cientifico = f"{genero} {epiteto}".strip()
-        from grupos import REINO_IGUAL
+        from grupos import REINO_IGUAL, cientifico as _cientifico
+
+        cientifico = _cientifico(genero, epiteto)
 
         pt = nome_popular(cientifico)
-        return {"cientifico": cientifico, "nome": pt or cientifico, "nome_en": comum, "nome_pt": bool(pt), "score": score,
-                "grupo": self.grupo_de[j], "reino": REINO_IGUAL.get(reino, reino), "filo": filo, "classe": classe,
-                "ordem": ordem, "familia": familia, "genero": genero}
+        out = {"cientifico": cientifico, "nome": pt or cientifico, "nome_en": comum, "nome_pt": bool(pt), "score": score,
+               "grupo": self.grupo_de[j], "reino": REINO_IGUAL.get(reino, reino), "filo": filo, "classe": classe,
+               "ordem": ordem, "familia": familia, "genero": genero}
+        if not pt:  # sem nome próprio: o do grupo mais próximo ("efêmeras"), só para mostrar
+            import regioes
+
+            out["nome_grupo"] = regioes.nome_do_grupo(out)
+        return out
 
 
 if __name__ == "__main__":

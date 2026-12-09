@@ -33,6 +33,15 @@ ABAS = {"animais": "Animais", "plantas": "Plantas", "fungos": "Fungos"}
 REINO_IGUAL = {"Metazoa": "Animalia", "Archaeplastida": "Plantae"}
 
 
+def cientifico(genero: str, epiteto: str) -> str:
+    """Nome científico a partir do gênero e do epíteto do modelo. Alguns epítetos vêm com o autor
+    ("axillaris (Günther, 1864)") ou são um binômio antigo inteiro ("Clupea lewisii"): fica só o binômio."""
+    p = (epiteto or "").split()
+    if len(p) >= 2 and p[0][:1].isupper() and p[1][:1].islower():
+        return f"{p[0]} {p[1]}"
+    return f"{genero} {p[0]}".strip() if p else (genero or "")
+
+
 def grupo_do_taxon(niveis: list[str]) -> str | None:
     """[reino, filo, classe, ...] -> chave do grupo (ou None se nenhum grupo cobre)."""
     reino = REINO_IGUAL.get(niveis[0], niveis[0]) if niveis else ""

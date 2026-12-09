@@ -297,6 +297,13 @@ main{display:flex;flex-wrap:wrap;gap:24px;padding:24px;flex:1}
 /* Outras aves da foto (não selecionadas): tracejadas, clique na etiqueta para escolher */
 .caixa.outra{border:2px dashed rgba(232,234,236,.7)}
 .caixa.outra span{background:rgba(232,234,236,.85);color:#16181a;font-weight:500}
+/* rejeitada: vermelho bem clarinho */
+.niveis{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin:6px 0 2px}
+.niveis .sub{margin-right:2px}
+.niveis .chip{padding:3px 10px;font-size:12px;gap:4px}
+.niveis .chip.sel{background:var(--verde-bg);border-color:var(--verde);color:var(--verde)}
+.caixa.rej,.caixa.outra.rej{border-color:#f6b8b8}
+.caixa.rej span,.caixa.outra.rej span{background:#fbd5d5;color:#5c1b1b}
 .info{color:var(--sub);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .info span.sep{margin:0 6px}
 .bt.alerta{color:var(--ambar-txt);background:var(--ambar-bg)}
@@ -345,15 +352,17 @@ aside{flex:1 1 300px;min-width:0;max-width:400px;display:flex;flex-direction:col
 .sug.sel .ok{background:var(--verde);color:var(--verde-esc);border-color:var(--verde)}
 .sug{cursor:pointer}
 /* Quadrado da ave: todo clicável (escolhe a ave); ✓ redondo no canto confirma */
-#caixas .caixa{pointer-events:auto;cursor:pointer}
-#caixas .caixa:not(.outra){cursor:default}
-#caixas .caixa.outra:hover{border-color:#fff;background:rgba(255,255,255,.06)}
+/* o corpo do quadrado deixa o clique passar (quadrados sobrepostos): quem decide é a menor marcação sob o mouse */
+#caixas .caixa{pointer-events:none}
+#quadro.sobre-ave{cursor:pointer}
+#caixas .caixa.sob,#caixas .caixa:hover{z-index:50!important}  /* a do mouse fica por cima (etiqueta com ✗ ⊘ mais larga) */
+#caixas .caixa.outra.sob,#caixas .caixa.outra:hover{border-color:#fff;background:rgba(255,255,255,.06)}
 /* ✓ pequenino ao lado do nome, na etiqueta */
 .caixa span{display:inline-flex;align-items:center;gap:6px}
 .ok-cx{width:18px;height:18px;padding:0;border-radius:4px;border:0;background:var(--verde-esc);color:var(--verde);font-size:12px;font-weight:700;line-height:18px;cursor:pointer}
 .caixa.outra .ok-cx{background:#2a2e32;color:#e8eaec}
 .ok-cx.rej-cx{color:var(--vermelho);margin-left:2px} .ok-cx.ign-cx{color:#c9cdd1;margin-left:2px}
-.caixa .rej-cx,.caixa .ign-cx{display:none} .caixa:hover .rej-cx,.caixa:hover .ign-cx{display:inline-block}
+.caixa .rej-cx,.caixa .ign-cx{display:none} .caixa:hover .rej-cx,.caixa:hover .ign-cx,.caixa.sob .rej-cx,.caixa.sob .ign-cx{display:inline-block}
 .ok-cx:hover{background:#fff;color:var(--verde-esc)}
 .tile .ok-t{position:absolute;bottom:6px;right:6px;width:26px;height:26px;border-radius:6px;border:1px solid var(--verde);background:var(--verde-bg);color:var(--verde);font-weight:700;display:flex;align-items:center;justify-content:center;font-size:14px}
 .tile .ok-t:hover{background:var(--verde);color:var(--verde-esc)}
@@ -732,6 +741,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
   <hr class="sep-menu">
   <button type="button" data-acao="procurar">🔍 Procurar nesta foto…</button>
   <button type="button" data-acao="marcar">✏️ Incluir marcação</button>
+  <button type="button" data-acao="pesquisar" id="menuPesquisar" hidden>🌐 Pesquisar na internet</button>
   <button type="button" data-acao="desfazer" id="menuDesfazer" hidden>↩ Desfazer a decisão</button>
   <button type="button" data-acao="apagar" id="menuApagar" hidden></button>
   <button type="button" data-acao="restaurar" id="menuRestaurar" hidden></button>
@@ -1142,7 +1152,7 @@ function desenharEtq() {
    novo tira o filtro. Pendentes entram pela 1ª opção da lista (confirmar.primeiras_opcoes). Sem foto
    selecionada: com o filtro ligado, mostra a classificação dele; sem filtro, nada. Na aba Aves: a ave
    selecionada, e o filtro é o da aba (revTax). */
-const NIVEL_TAX = { classe: 'Classe', ordem: 'Ordem', familia: 'Família', genero: 'Gênero', especie: 'Espécie' };
+const NIVEL_TAX = { filo: 'Filo', classe: 'Classe', ordem: 'Ordem', familia: 'Família', genero: 'Gênero', especie: 'Espécie' };
 const RE_TAX = /^(classe|ordem|familia|genero|especie):/i;
 function especieNasTags(f, k) {  // a espécie confirmada da ave k; pendente: a que já estava nas tags da foto
   const d = decAve(f, k);
@@ -1174,10 +1184,12 @@ function desenharTaxCab() {
   taxMostrada = e && e.cientifico ? e : null;
   if (!taxMostrada) { el.innerHTML = ''; return; }
   const gen = e.cientifico.split(' ')[0];
-  const niveis = [['classe', e.classe || 'Aves', e.classe || 'Aves', ''], ['ordem', e.ordem, e.ordem, ''], ['familia', e.familia, e.familia, ''],
+  const cl_ = e.classe || (!e.grupo || e.grupo === 'aves' ? 'Aves' : '');
+  const niveis = e.nivel === 'filo' ? []  // só até o filo: a faixa (que filtra por classe para baixo) fica vazia
+    : [['classe', cl_, cl_, ''], ['ordem', e.ordem, e.ordem, ''], ['familia', e.familia, e.familia, ''],
     ['genero', gen, gen, 'cient'], ['especie', e.cientifico, maiusc(e.nome || e.cientifico), 'esp']]
-    // identificação parcial: a faixa termina no nível escolhido (gênero, família ou ordem)
-    .slice(0, e.nivel ? { genero: 4, familia: 3, ordem: 2 }[e.nivel] || 5 : 5).filter(x => x[1]);
+    // identificação parcial: a faixa termina no nível escolhido (gênero, família, ordem ou classe)
+    .slice(0, e.nivel ? { genero: 4, familia: 3, ordem: 2, classe: 1 }[e.nivel] || 5 : 5).filter(x => x[1]);
   el.innerHTML = niveis.map(([n, v, r, cl], i) => {
     const on = !!ativo && ativo.toLowerCase() === `${n}:${v}`.toLowerCase();
     const dica = on ? `Mostrando só as fotos com ${NIVEL_TAX[n].toLowerCase()} ${r}. Clique para tirar o filtro.`
@@ -3043,7 +3055,8 @@ function opcoesModelo(al) {
 }
 
 const deDecisao = d => OPS.find(o => o.cientifico === d.cientifico) ||
-  { cientifico: d.cientifico, nome: d.nome, ordem: d.ordem, familia: d.familia, nome_pt: true };
+  { cientifico: d.cientifico, nome: d.nome, ordem: d.ordem, familia: d.familia, nome_pt: !d.nome_grupo, nome_grupo: d.nome_grupo || '',
+    ...(d.nivel ? { nivel: d.nivel, genero: d.genero || '' } : {}), ...(d.grupo ? { grupo: d.grupo, reino: d.reino, classe: d.classe } : {}) };
 
 function recentes() {
   const vistos = new Set(OPS.map(o => o.cientifico)), r = [];
@@ -3267,7 +3280,8 @@ function posicionarCaixa() {
     // ✓ na etiqueta: confirma esta ave com o nome mostrado (se ainda não está confirmada assim)
     const d = decAve(f, k), nomeMostrado = k === aveAtual ? escolha : (k === 1 && f.xmp_especie) || (a.sugestoes || [])[0];
     const ok = nomeMostrado && !d;  // decidida: só o nome (para mudar: Ctrl+Z)
-    return `<div class="caixa${k === aveAtual ? '' : ' outra'}" data-ave="${k}" title="${k === aveAtual ? '' : 'Clique para escolher esta ave'}" style="left:${r.left - q.left + x1 * r.width}px;top:${r.top - q.top + y1 * r.height}px;width:${(x2 - x1) * r.width}px;height:${(y2 - y1) * r.height}px">
+    const zi = 1 + avesDe(f).filter(b => b.caixa && (b.caixa[2] - b.caixa[0]) * (b.caixa[3] - b.caixa[1]) > (x2 - x1) * (y2 - y1)).length;  // menor = por cima
+    return `<div class="caixa${k === aveAtual ? '' : ' outra'}${d && d.status === 'rejeitada' ? ' rej' : ''}" data-ave="${k}" title="${k === aveAtual ? '' : 'Clique para escolher esta ave'}" style="z-index:${zi};left:${r.left - q.left + x1 * r.width}px;top:${r.top - q.top + y1 * r.height}px;width:${(x2 - x1) * r.width}px;height:${(y2 - y1) * r.height}px">
       <span data-ave="${k}">${esc(rotuloAve(f, k))}${ok ? `<button type="button" class="ok-cx" data-okave="${k}" title="Confirmar (Enter)">✓</button>` : ''}${d ? '' : `<button type="button" class="ok-cx rej-cx" data-rejave="${k}" title="Rejeitar (R): Não identificado">✗</button><button type="button" class="ok-cx ign-cx" data-ignave="${k}" title="Ignorar (I): tira a marcação">⊘</button>`}</span></div>`;
   }).join('');
   ajustarEtiquetas(q);
@@ -3275,8 +3289,9 @@ function posicionarCaixa() {
 /* A etiqueta fica acima do quadrado; ave encostada na borda (ou grande, ou com zoom) a deixaria fora da foto.
    Aí ela desce para dentro do quadrado e/ou anda para o lado, até caber; e não fica embaixo do botão ▢. */
 function ajustarEtiquetas(q) {
-  const b = $('gruposFoto').getBoundingClientRect(), M = 4;
-  $('caixas').querySelectorAll('.caixa > span').forEach(sp => {
+  const b = $('gruposFoto').getBoundingClientRect(), M = 4, postas = [];
+  // a etiqueta da ave escolhida primeiro (fica no lugar); as outras se arrumam em volta
+  [...$('caixas').querySelectorAll('.caixa > span')].sort((x, y) => (y.parentElement.classList.contains('outra') ? 0 : 1) - (x.parentElement.classList.contains('outra') ? 0 : 1)).forEach(sp => {
     const c = sp.parentElement.getBoundingClientRect();
     if (c.right < q.left || c.left > q.right || c.bottom < q.top || c.top > q.bottom) return;  // ave fora da tela (zoom)
     const s = sp.getBoundingClientRect();
@@ -3287,6 +3302,13 @@ function ajustarEtiquetas(q) {
     if (s.left + dx < q.left + M) dx = q.left + M - s.left;
     if (s.left + dx < b.right + M && s.right + dx > b.left && s.top + dy < b.bottom + M && s.bottom + dy > b.top)
       dx = b.right + M + 2 - s.left;                             // embaixo do botão ▢: anda para a direita
+    // não fica por cima de outra etiqueta já posta: desce até sair dela
+    for (let n = 0; n < 8; n++) {
+      const bate = postas.find(r => s.left + dx < r.right + 2 && s.right + dx > r.left - 2 && s.top + dy < r.bottom + 2 && s.bottom + dy > r.top - 2);
+      if (!bate) break;
+      dy = bate.bottom + 3 - s.top;
+    }
+    postas.push({ left: s.left + dx, right: s.right + dx, top: s.top + dy, bottom: s.bottom + dy });
     if (dx || dy) sp.style.transform = `translate(${Math.round(dx)}px,${Math.round(dy)}px)`;
   });
 }
@@ -3325,11 +3347,11 @@ function rotuloAve(f, k) {
   const a0 = avesDe(f)[k - 1] || {};
   const tx = (k === aveAtual && escolha && !escolha.especial ? escolha : null) || (decAve(f, k) || {}).ordem && decAve(f, k) || (a0.sugestoes || [])[0];
   const pre = (a0.caixa ? (tx && tx.grupo === 'insetos' ? iconeTax(tx) : iconeGrupo(a0.grupo)) + ' ' : '') + (avesDe(f).length > 1 ? `${k}: ` : '');
-  if (k === aveAtual && escolha) return pre + maiusc(escolha.nome) + (escolha.score != null ? ' ' + pct(escolha.score) : '');  // (especial: "Sem ave"…)
+  if (k === aveAtual && escolha) return pre + maiusc(escolha.nome) + nomeGrupo(escolha) + (escolha.score != null ? ' ' + pct(escolha.score) : '');  // (especial: "Sem ave"…)
   const d = decAve(f, k);
-  if (d) return pre + (d.status === 'confirmada' ? maiusc(d.nome) : rotuloStatus(d.status, k));
+  if (d) return pre + (d.status === 'confirmada' ? maiusc(d.nome) + nomeGrupo(d) : rotuloStatus(d.status, k));
   const a = avesDe(f)[k - 1], s = (a.sugestoes || [])[0];
-  return pre + (s ? maiusc(s.nome) + '?' : a.manual ? 'marcada à mão' : 'ave ' + pct(a.conf));
+  return pre + (s ? maiusc(s.nome) + nomeGrupo(s) + '?' : a.manual ? 'marcada à mão' : 'ave ' + pct(a.conf));
 }
 const rotuloCaixa = posicionarCaixa;
 /* Ave marcada "não é ave"/"sem ave" não mostra o quadrado (a não ser que esteja selecionada) */
@@ -3344,11 +3366,19 @@ function aveNoPonto(e) {
   let achada = null, menor = Infinity;
   avesDe(f).forEach((a, i) => {
     const k = i + 1, c = a.caixa;
-    if (!c || !caixaVisivel(f, k) || x < c[0] || x > c[2] || y < c[1] || y > c[3]) return;
+    if (!c || !caixaVisivel(f, k) || gruposEscondidos.has(a.grupo || 'aves') || x < c[0] || x > c[2] || y < c[1] || y > c[3]) return;
     const area = (c[2] - c[0]) * (c[3] - c[1]);
     if (area < menor) { menor = area; achada = k; }
   });
   return achada;
+}
+/* Pesquisa na internet: o nome que aparece na marcação (confirmado, escolhido ou a 1ª sugestão) */
+function textoPesquisa(f, k) {
+  const d = decAve(f, k);
+  const o = d && d.status === 'confirmada' ? d : k === aveAtual && escolha && !escolha.especial ? escolha
+    : (k === 1 && f.xmp_especie) || ((avesDe(f)[k - 1] || {}).sugestoes || [])[0];
+  if (!o || !o.cientifico) return '';
+  return o.nome && o.nome !== o.cientifico ? `${maiusc(o.nome)} ${o.cientifico}` : o.cientifico;
 }
 $('quadro').addEventListener('contextmenu', e => {
   if (modo !== 'uma' || !E || !E.fotos[atual]) return;
@@ -3357,6 +3387,9 @@ $('quadro').addEventListener('contextmenu', e => {
   const f = E.fotos[atual], bA = $('menuApagar');
   bA.hidden = !aveMenu;
   $('menuDesfazer').hidden = !(aveMenu && decAve(f, aveMenu));
+  const qPesq = aveMenu ? textoPesquisa(f, aveMenu) : '';
+  $('menuPesquisar').hidden = !qPesq;
+  $('menuPesquisar').title = qPesq ? `Abre o navegador com a pesquisa: ${qPesq}` : '';
   if (aveMenu) bA.textContent = avesDe(f).length > 1 ? `🗑 Apagar marcação (ave ${aveMenu})` : '🗑 Apagar marcação';
   $('menuRestaurar').hidden = !f.apagadas;
   $('menuRestaurar').textContent = `↩ Trazer de volta ${f.apagadas > 1 ? `as ${f.apagadas} marcações apagadas` : 'a marcação apagada'}`;
@@ -3382,6 +3415,7 @@ $('menuCtx').addEventListener('click', async e => {
     return;
   }
   if (b.dataset.acao === 'restaurar') { apagarQuadrado(true); return; }
+  if (b.dataset.acao === 'pesquisar') { const q = textoPesquisa(E.fotos[atual], aveMenu); if (q) api('/api/pesquisar', { texto: q }); return; }
   if (b.dataset.acao === 'desfazer') { if (aveMenu) { trocarAve(aveMenu); decidir('limpar'); } return; }
   if (b.dataset.acao === 'local') { abrirLocal(E.fotos[atual]); return; }
   if (b.dataset.acao === 'deletar') { deletarFotos([E.fotos[atual]]); return; }
@@ -3594,8 +3628,8 @@ $('caixas').addEventListener('click', e => {
     decidir('confirmada');
     return;
   }
-  const s = e.target.closest('[data-ave]');  // clique em qualquer ponto do quadrado (ou na etiqueta)
-  if (s && +s.dataset.ave !== aveAtual) trocarAve(+s.dataset.ave);
+  const etq = e.target.closest('.caixa > span[data-ave]');  // etiqueta: a ave dela (o corpo é tratado no #quadro)
+  if (etq && +etq.dataset.ave !== aveAtual) trocarAve(+etq.dataset.ave);
 });
 $('previa').onload = () => { posicionarCaixa(); posGrande(); };
 
@@ -3660,6 +3694,22 @@ window.addEventListener('mousemove', e => {
   aplicarZoom();
 });
 window.addEventListener('mouseup', () => { if (zArr) { zArr = null; $('quadro').classList.remove('arrastando'); } });
+/* Corpo das marcações: a MENOR que contém o ponto (quadrados sobrepostos: dá para pegar a de dentro) */
+$('quadro').addEventListener('mousemove', e => {
+  if (zArr || modo !== 'uma' || !E || !E.fotos[atual] || e.target.closest('.caixa > span, #desenho')) return;
+  const k = aveNoPonto(e);
+  $('caixas').querySelectorAll('.caixa').forEach(c => c.classList.toggle('sob', +c.dataset.ave === k));
+  $('quadro').classList.toggle('sobre-ave', !!k && k !== aveAtual);
+});
+$('quadro').addEventListener('mouseleave', () => {
+  $('caixas').querySelectorAll('.caixa.sob').forEach(c => c.classList.remove('sob'));
+  $('quadro').classList.remove('sobre-ave');
+});
+$('quadro').addEventListener('click', e => {
+  if (zMoveu || modo !== 'uma' || !E || !E.fotos[atual] || e.target.closest('.caixa > span, button, #desenho, .nav-foto')) return;
+  const k = aveNoPonto(e);
+  if (k && k !== aveAtual) trocarAve(k);
+});
 $('quadro').addEventListener('dblclick', e => {
   if (zoom > 1 && !e.target.closest('.caixa, button')) { zoom = 1; aplicarZoom(); }
 });
@@ -3773,10 +3823,10 @@ function desenharSugestoes() {
   const linha = (o, i, tecla) => `
     <div class="sug${o.fora ? ' fora' : ''}${padraoSemAve && !(escolha && escolha.cientifico === o.cientifico) ? ' apagada' : ''}" data-i="${i}" role="button" tabindex="-1">
       <span class="tecla">${tecla}</span>
-      <span class="nomes"><b>${o.grupo && o.grupo !== 'aves' ? iconeTax(o) + ' ' : ''}${esc(maiusc(o.nome))}${rotNivel(o)}</b>${o.nome !== o.cientifico ? `<i>${esc(o.cientifico)}</i>` : o.nome_en ? `<i>${esc(o.nome_en)}</i>` : ''}
+      <span class="nomes"><b>${o.grupo && o.grupo !== 'aves' ? iconeTax(o) + ' ' : ''}${esc(maiusc(o.nome))}${o.nome_grupo && !o.nome_pt ? `<span class="nivel">${esc(nomeGrupo(o))}</span>` : ''}${rotNivel(o)}</b>${o.nome !== o.cientifico ? `<i>${esc(o.cientifico)}</i>` : o.nome_en ? `<i>${esc(o.nome_en)}</i>` : ''}
         ${o.fora ? '<span class="aviso">Não é comum neste local, mas a semelhança é muito grande</span>' : ''}
         ${o.xmp ? '<span class="xmp">Já estava nas tags da foto (XMP)</span>' : ''}
-        ${i === -1 ? '<span class="xmp">Escolhida na busca / recentes</span>' : ''}
+        ${i === -1 ? `<span class="xmp">${o.nivel ? 'Sem certeza da espécie: só até este nível' : 'Escolhida na busca / recentes'}</span>` : ''}
         ${o.desm ? `<span class="aviso">⚠ ${esc(o.desm)}</span>` : ''}
         ${o.alt ? '<span class="xmp">Alternativa (veja o alerta acima)</span>' : ''}
         ${o.memoria ? '<span class="xmp">📚 parecida com fotos que você já confirmou</span>' : ''}
@@ -3786,9 +3836,15 @@ function desenharSugestoes() {
     </div>`;
   const especies = (extra ? linha(extra, -1, '•') : '') + OPS.map((o, i) => linha(o, i, o.fora ? 'F' : i + 1)).join('');
   const temAlvo = alvos().length > 0;
+  // Só até um nível: gênero, família ou ordem da espécie escolhida (sem certeza da espécie)
+  const bn = baseNiveis();
+  const niveis = bn ? NIVEIS.filter(n => NIVEIS.indexOf(n) < NIVEIS.indexOf(bn.nivel || 'especie')).reverse()
+    .map(n => [n, nivelDe(bn, n)]).filter(x => x[1]) : [];
+  const htmlNiveis = niveis.length ? `<div class="niveis">${niveis.map(([n, x]) =>
+    `<button type="button" class="chip nv${escolha && escolha.nivel === n && escolha.cientifico === x.cientifico ? ' sel' : ''}" data-nv="${n}" title="Sem certeza da espécie: confirmar só até ${NIVEL_TAX[n].toLowerCase()} (${esc(x.cientifico)})">${NIVEL_TAX[n]}: <i>${esc(x.cientifico)}</i></button>`).join('')}</div>` : '';
   const html = semDeteccao(E.fotos[atual]) && modo === 'uma' && !outraAve() ? ''
     : (especies || '<div class="sub">Sem sugestões. Digite o nome em “Outra espécie”.</div>')
-      + (temAlvo ? linhaEspecial() : '');
+      + (temAlvo ? htmlNiveis + linhaEspecial() : '');
   $('sugestoes').innerHTML = html;
   const deI = b => b.dataset.e ? especial(b.dataset.e) : (+b.dataset.i === -1 ? extra : OPS[+b.dataset.i]);
   $('sugestoes').querySelectorAll('.sug').forEach(b => b.onclick = e => {
@@ -3797,6 +3853,28 @@ function desenharSugestoes() {
     escolher(o);
   });
   $('sugestoes').querySelectorAll('.resp-ic button').forEach(b => b.onclick = () => decidir(b.dataset.r));
+  $('sugestoes').querySelectorAll('.niveis .nv').forEach(b => b.onclick = () => { escolher(nivelDe(bn, b.dataset.nv)); desenharSugestoes(); });
+}
+/* Níveis para confirmar sem chegar à espécie, do mais largo ao mais fino */
+const NIVEIS = ['filo', 'classe', 'ordem', 'familia', 'genero', 'especie'];
+/* De onde saem os níveis: a escolhida (ou a de onde veio o nível escolhido); senão a 1ª sugestão */
+function baseNiveis() {
+  // sempre todos os níveis: a espécie escolhida; se a escolha já é um nível (decisão salva), a 1ª sugestão
+  const op = OPS.find(o => !o.fora && !o.nivel) || OPS.find(o => !o.nivel);
+  const esc_ = escolha && !escolha.especial ? escolha : null;
+  const e = esc_ && esc_.base ? esc_.base : esc_ && !esc_.nivel ? esc_ : op || esc_;
+  return e && e.cientifico ? e : null;
+}
+function nivelDe(o, n) {
+  const ave = !o.grupo || o.grupo === 'aves';
+  const t = { filo: o.filo || (ave ? 'Chordata' : ''), classe: o.classe || (ave ? 'Aves' : ''), ordem: o.ordem || '', familia: o.familia || '',
+    genero: o.genero || (o.nivel ? (o.nivel === 'genero' ? o.cientifico : '') : o.cientifico.split(' ')[0]) };
+  if (o.nivel) t[o.nivel] = t[o.nivel] || o.cientifico;
+  if (!t[n]) return null;
+  const i = NIVEIS.indexOf(n), corta = k => NIVEIS.indexOf(k) > i ? '' : t[k];
+  return { ...o, cientifico: t[n], nome: t[n], nome_en: '', nome_pt: true, nome_grupo: '', score: null, fora: false, xmp: false, memoria: false,
+    desm: '', alt: false, filo: t.filo, classe: corta('classe'), ordem: corta('ordem'), familia: corta('familia'), genero: corta('genero'),
+    reino: o.reino || (ave ? 'Animalia' : ''), nivel: n, base: o };
 }
 
 /* Fotos que o botão "Confirmar na sequência" pega: as pendentes da sequência + a atual */
@@ -3982,7 +4060,7 @@ function seguir(texto) {
 }
 
 /* Botão "Confirmar as N aves desta foto": cada ave pendente com a resposta que aparece escolhida para ela
-   (a da ave que está no painel é a escolha atual, se o João clicou noutra sugestão) */
+   (a da ave que está no painel é a escolha atual, se a pessoa clicou noutra sugestão) */
 async function confirmarAvesDaFoto() {
   const f = E.fotos[atual];
   if (!f || modo !== 'uma') return;
@@ -4284,9 +4362,12 @@ $('btModo').onclick = () => preAtivo() ? preTrocarModo() : trocarModo(modo === '
 const taxCorpo = p => {
   const c = { cientifico: p.cientifico, nome: p.nome, nome_en: p.nome_en || '', ordem: p.ordem || '', familia: p.familia || '' };
   if (p.grupo && p.grupo !== 'aves') for (const k of ['grupo', 'reino', 'classe', 'genero', 'nivel']) if (p[k]) c[k] = p[k];
+  if (p.nivel) { c.nivel = p.nivel; for (const k of ['genero', 'classe', 'filo', 'reino', 'grupo']) if (p[k]) c[k] = p[k]; }  // só até um nível (vale também para aves)
   return c;
 };
 const rotNivel = o => o.nivel ? ` <span class="nivel">(${NIVEL_TAX[o.nivel].toLowerCase()})</span>` : '';
+/* Sem nome próprio em português: o nome do grupo mais próximo, ex. "Hexagenia albivitta (efêmeras)" */
+const nomeGrupo = o => o && o.nome_grupo && !o.nome_pt ? ` (${o.nome_grupo})` : '';
 /* ---------- Busca de outra espécie ---------- */
 let timerBusca;
 $('busca').addEventListener('input', () => {
