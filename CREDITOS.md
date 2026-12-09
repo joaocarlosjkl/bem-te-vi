@@ -35,6 +35,13 @@ Learning*. NeurIPS 2025. https://arxiv.org/abs/2505.23883
   espécie de planta e de fungo e os nomes populares, nos módulos Plantas e Fungos. Licença
   CC BY. Fonte: Flora e Funga do Brasil, Jardim Botânico do Rio de Janeiro,
   https://floradobrasil.jbrj.gov.br
+- **Catálogo Taxonômico da Fauna do Brasil** (Jardim Botânico do Rio de Janeiro): estados onde
+  ocorre cada espécie de animal e os nomes populares, nos módulos de animais. Licença CC BY 4.0.
+  Fonte: Brazilian Zoology Group, Catálogo Taxonômico da Fauna do Brasil,
+  https://ipt.jbrj.gov.br/jbrj/resource?r=catalogo_taxonomico_da_fauna_do_brasil
+- **iNaturalist**: nomes populares em português das espécies com registro no Brasil (arquivo
+  `nomes_inaturalist.json`, tirado da taxonomia publicada pelo iNaturalist). Fonte: iNaturalist
+  contributors, iNaturalist Taxonomy, https://www.inaturalist.org/taxa
 - **Wikidata**: nomes populares em português dos outros animais (módulos). Licença CC0.
   Fonte: https://www.wikidata.org
 - **IBGE**: lista de municípios e malha municipal (para transformar GPS em cidade). Dados
