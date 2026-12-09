@@ -352,15 +352,17 @@ aside{flex:1 1 300px;min-width:0;max-width:400px;display:flex;flex-direction:col
 .sug.sel .ok{background:var(--verde);color:var(--verde-esc);border-color:var(--verde)}
 .sug{cursor:pointer}
 /* Quadrado da ave: todo clicável (escolhe a ave); ✓ redondo no canto confirma */
-#caixas .caixa{pointer-events:auto;cursor:pointer}
-#caixas .caixa:not(.outra){cursor:default}
-#caixas .caixa.outra:hover{border-color:#fff;background:rgba(255,255,255,.06)}
+/* o corpo do quadrado deixa o clique passar (quadrados sobrepostos): quem decide é a menor marcação sob o mouse */
+#caixas .caixa{pointer-events:none}
+#quadro.sobre-ave{cursor:pointer}
+#caixas .caixa.sob,#caixas .caixa:hover{z-index:50!important}  /* a do mouse fica por cima (etiqueta com ✗ ⊘ mais larga) */
+#caixas .caixa.outra.sob,#caixas .caixa.outra:hover{border-color:#fff;background:rgba(255,255,255,.06)}
 /* ✓ pequenino ao lado do nome, na etiqueta */
 .caixa span{display:inline-flex;align-items:center;gap:6px}
 .ok-cx{width:18px;height:18px;padding:0;border-radius:4px;border:0;background:var(--verde-esc);color:var(--verde);font-size:12px;font-weight:700;line-height:18px;cursor:pointer}
 .caixa.outra .ok-cx{background:#2a2e32;color:#e8eaec}
 .ok-cx.rej-cx{color:var(--vermelho);margin-left:2px} .ok-cx.ign-cx{color:#c9cdd1;margin-left:2px}
-.caixa .rej-cx,.caixa .ign-cx{display:none} .caixa:hover .rej-cx,.caixa:hover .ign-cx{display:inline-block}
+.caixa .rej-cx,.caixa .ign-cx{display:none} .caixa:hover .rej-cx,.caixa:hover .ign-cx,.caixa.sob .rej-cx,.caixa.sob .ign-cx{display:inline-block}
 .ok-cx:hover{background:#fff;color:var(--verde-esc)}
 .tile .ok-t{position:absolute;bottom:6px;right:6px;width:26px;height:26px;border-radius:6px;border:1px solid var(--verde);background:var(--verde-bg);color:var(--verde);font-weight:700;display:flex;align-items:center;justify-content:center;font-size:14px}
 .tile .ok-t:hover{background:var(--verde);color:var(--verde-esc)}
@@ -3277,7 +3279,8 @@ function posicionarCaixa() {
     // ✓ na etiqueta: confirma esta ave com o nome mostrado (se ainda não está confirmada assim)
     const d = decAve(f, k), nomeMostrado = k === aveAtual ? escolha : (k === 1 && f.xmp_especie) || (a.sugestoes || [])[0];
     const ok = nomeMostrado && !d;  // decidida: só o nome (para mudar: Ctrl+Z)
-    return `<div class="caixa${k === aveAtual ? '' : ' outra'}${d && d.status === 'rejeitada' ? ' rej' : ''}" data-ave="${k}" title="${k === aveAtual ? '' : 'Clique para escolher esta ave'}" style="left:${r.left - q.left + x1 * r.width}px;top:${r.top - q.top + y1 * r.height}px;width:${(x2 - x1) * r.width}px;height:${(y2 - y1) * r.height}px">
+    const zi = 1 + avesDe(f).filter(b => b.caixa && (b.caixa[2] - b.caixa[0]) * (b.caixa[3] - b.caixa[1]) > (x2 - x1) * (y2 - y1)).length;  // menor = por cima
+    return `<div class="caixa${k === aveAtual ? '' : ' outra'}${d && d.status === 'rejeitada' ? ' rej' : ''}" data-ave="${k}" title="${k === aveAtual ? '' : 'Clique para escolher esta ave'}" style="z-index:${zi};left:${r.left - q.left + x1 * r.width}px;top:${r.top - q.top + y1 * r.height}px;width:${(x2 - x1) * r.width}px;height:${(y2 - y1) * r.height}px">
       <span data-ave="${k}">${esc(rotuloAve(f, k))}${ok ? `<button type="button" class="ok-cx" data-okave="${k}" title="Confirmar (Enter)">✓</button>` : ''}${d ? '' : `<button type="button" class="ok-cx rej-cx" data-rejave="${k}" title="Rejeitar (R): Não identificado">✗</button><button type="button" class="ok-cx ign-cx" data-ignave="${k}" title="Ignorar (I): tira a marcação">⊘</button>`}</span></div>`;
   }).join('');
   ajustarEtiquetas(q);
@@ -3285,8 +3288,9 @@ function posicionarCaixa() {
 /* A etiqueta fica acima do quadrado; ave encostada na borda (ou grande, ou com zoom) a deixaria fora da foto.
    Aí ela desce para dentro do quadrado e/ou anda para o lado, até caber; e não fica embaixo do botão ▢. */
 function ajustarEtiquetas(q) {
-  const b = $('gruposFoto').getBoundingClientRect(), M = 4;
-  $('caixas').querySelectorAll('.caixa > span').forEach(sp => {
+  const b = $('gruposFoto').getBoundingClientRect(), M = 4, postas = [];
+  // a etiqueta da ave escolhida primeiro (fica no lugar); as outras se arrumam em volta
+  [...$('caixas').querySelectorAll('.caixa > span')].sort((x, y) => (y.parentElement.classList.contains('outra') ? 0 : 1) - (x.parentElement.classList.contains('outra') ? 0 : 1)).forEach(sp => {
     const c = sp.parentElement.getBoundingClientRect();
     if (c.right < q.left || c.left > q.right || c.bottom < q.top || c.top > q.bottom) return;  // ave fora da tela (zoom)
     const s = sp.getBoundingClientRect();
@@ -3297,6 +3301,13 @@ function ajustarEtiquetas(q) {
     if (s.left + dx < q.left + M) dx = q.left + M - s.left;
     if (s.left + dx < b.right + M && s.right + dx > b.left && s.top + dy < b.bottom + M && s.bottom + dy > b.top)
       dx = b.right + M + 2 - s.left;                             // embaixo do botão ▢: anda para a direita
+    // não fica por cima de outra etiqueta já posta: desce até sair dela
+    for (let n = 0; n < 8; n++) {
+      const bate = postas.find(r => s.left + dx < r.right + 2 && s.right + dx > r.left - 2 && s.top + dy < r.bottom + 2 && s.bottom + dy > r.top - 2);
+      if (!bate) break;
+      dy = bate.bottom + 3 - s.top;
+    }
+    postas.push({ left: s.left + dx, right: s.right + dx, top: s.top + dy, bottom: s.bottom + dy });
     if (dx || dy) sp.style.transform = `translate(${Math.round(dx)}px,${Math.round(dy)}px)`;
   });
 }
@@ -3354,7 +3365,7 @@ function aveNoPonto(e) {
   let achada = null, menor = Infinity;
   avesDe(f).forEach((a, i) => {
     const k = i + 1, c = a.caixa;
-    if (!c || !caixaVisivel(f, k) || x < c[0] || x > c[2] || y < c[1] || y > c[3]) return;
+    if (!c || !caixaVisivel(f, k) || gruposEscondidos.has(a.grupo || 'aves') || x < c[0] || x > c[2] || y < c[1] || y > c[3]) return;
     const area = (c[2] - c[0]) * (c[3] - c[1]);
     if (area < menor) { menor = area; achada = k; }
   });
@@ -3616,8 +3627,8 @@ $('caixas').addEventListener('click', e => {
     decidir('confirmada');
     return;
   }
-  const s = e.target.closest('[data-ave]');  // clique em qualquer ponto do quadrado (ou na etiqueta)
-  if (s && +s.dataset.ave !== aveAtual) trocarAve(+s.dataset.ave);
+  const etq = e.target.closest('.caixa > span[data-ave]');  // etiqueta: a ave dela (o corpo é tratado no #quadro)
+  if (etq && +etq.dataset.ave !== aveAtual) trocarAve(+etq.dataset.ave);
 });
 $('previa').onload = () => { posicionarCaixa(); posGrande(); };
 
@@ -3682,6 +3693,22 @@ window.addEventListener('mousemove', e => {
   aplicarZoom();
 });
 window.addEventListener('mouseup', () => { if (zArr) { zArr = null; $('quadro').classList.remove('arrastando'); } });
+/* Corpo das marcações: a MENOR que contém o ponto (quadrados sobrepostos: dá para pegar a de dentro) */
+$('quadro').addEventListener('mousemove', e => {
+  if (zArr || modo !== 'uma' || !E || !E.fotos[atual] || e.target.closest('.caixa > span, #desenho')) return;
+  const k = aveNoPonto(e);
+  $('caixas').querySelectorAll('.caixa').forEach(c => c.classList.toggle('sob', +c.dataset.ave === k));
+  $('quadro').classList.toggle('sobre-ave', !!k && k !== aveAtual);
+});
+$('quadro').addEventListener('mouseleave', () => {
+  $('caixas').querySelectorAll('.caixa.sob').forEach(c => c.classList.remove('sob'));
+  $('quadro').classList.remove('sobre-ave');
+});
+$('quadro').addEventListener('click', e => {
+  if (zMoveu || modo !== 'uma' || !E || !E.fotos[atual] || e.target.closest('.caixa > span, button, #desenho, .nav-foto')) return;
+  const k = aveNoPonto(e);
+  if (k && k !== aveAtual) trocarAve(k);
+});
 $('quadro').addEventListener('dblclick', e => {
   if (zoom > 1 && !e.target.closest('.caixa, button')) { zoom = 1; aplicarZoom(); }
 });
