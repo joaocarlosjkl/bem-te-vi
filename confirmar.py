@@ -33,7 +33,7 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 import atualizar
 import catalogo
 import copia
-from taxonomia import Taxonomia, grava_dentro, gravar_xmp
+from taxonomia import NIVEIS_PARCIAIS, Taxonomia, grava_dentro, gravar_xmp
 
 AQUI = Path(__file__).parent
 TRAVA = threading.Lock()
@@ -1223,17 +1223,19 @@ class Pasta:
             if status == "confirmada":
                 if not d.get("cientifico"):
                     raise ValueError("falta a espécie")
-                nivel = d.get("nivel") if d.get("nivel") in ("genero", "familia", "ordem") else None
+                nivel = d.get("nivel") if d.get("nivel") in NIVEIS_PARCIAIS else None
                 outro = None if nivel else self.taxon_de_outro_grupo(d["cientifico"])
                 if not outro and d.get("grupo") not in (None, "", "aves") and d.get("reino"):
                     outro = d  # outro grupo escolhido na busca "Outra espécie" ou só até um nível: a classificação vem junto
                 if nivel and not outro:  # ave confirmada só até o gênero, a família ou a ordem (escolha da pessoa)
                     reg.update(cientifico=d["cientifico"], nome=d.get("nome") or d["cientifico"], nivel=nivel,
-                               ordem=d.get("ordem", ""), familia="" if nivel == "ordem" else d.get("familia", ""),
-                               genero=d["cientifico"] if nivel == "genero" else "")
+                               ordem=d.get("ordem", "") if nivel in ("ordem", "familia", "genero") else "",
+                               familia=d.get("familia", "") if nivel in ("familia", "genero") else "",
+                               genero=d["cientifico"] if nivel == "genero" else "",
+                               classe=d.get("classe") or "Aves", filo=d.get("filo") or "Chordata")
                 elif outro:  # mamífero, planta...: a classificação vem do modelo (o eBird é só de aves)
                     reg.update({k: outro.get(k, "") for k in ("cientifico", "nome", "ordem", "familia",
-                                                              "grupo", "reino", "classe", "genero")})
+                                                              "grupo", "reino", "classe", "genero", "filo")})
                     if outro.get("nivel"):  # identificação parcial: só até o gênero, a família ou a ordem
                         reg["nivel"] = outro["nivel"]
                     if outro.get("nome_grupo") and not outro.get("nome_pt"):  # "(efêmeras)": só para mostrar
@@ -1284,7 +1286,8 @@ class Pasta:
         for x in confirmadas:
             if x and x.get("status") == "confirmada":
                 for t in self.tax.caminho_tags(x["cientifico"], x.get("nome", ""), x.get("ordem", ""), x.get("familia", ""),
-                                               x.get("reino"), x.get("classe"), x.get("genero"), x.get("nivel")):
+                                               x.get("reino"), x.get("classe"), x.get("genero"), x.get("nivel"),
+                                               x.get("filo")):
                     if t not in tags:  # duas aves da mesma ordem/família: os níveis de cima não repetem
                         tags.append(t)
         return tags + tags_local(self.local_da_foto(caminho))
@@ -2125,7 +2128,7 @@ class Catalogo:
         if status not in ("confirmada", "rejeitada", "ignorada", "limpar", "apagar"):
             return {"ok": False, "erro": "ação desconhecida"}
         esp = {k: d.get(k) for k in ("cientifico", "nome", "nome_en", "ordem", "familia", "grupo",
-                                     "reino", "classe", "genero", "nivel") if d.get(k)}
+                                     "reino", "classe", "genero", "nivel", "filo") if d.get(k)}
         if status == "confirmada" and not esp.get("cientifico"):
             return {"ok": False, "erro": "Escolha a espécie."}
         por_pasta = {}

@@ -59,6 +59,10 @@ def maiuscula(s: str) -> str:
     return s[:1].upper() + s[1:] if s else s
 
 
+# Níveis em que dá para confirmar sem chegar à espécie
+NIVEIS_PARCIAIS = ("genero", "familia", "ordem", "classe", "filo")
+
+
 class Taxonomia:
     def __init__(self):
         self.por_cientifico: dict[str, dict] = {}
@@ -149,26 +153,32 @@ class Taxonomia:
 
     def caminho_tags(self, cientifico: str, nome_pt: str = "", ordem: str = "", familia: str = "",
                      reino: str | None = None, classe: str | None = None, genero: str | None = None,
-                     nivel: str | None = None) -> list[str]:
+                     nivel: str | None = None, filo: str | None = None) -> list[str]:
         """Lista de tags (do mais geral ao mais específico) para gravar. Cada item é um caminho "A|B|C".
         Outros grupos (com `reino`): Biota|Reino|Classe|Ordem|Família|Gênero|Espécie, tudo científico
-        (nível vazio no modelo é pulado). `nivel` (identificação parcial: "genero", "familia" ou "ordem"):
-        a árvore termina nesse nível."""
+        (nível vazio no modelo é pulado). `nivel` (só até um nível: "genero", "familia", "ordem", "classe"
+        ou "filo"): a árvore termina nesse nível. O filo normalmente não entra na árvore; confirmado só até
+        ele, vira Biota|Reino|Filo."""
         if reino:
             limpa = lambda s: (s or "").replace("/", "-").replace("|", "-").strip()
-            if nivel in ("genero", "familia", "ordem"):
-                corte = {"ordem": [ordem], "familia": [ordem, familia], "genero": [ordem, familia, genero or cientifico]}[nivel]
-                niveis = [n for n in map(limpa, ["Biota", reino, classe] + corte) if n]
+            if nivel in NIVEIS_PARCIAIS:
+                corte = {"filo": [filo or cientifico], "classe": [classe or cientifico], "ordem": [classe, ordem],
+                         "familia": [classe, ordem, familia], "genero": [classe, ordem, familia, genero or cientifico]}[nivel]
+                niveis = [n for n in map(limpa, ["Biota", reino] + corte) if n]
                 return ["|".join(niveis[:i]) for i in range(1, len(niveis) + 1)]
             especie = f"{maiuscula(nome_pt)} ({cientifico})" if nome_pt and nome_pt != cientifico else cientifico
             niveis = [n for n in map(limpa, ["Biota", reino, classe, ordem, familia, genero or cientifico.split()[0]]) if n]
             niveis.append(limpa(especie))
             return ["|".join(niveis[:i]) for i in range(1, len(niveis) + 1)]
-        if nivel in ("genero", "familia", "ordem"):  # ave confirmada só até um nível (escolha da pessoa)
+        if nivel in NIVEIS_PARCIAIS:  # ave confirmada só até um nível (escolha da pessoa)
             limpa = lambda s: (s or "").replace("/", "-").replace("|", "-").strip()
             rot_fam = self.rotulo_familia.get(familia, familia)
-            corte = {"ordem": [ordem], "familia": [ordem, rot_fam], "genero": [ordem, rot_fam, genero or cientifico]}[nivel]
-            niveis = RAIZ + [n for n in map(limpa, corte) if n]
+            if nivel == "filo":
+                niveis = RAIZ[:2] + [limpa(filo or cientifico)]
+            else:
+                corte = {"classe": [], "ordem": [ordem], "familia": [ordem, rot_fam],
+                         "genero": [ordem, rot_fam, genero or cientifico]}[nivel]
+                niveis = RAIZ + [n for n in map(limpa, corte) if n]
             return ["|".join(niveis[:i]) for i in range(1, len(niveis) + 1)]
         t = self.por_cientifico.get(cientifico, {})
         ordem = t.get("ordem") or ordem

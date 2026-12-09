@@ -1150,7 +1150,7 @@ function desenharEtq() {
    novo tira o filtro. Pendentes entram pela 1ª opção da lista (confirmar.primeiras_opcoes). Sem foto
    selecionada: com o filtro ligado, mostra a classificação dele; sem filtro, nada. Na aba Aves: a ave
    selecionada, e o filtro é o da aba (revTax). */
-const NIVEL_TAX = { classe: 'Classe', ordem: 'Ordem', familia: 'Família', genero: 'Gênero', especie: 'Espécie' };
+const NIVEL_TAX = { filo: 'Filo', classe: 'Classe', ordem: 'Ordem', familia: 'Família', genero: 'Gênero', especie: 'Espécie' };
 const RE_TAX = /^(classe|ordem|familia|genero|especie):/i;
 function especieNasTags(f, k) {  // a espécie confirmada da ave k; pendente: a que já estava nas tags da foto
   const d = decAve(f, k);
@@ -1182,10 +1182,12 @@ function desenharTaxCab() {
   taxMostrada = e && e.cientifico ? e : null;
   if (!taxMostrada) { el.innerHTML = ''; return; }
   const gen = e.cientifico.split(' ')[0];
-  const niveis = [['classe', e.classe || 'Aves', e.classe || 'Aves', ''], ['ordem', e.ordem, e.ordem, ''], ['familia', e.familia, e.familia, ''],
+  const cl_ = e.classe || (!e.grupo || e.grupo === 'aves' ? 'Aves' : '');
+  const niveis = e.nivel === 'filo' ? []  // só até o filo: a faixa (que filtra por classe para baixo) fica vazia
+    : [['classe', cl_, cl_, ''], ['ordem', e.ordem, e.ordem, ''], ['familia', e.familia, e.familia, ''],
     ['genero', gen, gen, 'cient'], ['especie', e.cientifico, maiusc(e.nome || e.cientifico), 'esp']]
-    // identificação parcial: a faixa termina no nível escolhido (gênero, família ou ordem)
-    .slice(0, e.nivel ? { genero: 4, familia: 3, ordem: 2 }[e.nivel] || 5 : 5).filter(x => x[1]);
+    // identificação parcial: a faixa termina no nível escolhido (gênero, família, ordem ou classe)
+    .slice(0, e.nivel ? { genero: 4, familia: 3, ordem: 2, classe: 1 }[e.nivel] || 5 : 5).filter(x => x[1]);
   el.innerHTML = niveis.map(([n, v, r, cl], i) => {
     const on = !!ativo && ativo.toLowerCase() === `${n}:${v}`.toLowerCase();
     const dica = on ? `Mostrando só as fotos com ${NIVEL_TAX[n].toLowerCase()} ${r}. Clique para tirar o filtro.`
@@ -3796,7 +3798,7 @@ function desenharSugestoes() {
       <span class="nomes"><b>${o.grupo && o.grupo !== 'aves' ? iconeTax(o) + ' ' : ''}${esc(maiusc(o.nome))}${o.nome_grupo && !o.nome_pt ? `<span class="nivel">${esc(nomeGrupo(o))}</span>` : ''}${rotNivel(o)}</b>${o.nome !== o.cientifico ? `<i>${esc(o.cientifico)}</i>` : o.nome_en ? `<i>${esc(o.nome_en)}</i>` : ''}
         ${o.fora ? '<span class="aviso">Não é comum neste local, mas a semelhança é muito grande</span>' : ''}
         ${o.xmp ? '<span class="xmp">Já estava nas tags da foto (XMP)</span>' : ''}
-        ${i === -1 ? `<span class="xmp">${o.base ? 'Sem certeza da espécie: só até este nível' : 'Escolhida na busca / recentes'}</span>` : ''}
+        ${i === -1 ? `<span class="xmp">${o.nivel ? 'Sem certeza da espécie: só até este nível' : 'Escolhida na busca / recentes'}</span>` : ''}
         ${o.desm ? `<span class="aviso">⚠ ${esc(o.desm)}</span>` : ''}
         ${o.alt ? '<span class="xmp">Alternativa (veja o alerta acima)</span>' : ''}
         ${o.memoria ? '<span class="xmp">📚 parecida com fotos que você já confirmou</span>' : ''}
@@ -3808,9 +3810,10 @@ function desenharSugestoes() {
   const temAlvo = alvos().length > 0;
   // Só até um nível: gênero, família ou ordem da espécie escolhida (sem certeza da espécie)
   const bn = baseNiveis();
-  const niveis = bn ? ['genero', 'familia', 'ordem'].map(n => [n, nivelDe(bn, n)]).filter(x => x[1]) : [];
+  const niveis = bn ? NIVEIS.filter(n => NIVEIS.indexOf(n) < NIVEIS.indexOf(bn.nivel || 'especie')).reverse()
+    .map(n => [n, nivelDe(bn, n)]).filter(x => x[1]) : [];
   const htmlNiveis = niveis.length ? `<div class="niveis">${niveis.map(([n, x]) =>
-    `<button type="button" class="chip nv${escolha && escolha.nivel === n && escolha.base === bn ? ' sel' : ''}" data-nv="${n}" title="Sem certeza da espécie: confirmar só até ${NIVEL_TAX[n].toLowerCase()} (${esc(x.cientifico)})">${NIVEL_TAX[n]}: <i>${esc(x.cientifico)}</i></button>`).join('')}</div>` : '';
+    `<button type="button" class="chip nv${escolha && escolha.nivel === n && escolha.cientifico === x.cientifico ? ' sel' : ''}" data-nv="${n}" title="Sem certeza da espécie: confirmar só até ${NIVEL_TAX[n].toLowerCase()} (${esc(x.cientifico)})">${NIVEL_TAX[n]}: <i>${esc(x.cientifico)}</i></button>`).join('')}</div>` : '';
   const html = semDeteccao(E.fotos[atual]) && modo === 'uma' && !outraAve() ? ''
     : (especies || '<div class="sub">Sem sugestões. Digite o nome em “Outra espécie”.</div>')
       + (temAlvo ? htmlNiveis + linhaEspecial() : '');
@@ -3824,18 +3827,26 @@ function desenharSugestoes() {
   $('sugestoes').querySelectorAll('.resp-ic button').forEach(b => b.onclick = () => decidir(b.dataset.r));
   $('sugestoes').querySelectorAll('.niveis .nv').forEach(b => b.onclick = () => { escolher(nivelDe(bn, b.dataset.nv)); desenharSugestoes(); });
 }
-/* Espécie de onde saem os níveis: a escolhida (ou a de onde veio o nível escolhido); senão a 1ª sugestão */
+/* Níveis para confirmar sem chegar à espécie, do mais largo ao mais fino */
+const NIVEIS = ['filo', 'classe', 'ordem', 'familia', 'genero', 'especie'];
+/* De onde saem os níveis: a escolhida (ou a de onde veio o nível escolhido); senão a 1ª sugestão */
 function baseNiveis() {
-  const ok = e => e && !e.nivel && e.cientifico && e.cientifico.includes(' ') ? e : null;
-  // escolha já num nível (decisão salva): os níveis saem da 1ª sugestão, para dar para trocar
-  return ok(escolha && !escolha.especial ? (escolha.base || escolha) : null) || ok(OPS.find(o => !o.fora) || OPS[0]);
+  // sempre todos os níveis: a espécie escolhida; se a escolha já é um nível (decisão salva), a 1ª sugestão
+  const op = OPS.find(o => !o.fora && !o.nivel) || OPS.find(o => !o.nivel);
+  const esc_ = escolha && !escolha.especial ? escolha : null;
+  const e = esc_ && esc_.base ? esc_.base : esc_ && !esc_.nivel ? esc_ : op || esc_;
+  return e && e.cientifico ? e : null;
 }
 function nivelDe(o, n) {
-  const gen = o.genero || o.cientifico.split(' ')[0];
-  const nome = { ordem: o.ordem, familia: o.familia, genero: gen }[n];
-  if (!nome) return null;
-  return { ...o, cientifico: nome, nome: nome, nome_en: '', nome_pt: true, score: null, fora: false, xmp: false, memoria: false,
-    desm: '', alt: false, genero: n === 'genero' ? gen : '', familia: n === 'ordem' ? '' : o.familia, nivel: n, base: o };
+  const ave = !o.grupo || o.grupo === 'aves';
+  const t = { filo: o.filo || (ave ? 'Chordata' : ''), classe: o.classe || (ave ? 'Aves' : ''), ordem: o.ordem || '', familia: o.familia || '',
+    genero: o.genero || (o.nivel ? (o.nivel === 'genero' ? o.cientifico : '') : o.cientifico.split(' ')[0]) };
+  if (o.nivel) t[o.nivel] = t[o.nivel] || o.cientifico;
+  if (!t[n]) return null;
+  const i = NIVEIS.indexOf(n), corta = k => NIVEIS.indexOf(k) > i ? '' : t[k];
+  return { ...o, cientifico: t[n], nome: t[n], nome_en: '', nome_pt: true, nome_grupo: '', score: null, fora: false, xmp: false, memoria: false,
+    desm: '', alt: false, filo: t.filo, classe: corta('classe'), ordem: corta('ordem'), familia: corta('familia'), genero: corta('genero'),
+    reino: o.reino || (ave ? 'Animalia' : ''), nivel: n, base: o };
 }
 
 /* Fotos que o botão "Confirmar na sequência" pega: as pendentes da sequência + a atual */
@@ -4323,7 +4334,7 @@ $('btModo').onclick = () => preAtivo() ? preTrocarModo() : trocarModo(modo === '
 const taxCorpo = p => {
   const c = { cientifico: p.cientifico, nome: p.nome, nome_en: p.nome_en || '', ordem: p.ordem || '', familia: p.familia || '' };
   if (p.grupo && p.grupo !== 'aves') for (const k of ['grupo', 'reino', 'classe', 'genero', 'nivel']) if (p[k]) c[k] = p[k];
-  if (p.nivel) { c.nivel = p.nivel; if (p.genero) c.genero = p.genero; }  // só até um nível (vale também para aves)
+  if (p.nivel) { c.nivel = p.nivel; for (const k of ['genero', 'classe', 'filo', 'reino', 'grupo']) if (p[k]) c[k] = p[k]; }  // só até um nível (vale também para aves)
   return c;
 };
 const rotNivel = o => o.nivel ? ` <span class="nivel">(${NIVEL_TAX[o.nivel].toLowerCase()})</span>` : '';
