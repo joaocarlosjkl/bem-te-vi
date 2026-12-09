@@ -92,10 +92,10 @@ como estão). Funciona a partir da 0.9.1; antes disso, instale a versão nova po
 
 - **Aba Aves** (🪶, na borda esquerda): as aves de **todas as pastas** numa tela só, agrupadas
   pela espécie sugerida, da menos certa para a mais certa. Cada ave tem ✓ confirmar (`Enter`),
-  ✗ rejeitar (`R`: vai para "Incertas", para escolher a espécie certa depois) e ⊘ ignorar
+  ✗ rejeitar (`R`: vai para "Não identificados", para escolher a espécie certa depois) e ⊘ ignorar
   (`I`: tira a marcação); na caixa do nome dá para trocar a espécie (só as do estado da foto). Seleção com
-  `Ctrl`/`Shift`+clique ou pelo nome do grupo, para decidir várias de uma vez. "Incertas"
-  reúne as rejeitadas e as sugestões abaixo de um limite que você escolhe. Botão direito: abrir a foto na pasta.
+  `Ctrl`/`Shift`+clique ou pelo nome do grupo, para decidir várias de uma vez. "Não identificados"
+  reúne as rejeitadas, as de grupo incerto e as sugestões abaixo de um limite que você escolhe. Botão direito: abrir a foto na pasta.
 - **Abas da direita**: 🏷 Classificação (espécie, estrelas, tags) e 📝 Metadados (autor, copyright,
   título, legenda e lugar da foto, ou de todas as selecionadas na grade). Para só ver os metadados:
   o bloco 📝 Metadados no fim da aba Classificação. Seu nome como autor padrão: ⚙ Configurações.
@@ -114,7 +114,7 @@ como estão). Funciona a partir da 0.9.1; antes disso, instale a versão nova po
   confirmar várias de uma vez, "Só pendentes".
 - **Estrelas**: `Shift`+`1`–`5` (`Shift`+`0` tira). Lê as estrelas que já existem (do XMP ou de
   dentro da foto) e grava nos campos de estrelas mais usados.
-- **✗ Rejeitar** (`R`, vai para "Incertas", na aba Aves) e **⊘ Ignorar** (`I`, tira a marcação;
+- **✗ Rejeitar** (`R`, vai para "Não identificados", na aba Animais) e **⊘ Ignorar** (`I`, tira a marcação;
   botão direito na foto traz de volta), também na etiqueta da ave na foto. **🚩 conferir depois** (`?`).
 - Foto sem nenhuma ave marcada não precisa de nada: não fica pendente. Se houver uma ave que o programa não achou, botão direito na foto → **✏️ Incluir marcação**.
 - **Busca e filtros**: `tuim`, `Psittacidae`, `pardal e rolinha` (as duas na mesma foto),

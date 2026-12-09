@@ -703,7 +703,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <h2 id="revTitulo">Aves</h2><span class="sub" id="revInfo"></span>
       <button type="button" class="bt bt-peq rev-tax" id="revTiraTax" hidden title="Tirar o filtro">✕</button>
       <span style="flex:1"></span>
-      <label class="ctl" title="Aves com a sugestão abaixo desta porcentagem vão para “Incertas”">Incertas: abaixo de
+      <label class="ctl" title="Sugestões abaixo desta porcentagem vão para “Não identificados”">Não identificados: abaixo de
         <select class="campo campo-peq" id="revLimiar"><option value="0.3">30%</option><option value="0.4">40%</option><option value="0.5">50%</option><option value="0.6">60%</option><option value="0.7">70%</option><option value="0.8">80%</option></select></label>
       <label class="ctl" title="Tamanho das imagens">🔍 <input type="range" id="revTam" min="110" max="280" step="10"></label>
     </div>
@@ -905,14 +905,14 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <li>Depois do ✓, vai para a próxima pendente (muda em <b>⚙ Configurações</b>).</li>
       <li>Foto com várias aves: <b>✓ Confirmar as N aves desta foto</b>, no painel.</li>
       <li>Todas de uma vez: botão direito na pasta → <b>✅ Confirmar todas as pendentes</b>.</li>
-      <li><b>✗ Rejeitar</b> (<kbd>R</kbd>): vai para Incertas, na aba Aves.</li>
+      <li><b>✗ Rejeitar</b> (<kbd>R</kbd>): vai para Não identificados, na aba Animais.</li>
       <li><b>⊘ Ignorar</b> (<kbd>I</kbd>): tira a marcação (botão direito na foto traz de volta).</li>
       <li>Foto sem nenhuma ave marcada não precisa de nada.</li></ul></section>
     <section><h3>Aba Aves</h3><ul>
       <li>Na borda esquerda, <b>🪶 Aves</b> mostra as aves de <b>todas as pastas</b>, agrupadas pela espécie sugerida.</li>
       <li>Clique numa ave (ou passe o mouse): <b>✓</b> confirmar, <b>✗</b> rejeitar, <b>⊘</b> ignorar (tira a marcação). Na caixa do nome dá para trocar a espécie.</li>
       <li>Várias de uma vez: <kbd>Ctrl</kbd>/<kbd>Shift</kbd>+clique ou clique no nome do grupo.</li>
-      <li><b>Incertas</b>: sugestões com pouca certeza e as rejeitadas (escolha a espécie certa).</li></ul></section>
+      <li><b>Não identificados</b>: grupo ou espécie com pouca certeza e os rejeitados (escolha a espécie certa).</li></ul></section>
     <section><h3>Gravação</h3><ul>
       <li>Ave, estrelas e local são gravados na hora, num arquivo <b>.xmp</b> ao lado da foto. A foto não muda.</li>
       <li>A espécie vira uma árvore de tags: <b>Biota › Animalia › Aves › ordem › família › gênero › espécie</b>.</li>
@@ -978,7 +978,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     <div><kbd>4</kbd> digitar a espécie</div>
     <div><kbd>5</kbd>–<kbd>7</kbd> recentes</div>
     <div><kbd>F</kbd> espécie fora da lista</div>
-    <div><kbd>R</kbd> rejeitar (vai para Incertas)</div>
+    <div><kbd>R</kbd> rejeitar (vai para Não identificados)</div>
     <div><kbd>I</kbd> ignorar (tira a marcação)</div>
     <div><kbd>A</kbd> trocar de ave</div>
     <div><kbd>H</kbd> esconder as marcações</div>
@@ -1857,16 +1857,15 @@ const revChave = it => it.caminho + '#' + it.ave;
 const revConf = it => { const s = (it.sugestoes || [])[0]; return !s ? 0 : (s.score == null ? 1 : s.score); };
 const revNomeSug = s => s ? maiusc(s.nome || s.cientifico || '') : '';
 const REV_VISTAS = {
-  naoid: { t: 'Não identificados', d: 'Seres vivos achados, mas sem certeza do grupo' },
+  naoid: { t: 'Não identificados', d: 'Sem certeza do grupo ou da espécie, e os rejeitados (escolha a espécie certa)' },
   pend: { t: 'Sem confirmação', d: 'Aves que ainda não foram confirmadas' },
-  inc: { t: 'Incertas', d: 'Sugestão com pouca certeza, ou rejeitada' },
 };
 
 function revNaVista(it, v = revVista) {
-  if (v === 'naoid') return !!it.naoid;
+  // "Não identificados": grupo incerto (mamífero? inseto?), espécie com pouca certeza, e os rejeitados
+  if (v === 'naoid') return !!it.naoid || it.situacao === 'rejeitada' || (it.situacao === 'pendente' && revConf(it) < revLimiar);
   if (it.naoid) return false;
   if (v === 'pend') return it.situacao === 'pendente' && revConf(it) >= revLimiar;
-  if (v === 'inc') return it.situacao === 'rejeitada' || (it.situacao === 'pendente' && revConf(it) < revLimiar);
   return it.situacao === 'confirmada' && v === 'esp:' + ((it.decisao || {}).cientifico || (it.decisao || {}).nome);
 }
 /* Classificação de cada ave na aba Aves: a confirmada; sem confirmação, a sugestão (é por ela que a aba agrupa);
@@ -1925,10 +1924,10 @@ async function carregarRevisao(silencioso) {
 }
 
 function revContagem() {
-  const c = { naoid: 0, pend: 0, inc: 0 }, esp = new Map();
+  const c = { naoid: 0, pend: 0 }, esp = new Map();
   for (const it of REV.itens) {
     if (!revCasaTax(it) || !revCasaClasse(it)) continue;  // com o filtro da classificação (e a classe), as contagens também
-    for (const v of ['naoid', 'pend', 'inc']) if (revNaVista(it, v)) c[v]++;
+    for (const v of ['naoid', 'pend']) if (revNaVista(it, v)) c[v]++;
     if (it.situacao === 'confirmada') {
       const d = it.decisao || {}, k = 'esp:' + (d.cientifico || d.nome);
       const e = esp.get(k) || { k, nome: maiusc(d.nome || d.cientifico || ''), cientifico: d.cientifico, n: 0, g: d.grupo || it.g || 'aves' };
@@ -1947,7 +1946,7 @@ function desenharArvAves() {
   const no = (k, nome, n, dica) => `<div class="no${revVista === k ? ' ativo' : ''}" data-v="${esc(k)}" title="${esc(dica)}">
     <span class="nome">${esc(nome)}</span><span class="cont">${n}</span></div>`;
   lerModulos();
-  const vistas = Object.entries(REV_VISTAS).filter(([k]) => k !== 'naoid' || (revReino === 'animais' && c.naoid));
+  const vistas = Object.entries(REV_VISTAS);
   const porGrupo = new Map();
   for (const e of esp) (porGrupo.get(e.g) || porGrupo.set(e.g, []).get(e.g)).push(e);
   const ordemG = Object.keys(GRUPO_ICONE);
@@ -1964,7 +1963,7 @@ function desenharArvAves() {
       : '<div class="sub" style="padding:4px 12px;font-size:12px">Nenhuma ainda.</div>');
   $('arvAves').querySelectorAll('.no').forEach(n => n.onclick = () => { revVista = n.dataset.v; revSel.clear(); revAncora = null; desenharArvAves(); desenharRevisao(); });
   $('arvAves').querySelectorAll('[data-cl]').forEach(b => b.onclick = () => {
-    revClasse = b.dataset.cl; if (revVista === 'naoid' || revVista.startsWith('esp:')) revVista = 'pend';
+    revClasse = b.dataset.cl; if (revVista.startsWith('esp:')) revVista = 'pend';
     revSel.clear(); revAncora = null; desenharArvAves(); desenharRevisao();
   });
 }
@@ -1984,7 +1983,7 @@ function revImg(it) {
 function revHover(it) {
   return `<div class="rhov">
     <button type="button" class="ok" data-h="confirmada" title="Confirmar (Enter)">✓</button>
-    <button type="button" class="rej" data-h="rejeitada" title="Rejeitar (R): vai para Incertas"${it.situacao === 'rejeitada' ? ' disabled' : ''}>✗</button>
+    <button type="button" class="rej" data-h="rejeitada" title="Rejeitar (R): Não identificado"${it.situacao === 'rejeitada' ? ' disabled' : ''}>✗</button>
     <button type="button" class="ign" data-h="ignorada" title="Ignorar (I): tira a marcação">⊘</button></div>`;
 }
 /* Ave marcada à mão (sem recorte salvo): mostra a prévia de modo que o quadrado (com 15% de folga,
@@ -2113,7 +2112,7 @@ function revPintarSel() {
     ${alt.length ? `<div class="ralt" title="Outras sugestões para esta ave">${alt.map((s, j) => `<button type="button" data-j="${j + 1}">${esc(revNomeSug(s))} ${s.score != null ? Math.round(100 * s.score) + '%' : ''}</button>`).join('')}</div>` : ''}
     <div class="rbts">
       <button type="button" class="ok" id="revOk" title="Confirmar (Enter)">✓</button>
-      <button type="button" class="rej" id="revRej" title="Rejeitar (R): vai para Incertas"${it.situacao === 'rejeitada' ? ' disabled' : ''}>✗</button>
+      <button type="button" class="rej" id="revRej" title="Rejeitar (R): Não identificado"${it.situacao === 'rejeitada' ? ' disabled' : ''}>✗</button>
       <button type="button" class="ign" id="revIgn" title="Ignorar (I): tira a marcação">⊘</button>
     </div>${alvos.length > 1 ? `<div class="rqtd">${alvos.length} selecionadas</div>` : ''}${conf && alvos.length === 1 ? '<div class="rqtd">Confirmada. Troque o nome e tecle ✓ para mudar.</div>' : ''}`;
   card.appendChild(box);
@@ -2205,7 +2204,7 @@ async function revDecidir(status) {
     $('revCorpo').scrollTop = topo;
     revPintarSel();
     const n = alvos.length, pl = n > 1 ? 's' : '';
-    msg(status === 'confirmada' ? `Confirmada${pl}: ${maiusc(esp.nome || esp.cientifico)}` : status === 'rejeitada' ? `Rejeitada${pl} (${n}): em Incertas.`
+    msg(status === 'confirmada' ? `Confirmada${pl}: ${maiusc(esp.nome || esp.cientifico)}` : status === 'rejeitada' ? `Rejeitada${pl} (${n}): em Não identificados.`
       : 'De volta para Sem confirmação.', 'ok');
   }
   if (gravarAuto && r.caminhos && r.caminhos.length) enviarGravacao(r.caminhos);
@@ -3262,7 +3261,7 @@ function posicionarCaixa() {
     const d = decAve(f, k), nomeMostrado = k === aveAtual ? escolha : (k === 1 && f.xmp_especie) || (a.sugestoes || [])[0];
     const ok = nomeMostrado && !d;  // decidida: só o nome (para mudar: Ctrl+Z)
     return `<div class="caixa${k === aveAtual ? '' : ' outra'}" data-ave="${k}" title="${k === aveAtual ? '' : 'Clique para escolher esta ave'}" style="left:${r.left - q.left + x1 * r.width}px;top:${r.top - q.top + y1 * r.height}px;width:${(x2 - x1) * r.width}px;height:${(y2 - y1) * r.height}px">
-      <span data-ave="${k}">${esc(rotuloAve(f, k))}${ok ? `<button type="button" class="ok-cx" data-okave="${k}" title="Confirmar (Enter)">✓</button>` : ''}${d ? '' : `<button type="button" class="ok-cx rej-cx" data-rejave="${k}" title="Rejeitar (R): vai para Incertas">✗</button><button type="button" class="ok-cx ign-cx" data-ignave="${k}" title="Ignorar (I): tira a marcação">⊘</button>`}</span></div>`;
+      <span data-ave="${k}">${esc(rotuloAve(f, k))}${ok ? `<button type="button" class="ok-cx" data-okave="${k}" title="Confirmar (Enter)">✓</button>` : ''}${d ? '' : `<button type="button" class="ok-cx rej-cx" data-rejave="${k}" title="Rejeitar (R): Não identificado">✗</button><button type="button" class="ok-cx ign-cx" data-ignave="${k}" title="Ignorar (I): tira a marcação">⊘</button>`}</span></div>`;
   }).join('');
   ajustarEtiquetas(q);
 }
@@ -3756,10 +3755,10 @@ function painel() {
 
 /* Sugestões: clicar no nome escolhe (a etiqueta na foto muda); o ✓ confirma.
    Espécie escolhida pela busca ou pelas Recentes aparece no topo, também com ✓. */
-/* Respostas que não são espécie: Rejeitar (vai para Incertas, na aba Aves) e Ignorar (tira a marcação) */
+/* Respostas que não são espécie: Rejeitar (vai para Não identificados, na aba Animais) e Ignorar (tira a marcação) */
 const especial = st => ({ especial: 'ignorada', nome: 'Ignorar' });
 function linhaEspecial() {
-  return `<div class="resp-ic"><button type="button" class="rej" data-r="rejeitada" title="Rejeitar (R): vai para Incertas">✗</button><button type="button" class="ign" data-r="ignorada" title="Ignorar (I): tira a marcação">⊘</button></div>`;
+  return `<div class="resp-ic"><button type="button" class="rej" data-r="rejeitada" title="Rejeitar (R): Não identificado">✗</button><button type="button" class="ign" data-r="ignorada" title="Ignorar (I): tira a marcação">⊘</button></div>`;
 }
 
 function desenharSugestoes() {
