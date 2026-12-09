@@ -10,8 +10,11 @@ Ele usa os programas, modelos e dados abaixo, cada um com a sua licença.
 | O quê | Para quê | Licença | Fonte |
 |---|---|---|---|
 | BioCLIP 2 (Imageomics) | sugerir a espécie | MIT | https://huggingface.co/imageomics/bioclip-2 |
-| TreeOfLife-200M, vetores de texto das espécies (só o bloco das aves é baixado) | lista de espécies do BioCLIP | CC0-1.0 | https://huggingface.co/datasets/imageomics/TreeOfLife-200M |
+| TreeOfLife-200M, vetores de texto das espécies (só os blocos dos grupos escolhidos são baixados) | lista de espécies do BioCLIP | CC0-1.0 | https://huggingface.co/datasets/imageomics/TreeOfLife-200M |
 | YOLO11 (Ultralytics) | achar as aves na foto | AGPL-3.0 | https://github.com/ultralytics/ultralytics |
+| YOLOE (Ultralytics), `yoloe-11l-seg-pf.pt` | achar outros seres vivos (módulos de outros grupos) | AGPL-3.0 | https://github.com/ultralytics/ultralytics |
+| Aesthetic Predictor V2.5 (discus0434), cabeça `aesthetic_predictor_v2_5.pth` | estrelas automáticas: beleza da foto (módulo Estrelas automáticas) | AGPL-3.0 | https://github.com/discus0434/aesthetic-predictor-v2-5 |
+| SigLIP so400m (Google), versão do timm `vit_so400m_patch14_siglip_384.webli` | estrelas automáticas: base do modelo de beleza da foto | Apache-2.0 | https://huggingface.co/timm/vit_so400m_patch14_siglip_384.webli |
 
 BioCLIP 2: Gu, J. et al. *BioCLIP 2: Emergent Properties from Scaling Hierarchical Contrastive
 Learning*. NeurIPS 2025. https://arxiv.org/abs/2505.23883
@@ -26,9 +29,23 @@ Learning*. NeurIPS 2025. https://arxiv.org/abs/2505.23883
   Clements, J. F., P. C. Rasmussen, T. S. Schulenberg, M. J. Iliff, J. A. Gerbracht, D. Lepage,
   A. Spencer, S. M. Billerman, B. L. Sullivan, M. Smith e C. L. Wood. *The eBird/Clements
   checklist of Birds of the World*. https://www.birds.cornell.edu/clementschecklist/download/
-- **GBIF** (Global Biodiversity Information Facility): ocorrências de aves por estado, usadas
-  para montar as listas de espécies esperadas. Fonte: [GBIF.org](https://www.gbif.org). Os
-  registros vêm de muitas instituições, cada uma com a sua licença (CC0, CC BY ou CC BY-NC).
+- **GBIF** (Global Biodiversity Information Facility): ocorrências de aves e, nos módulos, dos
+  outros animais por estado, usadas para montar as listas de espécies esperadas. Fonte:
+  [GBIF.org](https://www.gbif.org). Os registros vêm de muitas instituições, cada uma com a sua
+  licença (CC0, CC BY ou CC BY-NC).
+- **Flora e Funga do Brasil** (Jardim Botânico do Rio de Janeiro): estados onde ocorre cada
+  espécie de planta e de fungo e os nomes populares, nos módulos Plantas e Fungos. Licença
+  CC BY. Fonte: Flora e Funga do Brasil, Jardim Botânico do Rio de Janeiro,
+  https://floradobrasil.jbrj.gov.br
+- **Catálogo Taxonômico da Fauna do Brasil** (Jardim Botânico do Rio de Janeiro): estados onde
+  ocorre cada espécie de animal e os nomes populares, nos módulos de animais. Licença CC BY 4.0.
+  Fonte: Brazilian Zoology Group, Catálogo Taxonômico da Fauna do Brasil,
+  https://ipt.jbrj.gov.br/jbrj/resource?r=catalogo_taxonomico_da_fauna_do_brasil
+- **iNaturalist**: nomes populares em português das espécies com registro no Brasil (arquivo
+  `nomes_inaturalist.json`, tirado da taxonomia publicada pelo iNaturalist). Fonte: iNaturalist
+  contributors, iNaturalist Taxonomy, https://www.inaturalist.org/taxa
+- **Wikidata**: nomes populares em português dos outros animais (módulos). Licença CC0.
+  Fonte: https://www.wikidata.org
 - **IBGE**: lista de municípios e malha municipal (para transformar GPS em cidade). Dados
   públicos abertos (Lei 12.527/2011). Fonte: IBGE, https://servicodados.ibge.gov.br
 

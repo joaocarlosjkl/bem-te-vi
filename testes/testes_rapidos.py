@@ -348,6 +348,58 @@ def arvore_anterior_e_trocada_pela_biota_sem_tirar_o_mamifero(d):
 
 @teste
 @com_catalogo_temporario
+def especie_gravada_pelo_bemtevi_volta_confirmada(d):
+    """Catálogo novo (ex.: computador formatado): fotos com a espécie gravada pelo Bem-te-vi no .xmp
+    voltam confirmadas sem regravar; a árvore anterior é trocada; outras árvores e fotos já decididas
+    não mudam; várias aves casam pela sugestão; na dúvida, pendente."""
+    p = pasta_de_teste(d, ["a.CR3", "b.CR3", "c.CR3", "e.CR3", "f.CR3", "g.CR3"])
+    ca, cb, cc, ce, cf, cg = sorted(p.por_caminho)
+    joao = TAX.caminho_tags("Furnarius rufus", "joão-de-barro")
+    sabia = TAX.caminho_tags("Turdus rufiventris", "sabiá-laranjeira")
+    por_tags(p, "a.xmp", joao + ["Pessoas|Ana"])
+    por_tags(p, "b.xmp", ["Aves|Passeriformes|Furnariidae|Furnarius|João-de-barro (Furnarius rufus)"])
+    niveis = VELHA.split("|")
+    por_tags(p, "c.xmp", ["|".join(niveis[:i]) for i in range(1, len(niveis) + 1)])  # árvore de outro acervo
+    sug = lambda *cs: [{"cientifico": x, "score": 0.5} for x in cs]
+    p.por_caminho[ce]["aves"] = [{"caixa": [0, 0, 9, 9], "sugestoes": sug("Turdus rufiventris", "Furnarius rufus")},
+                                 {"caixa": [0, 0, 5, 5], "sugestoes": sug("Furnarius rufus")}]
+    por_tags(p, "e.xmp", joao + sabia)
+    p.por_caminho[cf]["aves"] = [{"caixa": [0, 0, 9, 9], "sugestoes": sug("Furnarius rufus")},
+                                 {"caixa": [0, 0, 5, 5], "sugestoes": sug("Pitangus sulphuratus")}]
+    por_tags(p, "f.xmp", joao + sabia)  # o sabiá não casa com nenhuma ave: a foto toda fica pendente
+    por_tags(p, "g.xmp", joao)
+    p.decisoes[cg] = {"status": "ignorada"}
+    xa = Path(ca).with_suffix(".xmp")
+    antes_a = sha(xa)
+    est = p.estado()
+    assert est["reconhecidas"] == 3, est["reconhecidas"]
+    dec = {f["arquivo"]: f["decisao"] for f in est["fotos"]}
+    assert dec["a.CR3"]["cientifico"] == "Furnarius rufus" and dec["a.CR3"]["origem"] == "xmp", dec["a.CR3"]
+    assert dec["b.CR3"]["cientifico"] == "Furnarius rufus", dec["b.CR3"]
+    assert dec["c.CR3"] is None and dec["f.CR3"] is None, (dec["c.CR3"], dec["f.CR3"])
+    assert dec["g.CR3"] == {"status": "ignorada"}, dec["g.CR3"]
+    assert dec["e.CR3"]["cientifico"] == "Turdus rufiventris", dec["e.CR3"]
+    assert p.extras[ce]["2"]["cientifico"] == "Furnarius rufus", p.extras.get(ce)
+    # a e e já têm exatamente as tags: nada a gravar; b (árvore anterior) é trocada sozinha
+    assert {x[0] for x in p._a_gravar()} == {cb}, [x[0] for x in p._a_gravar()]
+    assert est["local_por_gravar"] == ["b.CR3"], est["local_por_gravar"]
+    assert p._gravar({cb})["ok"] and not p._a_gravar()
+    assert "Biota|Animalia|Aves|Passeriformes|Furnariidae|Furnarius|João-de-barro (Furnarius rufus)" in hs(Path(cb).with_suffix(".xmp"))
+    assert sha(xa) == antes_a, "o .xmp da foto a foi regravado sem precisar"
+    # abrir de novo: nada muda; desfazer tira a espécie do .xmp (não volta como "tag de antes")
+    q = C.Pasta(p.pasta, TAX)
+    assert q.estado()["reconhecidas"] == 0
+    q.decidir({"arquivo": "a.CR3", "status": "limpar"})
+    assert q._gravar({ca})["ok"]
+    assert sorted(hs(xa)) == ["Pessoas|Ana"], hs(xa)
+    assert C.Pasta(p.pasta, TAX).estado()["reconhecidas"] == 0, "voltou a confirmar depois de desfeita"
+    # "Refazer" com apagar: enquanto a retirada não foi gravada, a espécie não volta sozinha
+    q.apagar_decisoes()
+    assert C.Pasta(p.pasta, TAX).estado()["reconhecidas"] == 0
+
+
+@teste
+@com_catalogo_temporario
 def refazer_com_apagar_tira_as_decisoes_e_a_especie_do_xmp(d):
     p = pasta_de_teste(d, ["a.CR3", "b.CR3", "c.CR3"])
     ca, cb, cc = sorted(p.por_caminho)
@@ -983,6 +1035,55 @@ def gravar_espera_arquivo_aberto_por_outro(d):
 
 
 @teste
+def informacoes_autor_legenda_e_padrao(d):
+    """Aba 📝: campos gravados no .xmp; o autor padrão só entra onde não há autor (nunca troca o de outra pessoa)."""
+    from taxonomia import CAMPOS_INFO, ler_xmp_varios
+
+    def info(x):
+        i = {}
+        ler_xmp(x, info=i)
+        return i
+    pad = {"autor": "Fulano de Tal", "copyright": "© 2026 Fulano"}
+    # 1) foto sem autor: estrela + padrão
+    a = raw_falso(d, "a.CR3")
+    gravar_xmp(a, [], [], None, estrelas=2, mexer_tags=False, padrao=pad)
+    assert info(d / "a.xmp") == pad, info(d / "a.xmp")
+    # 2) foto de outra pessoa: o autor dela fica e o copyright padrão NÃO entra; os campos escolhidos
+    #    entram (acento, vários autores)
+    b = raw_falso(d, "b.CR3")
+    exif(["-XMP-dc:Creator=Outra Pessoa", str(d / "b.xmp")])
+    escolhidos = {"titulo": "Ninho", "legenda": "Casal levando  capim\npara o ninho", "lugar": "Serra do Cipó"}
+    gravar_xmp(b, [], [], None, mexer_tags=False, info=escolhidos, padrao=pad)
+    i = info(d / "b.xmp")
+    assert i["autor"] == "Outra Pessoa" and "copyright" not in i, i
+    assert i["legenda"] == "Casal levando capim para o ninho" and i["lugar"] == "Serra do Cipó", i
+    gravar_xmp(b, [], [], None, mexer_tags=False, info={"autor": "Ana; Beto", "legenda": ""})
+    i = info(d / "b.xmp")
+    assert i["autor"] == "Ana; Beto" and "legenda" not in i and i["titulo"] == "Ninho", i
+    # 3) nada a gravar: o padrão sozinho não cria .xmp
+    c = raw_falso(d, "c.CR3")
+    gravar_xmp(c, [], [], None, mexer_tags=False, padrao=pad)
+    assert not (d / "c.xmp").exists(), "o padrão sozinho criou um .xmp"
+    # 4) leitura em lote (painel) traz as informações
+    lidos = ler_xmp_varios([d / "b.xmp"])
+    assert next(iter(lidos.values()))["info"]["titulo"] == "Ninho"
+    assert set(CAMPOS_INFO) == {"autor", "copyright", "titulo", "legenda", "lugar"}
+
+
+@teste
+@com_catalogo_temporario
+def informacoes_pela_pasta_e_regravacao(d):
+    """Escolhidas na tela: ficam pendentes, são gravadas uma vez, e o que já foi gravado não volta à fila."""
+    p = pasta_de_teste(d, ["x.CR3"])
+    c = str(d / "fotos" / "x.CR3")
+    p.definir_info([c], {"titulo": "Teste", "autor": "Eu"})
+    assert [x[0] for x in p._a_gravar()] == [c] and p._a_gravar()[0][4] == {"titulo": "Teste", "autor": "Eu"}
+    p._gravar({c})
+    assert not p._a_gravar(), "ficou pendente depois de gravar"
+    assert p.info_foto(c)["valores"]["titulo"] == "Teste"
+
+
+@teste
 def janela_de_pasta_devolve_acentos(d):
     """O caminho escolhido na janela do Windows chega com os acentos (antes: "Jo�o" e "pasta não existe")."""
     import catalogo as K
@@ -992,6 +1093,59 @@ def janela_de_pasta_devolve_acentos(d):
         assert K._rodar_janela("import sys; print(sys.argv[1])", nome) == nome
     finally:
         os.environ.update(env)
+
+
+@teste
+def atualizacao_so_da_mesma_linha(d: Path):
+    import atualizar
+    linha, beta = atualizar.LINHA, atualizar.ACEITA_BETA
+    try:
+        atualizar.LINHA, atualizar.ACEITA_BETA = "v1", False
+        s = atualizar.serve
+        assert s({"tag_name": "v1.0.3"}) and s({"tag_name": "v1.0"})
+        assert not s({"tag_name": "v2.0-beta.1", "prerelease": True})
+        assert not s({"tag_name": "v2.0"}) and not s({"tag_name": "v10.0"})
+        assert not s({"tag_name": "v1.1-beta", "prerelease": True})
+        assert not s({"tag_name": "v1.0.4", "draft": True})
+        atualizar.LINHA, atualizar.ACEITA_BETA = "v2", True
+        assert s({"tag_name": "v2.0-beta.2", "prerelease": True}) and s({"tag_name": "v2.0"})
+        assert not s({"tag_name": "v1.0.5"})
+    finally:
+        atualizar.LINHA, atualizar.ACEITA_BETA = linha, beta
+
+
+@teste
+@com_catalogo_temporario  # o aprendizado fica no catálogo: nunca no de verdade
+def estrelas_automaticas_nitidez_raridade_e_aprendizado(d):
+    """⭐ Classificar: foto nítida vale mais que a mesma tremida; ave grande mais que pequena; espécie rara
+    no estado ou fora do resto do acervo é protegida; baixar a nota do programa sobe o limite da estrela."""
+    import numpy as np
+    from PIL import Image, ImageFilter
+    import classificar as cl
+    rng = np.random.default_rng(1)
+    nitida = Image.fromarray((rng.random((600, 600)) * 255).astype("uint8")).filter(ImageFilter.GaussianBlur(1))
+    tremida = nitida.filter(ImageFilter.GaussianBlur(6))
+    q1 = cl.nota_qualidade(cl.medir(nitida, True), 0.1)
+    q2 = cl.nota_qualidade(cl.medir(tremida, True), 0.1)
+    assert q1 > q2 + 0.2, (q1, q2)
+    assert cl.nota_qualidade(cl.medir(nitida, True), 0.2) > cl.nota_qualidade(cl.medir(nitida, True), 0.005)
+    assert [cl.estrelas_da_nota(q, cl.LIMITES) for q in (0, 0.4, 0.5, 0.7, 0.8, 0.99)] == [0, 1, 2, 3, 4, 5]
+    reg = {"Turdus rufiventris": 5000, "Rara rarissima": 3}
+    assert cl.raridade({"cientifico": "Rara rarissima"}, reg, {"Rara rarissima"}) == "local"
+    assert cl.raridade({"cientifico": "Turdus rufiventris"}, reg, set()) == "acervo"
+    assert cl.raridade({"cientifico": "Turdus rufiventris"}, reg, {"Turdus rufiventris"}) is None
+    cl.anotar_correcao("f", {"n": 5, "q": 0.9}, 1)  # aprendizado desligado: nada é guardado
+    assert not cl.arq_aprendizado().exists() and cl.limites_aprendidos() == cl.LIMITES
+    antes, cl.APRENDER = cl.APRENDER, True
+    try:
+      assert cl.limites_aprendidos() == cl.LIMITES  # sem correções
+      for i in range(cl.MIN_EXEMPLOS):  # a pessoa baixou para 2★ fotos com nota 0,9 (o programa deu 5★)
+          cl.anotar_correcao(f"f{i}", {"n": 5, "q": 0.9}, 2)
+      lim = cl.limites_aprendidos()
+      assert cl.estrelas_da_nota(0.9, lim) == 2 and cl.estrelas_da_nota(0.95, lim) >= 3, lim
+      assert lim == sorted(lim)
+    finally:
+      cl.APRENDER = antes
 
 
 # ---------------------------------------------------------------- execução
@@ -1016,6 +1170,70 @@ def rodar() -> dict:
     finally:
         shutil.rmtree(base, ignore_errors=True)
     return res
+
+
+@teste
+def tags_de_outros_grupos_e_grupo_do_taxon(d: Path):
+    """Mamífero/planta: árvore Biota|Reino|Classe|Ordem|Família|Gênero|Espécie (científica); ave igual a antes;
+    o grupo sai da classificação do modelo (peixe sob "Metazoa" conta como animal)."""
+    from grupos import grupo_do_taxon
+
+    t = TAX.caminho_tags("Callithrix penicillata", "Callithrix penicillata", "Primates", "Callitrichidae",
+                         "Animalia", "Mammalia", "Callithrix")
+    assert t[-1] == "Biota|Animalia|Mammalia|Primates|Callitrichidae|Callithrix|Callithrix penicillata", t
+    assert t[0] == "Biota" and len(t) == 7, t
+    p = TAX.caminho_tags("Nymphaea elegans", "", "Nymphaeales", "Nymphaeaceae", "Plantae", "Magnoliopsida", "Nymphaea")
+    assert p[-1] == "Biota|Plantae|Magnoliopsida|Nymphaeales|Nymphaeaceae|Nymphaea|Nymphaea elegans", p
+    sem_classe = TAX.caminho_tags("Xus yus", "", "", "Xidae", "Fungi", "", "Xus")
+    assert sem_classe[-1] == "Biota|Fungi|Xidae|Xus|Xus yus", sem_classe  # nível vazio é pulado
+    assert TAX.caminho_tags("Turdus rufiventris")[2] == "Biota|Animalia|Aves"  # aves: como sempre
+    assert grupo_do_taxon(["Animalia", "Chordata", "Mammalia", "Primates"]) == "mamiferos"
+    assert grupo_do_taxon(["Metazoa", "Chordata", "Actinopterygii"]) == "peixes"
+    assert grupo_do_taxon(["Plantae", "Tracheophyta", "Magnoliopsida"]) == "plantas"
+    assert grupo_do_taxon(["Fungi", "Basidiomycota", "Agaricomycetes"]) == "fungos"
+    assert grupo_do_taxon(["Animalia", "Chordata", "Aves"]) == "aves"
+    # identificação parcial: a árvore termina no gênero / família / ordem
+    g = TAX.caminho_tags("Nymphaea", "", "Nymphaeales", "Nymphaeaceae", "Plantae", "Magnoliopsida", "Nymphaea", "genero")
+    assert g[-1] == "Biota|Plantae|Magnoliopsida|Nymphaeales|Nymphaeaceae|Nymphaea", g
+    f = TAX.caminho_tags("Nymphaeaceae", "", "Nymphaeales", "Nymphaeaceae", "Plantae", "Magnoliopsida", "", "familia")
+    assert f[-1] == "Biota|Plantae|Magnoliopsida|Nymphaeales|Nymphaeaceae", f
+    o = TAX.caminho_tags("Primates", "", "Primates", "", "Animalia", "Mammalia", "", "ordem")
+    assert o[-1] == "Biota|Animalia|Mammalia|Primates", o
+
+
+@teste
+def outros_grupos_lista_do_estado_depois_brasil(d: Path):
+    """Outros grupos seguem a ordem das aves: lista do estado -> Brasil -> todas ("fora do esperado");
+    dentro da lista as chances somam o mesmo que o grupo; espécie de fora muito provável vira aviso.
+    Nomes do GBIF viram binômio (autor, subespécie e gênero sozinho não contam)."""
+    import torch
+    import regioes
+    from bioclip_grupos import Classificador
+
+    b = regioes.binomio
+    assert b("Tapirira guianensis Aubl.") == "Tapirira guianensis"
+    assert b("Myrcia DC. ex Guill.") is None and b("Rubiaceae") is None
+    assert b("Equus ferus caballus L.") == "Equus ferus" and b("Salix x rubens") is None
+    c = Classificador.__new__(Classificador)
+    c.torch, c.limiar, c.conf_fora = torch, 0.05, 0.80
+    c.nomes = [[["Plantae", "", "", "", "", "G", f"e{i}"], ""] for i in range(6)]
+    c.grupo_de = ["plantas"] * 6
+    c.listas = {"plantas": [("MG", torch.tensor([1])), ("Brasil", torch.tensor([1, 2, 3]))]}
+    p = torch.tensor([0.0, 0.5, 0.2, 0.1, 0.1, 0.1])  # posição 0 = outro grupo
+    q, info = c._na_lista(p, "plantas", 1, 6)
+    assert info["lista"] == "MG" and abs(float(q[1:6].sum()) - 1.0) < 1e-6 and float(q[2]) == 0, (q, info)
+    p = torch.tensor([0.0, 0.01, 0.3, 0.2, 0.0, 0.49])  # MG com 1% -> Brasil
+    q, info = c._na_lista(p, "plantas", 1, 6)
+    assert info["lista"] == "Brasil" and float(q[5]) == 0 and float(q[2]) > 0.3, (q, info)
+    p = torch.tensor([0.0, 0.0, 0.01, 0.01, 0.0, 0.98])  # nenhuma lista -> todas, sem aviso
+    q, info = c._na_lista(p, "plantas", 1, 6)
+    assert info["lista"] == "fora do esperado" and torch.equal(q, p) and info["alerta_fora"] is None
+    p = torch.tensor([0.0, 0.1, 0.0, 0.0, 0.0, 0.9])  # MG passa do limiar, mas a de fora tem 90%: aviso
+    q, info = c._na_lista(p, "plantas", 1, 6)
+    assert info["lista"] == "MG" and info["alerta_fora"] and info["alerta_fora"]["cientifico"] == "G e5", info
+    c.listas = {}
+    q, info = c._na_lista(p, "plantas", 1, 6)  # grupo sem lista: como antes
+    assert torch.equal(q, p) and info["lista"] is None
 
 
 def main():

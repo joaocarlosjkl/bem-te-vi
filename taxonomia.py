@@ -149,8 +149,23 @@ class Taxonomia:
         achados.sort(key=lambda x: x[0])
         return [t for _, t in achados[:limite]]
 
-    def caminho_tags(self, cientifico: str, nome_pt: str = "", ordem: str = "", familia: str = "") -> list[str]:
-        """Lista de tags (do mais geral ao mais específico) para gravar. Cada item é um caminho "A|B|C"."""
+    def caminho_tags(self, cientifico: str, nome_pt: str = "", ordem: str = "", familia: str = "",
+                     reino: str | None = None, classe: str | None = None, genero: str | None = None,
+                     nivel: str | None = None) -> list[str]:
+        """Lista de tags (do mais geral ao mais específico) para gravar. Cada item é um caminho "A|B|C".
+        Outros grupos (com `reino`): Biota|Reino|Classe|Ordem|Família|Gênero|Espécie, tudo científico
+        (nível vazio no modelo é pulado). `nivel` (identificação parcial: "genero", "familia" ou "ordem"):
+        a árvore termina nesse nível."""
+        if reino:
+            limpa = lambda s: (s or "").replace("/", "-").replace("|", "-").strip()
+            if nivel in ("genero", "familia", "ordem"):
+                corte = {"ordem": [ordem], "familia": [ordem, familia], "genero": [ordem, familia, genero or cientifico]}[nivel]
+                niveis = [n for n in map(limpa, ["Biota", reino, classe] + corte) if n]
+                return ["|".join(niveis[:i]) for i in range(1, len(niveis) + 1)]
+            especie = f"{maiuscula(nome_pt)} ({cientifico})" if nome_pt and nome_pt != cientifico else cientifico
+            niveis = [n for n in map(limpa, ["Biota", reino, classe, ordem, familia, genero or cientifico.split()[0]]) if n]
+            niveis.append(limpa(especie))
+            return ["|".join(niveis[:i]) for i in range(1, len(niveis) + 1)]
         t = self.por_cientifico.get(cientifico, {})
         ordem = t.get("ordem") or ordem
         familia = t.get("familia") or familia
@@ -321,7 +336,7 @@ def ler_xmp_varios(xmps: list[Path], exiftool: str | None = None, stats: dict | 
                 continue
             st = (s.st_mtime, s.st_size)
         guardado = _CACHE_XMP.get(c)
-        if guardado and guardado[0] == st[0] and guardado[1] == st[1]:
+        if guardado and guardado[0] == st[0] and guardado[1] == st[1] and "info" in guardado[2]:
             out[c] = guardado[2]
         else:
             ler.append((x, c, st))
@@ -330,6 +345,7 @@ def ler_xmp_varios(xmps: list[Path], exiftool: str | None = None, stats: dict | 
     try:
         r = rodar_exiftool(["-j", "-n", "-G1", "-XMP-lr:HierarchicalSubject", "-XMP-digiKam:TagsList",
                             "-XMP-microsoft:LastKeywordXMP", *[f"-{c}" for c in CAMPOS_ESTRELAS[:3]],
+                            *[f"-{c}" for c in CAMPOS_INFO.values()],
                             *[str(x) for x, _, _ in ler]], exiftool)
         dados = json.loads(r.stdout or "[]")
     except Exception:
@@ -340,7 +356,8 @@ def ler_xmp_varios(xmps: list[Path], exiftool: str | None = None, stats: dict | 
         for c in ("XMP-lr:HierarchicalSubject", "XMP-digiKam:TagsList", "XMP-microsoft:LastKeywordXMP"):
             v = d.get(c)
             tags += [str(x) for x in (v if isinstance(v, list) else [v])] if v is not None else []
-        lidos[os.path.normcase(os.path.abspath(d.get("SourceFile", "")))] = {"tags": tags, "estrelas": estrelas_de(d)}
+        lidos[os.path.normcase(os.path.abspath(d.get("SourceFile", "")))] = {"tags": tags, "estrelas": estrelas_de(d),
+                                                                            "info": info_de(d)}
     for x, c, st in ler:
         if c in lidos:
             _CACHE_XMP[c] = (st[0], st[1], lidos[c])
@@ -408,6 +425,41 @@ def rodar_exiftool(args: list[str], exiftool: str | None = None) -> subprocess.C
         Path(arq).unlink(missing_ok=True)
 
 
+# Informações da foto (aba 📝 Informações): campo do Bem-te-vi -> campo do .xmp (padrões Dublin Core e IPTC,
+# os que os programas de fotos mostram como Criador, Copyright, Título, Legenda e Sublocal/Lugar).
+CAMPOS_INFO = {"autor": "XMP-dc:Creator", "copyright": "XMP-dc:Rights", "titulo": "XMP-dc:Title",
+               "legenda": "XMP-dc:Description", "lugar": "XMP-iptcCore:Location"}
+
+
+def info_de(d: dict) -> dict:
+    """{campo: texto} das informações lidas pelo exiftool (-G1). Autor com vários nomes: "A; B"."""
+    out = {}
+    for k, tag in CAMPOS_INFO.items():
+        v = d.get(tag)
+        if v is None or v == "":
+            continue
+        out[k] = "; ".join(str(x) for x in v) if isinstance(v, list) else str(v)
+    return out
+
+
+def texto_info(v) -> str:
+    """Uma linha só (o arquivo de argumentos do exiftool é uma linha por argumento)."""
+    return " ".join(str(v or "").split())
+
+
+def _args_info(info: dict) -> list[str]:
+    """"" = apaga o campo. Autor com "; " vira vários nomes (como o exiftool lê)."""
+    a = []
+    for k, v in info.items():
+        tag, v = CAMPOS_INFO[k], texto_info(v)
+        if k == "autor" and v:
+            nomes = [x.strip() for x in v.split(";") if x.strip()]
+            a += [f"-{tag}={x}" for x in nomes]  # vários "=" no mesmo comando: a lista fica exatamente esta
+        else:
+            a.append(f"-{tag}={v}")
+    return a
+
+
 # Estrelas: os campos mais usados, em ordem de prioridade (xmp:Rating primeiro).
 # Os de % (MicrosoftPhoto e EXIF RatingPercent) usam 1/25/50/75/99.
 CAMPOS_ESTRELAS = ["XMP-xmp:Rating", "XMP-acdsee:Rating", "XMP-microsoft:RatingPercent",
@@ -435,16 +487,17 @@ def estrelas_de(d: dict) -> int | None:
     return None
 
 
-def ler_xmp(xmp: Path, exiftool: str | None = None) -> tuple[dict[str, list[str]], int | None]:
+def ler_xmp(xmp: Path, exiftool: str | None = None, info: dict | None = None) -> tuple[dict[str, list[str]], int | None]:
     """Tags (por campo) e estrelas que já estão no .xmp, ou dentro do JPG (só leitura).
-    ({}, None) se não existe."""
+    ({}, None) se não existe. `info` (dict): recebe também as informações (autor, legenda...)."""
     import json
 
     if not xmp.exists():
         return {}, None
     campos = CAMPOS_TAGS_JPG if pode_gravar_dentro(xmp) else CAMPOS_TAGS
     r = rodar_exiftool(["-j", "-n", "-struct", "-G1", *[f"-{c}" for c in campos],
-                        *[f"-{c}" for c in CAMPOS_ESTRELAS], str(xmp)], exiftool)
+                        *[f"-{c}" for c in CAMPOS_ESTRELAS],
+                        *([f"-{c}" for c in CAMPOS_INFO.values()] if info is not None else []), str(xmp)], exiftool)
     if r.returncode != 0:
         raise RuntimeError(f"exiftool não conseguiu ler {xmp.name}: {r.stderr.strip()}")
     d = (json.loads(r.stdout or "[]") or [{}])[0]
@@ -454,6 +507,8 @@ def ler_xmp(xmp: Path, exiftool: str | None = None) -> tuple[dict[str, list[str]
         if v is None:
             continue
         out[campo] = [str(x) for x in (v if isinstance(v, list) else [v])]
+    if info is not None:
+        info.update(info_de(d))
     return out, estrelas_de(d)
 
 
@@ -467,6 +522,63 @@ def eh_tag_ave(niveis: list[str]) -> bool:
     ou a de outros acervos (Biota|Animais|Aves|...)."""
     return (niveis[:3] in (["Biota", "Animalia", "Aves"], ["Biota", "Animais", "Aves"])
             or niveis[:1] == ARVORE_ANTERIOR)
+
+
+def eh_tag_bemtevi(tag: str) -> bool:
+    """Tag da árvore de ave que o Bem-te-vi grava, qualquer nível: a atual (Biota, Biota|Animalia,
+    Biota|Animalia|Aves|...) ou a anterior (Aves|...). A de outros acervos (Biota|Animais|Aves|...) não."""
+    n = tag.replace("/", "|").split("|")
+    return n == RAIZ[:len(n)] or n[:len(RAIZ)] == RAIZ or n[:1] == ARVORE_ANTERIOR
+
+
+def especies_do_bemtevi(tags: list[str], tax: "Taxonomia") -> list[dict]:
+    """Espécies que o próprio Bem-te-vi gravou nas tags: só as folhas completas da árvore dele
+    (Biota|Animalia|Aves|Ordem|Família|Gênero|Espécie, ou a anterior Aves|Ordem|Família|Gênero|Espécie).
+    A folha é "Nome popular (Nome científico)" ou só o nome científico. Outras árvores não contam."""
+    import re
+
+    out = []
+    for t in dict.fromkeys(x.replace("/", "|") for x in tags):
+        n = t.split("|")
+        if not ((n[:len(RAIZ)] == RAIZ and len(n) == len(RAIZ) + 4) or (n[:1] == ARVORE_ANTERIOR and len(n) == 5)):
+            continue
+        folha = n[-1].strip()
+        m = re.search(r"\(([A-Z][a-z]+(?: [a-z\-]+){1,2})\)\s*$", folha) or re.fullmatch(r"([A-Z][a-z]+(?: [a-z\-]+){1,2})", folha)
+        r = tax.resolver(m.group(1)) if m else None
+        if r and all(e["cientifico"] != r["cientifico"] for e in out):
+            out.append({"cientifico": r["cientifico"], "nome": tax.nome_pt(r["cientifico"]) or r.get("nome", ""),
+                        "ordem": r.get("ordem", ""), "familia": r.get("familia", "")})
+    return out
+
+
+def casar_especies(especies: list[dict], aves: list[dict]) -> dict | None:
+    """Espécies gravadas na foto -> aves achadas agora: {id da ave: espécie}, ou None na dúvida.
+    Uma ave e uma espécie: casam. Várias: cada espécie vai para a ave que a tem mais acima nas sugestões
+    (empate: a ave principal, se estiver no empate; senão, dúvida). Toda espécie precisa achar uma ave."""
+    if not especies or not aves or len(especies) > len(aves):
+        return None
+    if len(aves) == 1:
+        return {aves[0]["id"]: especies[0]}
+
+    def posicao(a, e):
+        cs = [s.get("cientifico") for s in a.get("sugestoes") or []] + [(a.get("alerta_fora") or {}).get("cientifico")]
+        return cs.index(e["cientifico"]) if e["cientifico"] in cs else None
+
+    pares = sorted((p, i, j) for i, e in enumerate(especies) for j, a in enumerate(aves)
+                   if (p := posicao(a, e)) is not None)
+    out, feitas, usadas = {}, set(), set()
+    for p, i, j in pares:
+        if i in feitas or j in usadas:
+            continue
+        empate = [j2 for p2, i2, j2 in pares if p2 == p and i2 == i and j2 not in usadas]
+        if len(empate) > 1:
+            if 0 not in empate:
+                return None
+            j = 0
+        out[aves[j]["id"]] = especies[i]
+        feitas.add(i)
+        usadas.add(j)
+    return out if len(feitas) == len(especies) else None
 
 
 def tem_arvore_anterior(tags: list[str]) -> bool:
@@ -600,7 +712,7 @@ def gravar_dentro_do_jpg(foto: Path, novas: list[str], antigas: list[str], pasta
 def gravar_xmp(foto: Path, novas: list[str], antigas: list[str], pasta_backup: Path | None,
                exiftool: str | None = None, pasta_extra: Path | None = None,
                estrelas: int | None = None, mexer_tags: bool = True, limpar_aves: bool = True,
-               ao_tirar_aves=None) -> str:
+               ao_tirar_aves=None, info: dict | None = None, padrao: dict | None = None) -> str:
     """Grava as tags (e as estrelas) no sidecar foto.xmp. RAW nunca é alterado; JPG recebe
     o mesmo também dentro do arquivo só se GRAVAR_DENTRO_DO_JPG (desligado).
 
@@ -609,6 +721,9 @@ def gravar_xmp(foto: Path, novas: list[str], antigas: list[str], pasta_backup: P
     `limpar_aves=False`: põe/tira só as nossas tags (ex.: o local de uma foto ainda não confirmada);
     as tags de ave que já estavam na foto ficam.
     `ao_tirar_aves(lista)`: chamada ANTES de gravar, com as tags de ave que não são nossas e vão sair.
+    `info`: {campo: texto} de CAMPOS_INFO escolhidos na tela ("" = apagar o campo).
+    `padrao`: {"autor", "copyright"} de Configurações: entram só se a foto ainda não tem esse campo,
+    e só quando o .xmp já vai ser gravado por outro motivo (nunca troca o autor de outra pessoa).
 
     `antigas`: tags que NÓS gravamos antes e devem sair (ex.: local trocado).
     Tags de ave que já estejam no .xmp saem sempre (ver tags_ave_a_remover): a foto fica só
@@ -633,17 +748,18 @@ def gravar_xmp(foto: Path, novas: list[str], antigas: list[str], pasta_backup: P
     tags = []
     criado_do_extra = False
     estrelas_extra = None
+    info_extra, info_atual = {}, {}
     aves_antes = []
     if extra is not None:
         if xmp.exists():
-            tags_extra, estrelas_extra = ler_xmp(extra, exiftool)
+            tags_extra, estrelas_extra = ler_xmp(extra, exiftool, info_extra)
             aves_antes += tags_ave_da_foto(tags_extra)
             tags += tags_sem_ave(tags_extra, incluir_aves=not (mexer_tags and limpar_aves))
         else:
             shutil.copy2(extra, xmp)  # guarda tudo o que o outro tinha (nota, rótulos, rostos...)
             criado_do_extra = True
 
-    tags_atuais, estrelas_atuais = ler_xmp(xmp, exiftool)
+    tags_atuais, estrelas_atuais = ler_xmp(xmp, exiftool, info_atual)
     aves_antes += tags_ave_da_foto(tags_atuais)
     if mexer_tags and limpar_aves and ao_tirar_aves:
         # As que não são nossas. Os níveis de cima (Biota, Biota|Animais...) contam mesmo se a árvore
@@ -657,10 +773,22 @@ def gravar_xmp(foto: Path, novas: list[str], antigas: list[str], pasta_backup: P
     if estrelas is None and estrelas_atuais is None and estrelas_extra is not None:
         estrelas = estrelas_extra
     tags += _operacoes(tags_atuais, novas, antigas, estrelas, mexer_tags, jpg=False, limpar_aves=limpar_aves)
-    if not xmp.exists() and not ((mexer_tags and novas) or estrelas):
+    info = {k: texto_info(v) for k, v in (info or {}).items() if k in CAMPOS_INFO}
+    info = {k: v for k, v in info.items() if v != info_atual.get(k, "")}  # o que já está igual não é regravado
+    if not xmp.exists() and not ((mexer_tags and novas) or estrelas or any(info.values())):
         if grava_dentro(foto) and mexer_tags:  # ex.: "sem ave" sem local: ainda limpa as aves do JPG
             gravar_dentro_do_jpg(foto, novas, antigas, pasta_backup, estrelas_escolhidas, mexer_tags, exiftool)
         return ""  # nada a gravar nem a limpar no sidecar
+    # Informações do outro sidecar que o foto.xmp não tem vêm junto. O padrão (autor e copyright de
+    # Configurações) só entra em foto SEM autor: foto com autor (de outra pessoa ou escolhido na tela)
+    # não recebe nem o autor nem o copyright do padrão.
+    extras_info = {k: v for k, v in info_extra.items() if k not in info_atual and k not in info}
+    tem_autor = any("autor" in x for x in (info_atual, info_extra)) or "autor" in info
+    padrao_info = {} if tem_autor else {
+        k: texto_info(v) for k, v in (padrao or {}).items()
+        if k in ("autor", "copyright") and texto_info(v) and k not in info_atual and k not in info_extra and k not in info}
+    if tags or info or extras_info:
+        tags += _args_info({**padrao_info, **extras_info, **info})
     tags = _sem_repetir(tags)
     r = rodar_exiftool(["-overwrite_original", "-m", *tags, str(xmp)], exiftool) if tags else None
     if r is not None and (r.returncode != 0 or "error" in (r.stderr or "").lower()):

@@ -9,22 +9,22 @@
 #endif
 
 [Setup]
-AppId={{9960B6FC-1D33-4016-88EF-72520AD8895C}
-AppName=Bem-te-vi
+AppId={{E8734743-9D52-4CEA-B4AE-2489CD1A9399}
+AppName=Bem-te-vi 2 (Beta)
 AppVersion={#Versao}
 AppVerName=Bem-te-vi {#Versao}
 AppPublisher=joaocarloslf
 AppCopyright=© 2026 joaocarloslf
-UninstallDisplayName=Bem-te-vi {#Versao}: catálogo de fotos
+UninstallDisplayName=Bem-te-vi {#Versao}: catálogo de fotos (v2 Beta)
 ; Instala só para o usuário: não pede administrador e a pasta do programa pode ser gravada
 ; (o catálogo, os modelos e as listas ficam dentro dela).
 PrivilegesRequired=lowest
-DefaultDirName={localappdata}\Programs\Bem-te-vi
-DefaultGroupName=Bem-te-vi
+DefaultDirName={localappdata}\Programs\Bem-te-vi-2-beta
+DefaultGroupName=Bem-te-vi 2 (Beta)
 DisableProgramGroupPage=yes
 LicenseFile=..\LICENSE
 OutputDir=..\build
-OutputBaseFilename=Bem-te-vi-instalador
+OutputBaseFilename=Bem-te-vi-2-beta-instalador
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
@@ -47,14 +47,14 @@ Source: "..\build\app\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs 
 
 [Icons]
 ; Janela própria: pythonw (sem janela preta) + janela.pyw; AppUserModelID igual ao do janela.pyw
-Name: "{group}\Bem-te-vi"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\janela.pyw"""; WorkingDir: "{app}"; IconFilename: "{app}\bem-te-vi.ico"; AppUserModelID: "BemTeVi.CatalogoDeFotos"
+Name: "{group}\Bem-te-vi 2 (Beta)"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\janela.pyw"""; WorkingDir: "{app}"; IconFilename: "{app}\bem-te-vi.ico"; AppUserModelID: "BemTeVi.CatalogoDeFotos.V2"
 Name: "{group}\Reparar instalação"; Filename: "{app}\python\python.exe"; Parameters: """{app}\preparar.py"""; WorkingDir: "{app}"
-Name: "{group}\Desinstalar o Bem-te-vi"; Filename: "{uninstallexe}"
-Name: "{userdesktop}\Bem-te-vi"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\janela.pyw"""; WorkingDir: "{app}"; IconFilename: "{app}\bem-te-vi.ico"; AppUserModelID: "BemTeVi.CatalogoDeFotos"; Tasks: atalho
+Name: "{group}\Desinstalar o Bem-te-vi 2 (Beta)"; Filename: "{uninstallexe}"
+Name: "{userdesktop}\Bem-te-vi 2 (Beta)"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\janela.pyw"""; WorkingDir: "{app}"; IconFilename: "{app}\bem-te-vi.ico"; AppUserModelID: "BemTeVi.CatalogoDeFotos.V2"; Tasks: atalho
 
 [Run]
 Filename: "{app}\python\python.exe"; Parameters: """{app}\preparar.py"""; WorkingDir: "{app}"; StatusMsg: "Baixando bibliotecas e modelos (pode demorar um pouco, aguarde)..."; Flags: waituntilterminated
-Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\janela.pyw"""; WorkingDir: "{app}"; Description: "Abrir o Bem-te-vi"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\janela.pyw"""; WorkingDir: "{app}"; Description: "Abrir o Bem-te-vi 2 (Beta)"; Flags: postinstall nowait skipifsilent
 
 [Code]
 // Tela de aceite: resumo em português bem visível; a licença completa fica logo abaixo.
@@ -74,7 +74,7 @@ begin
   Titulo.Top := WizardForm.LicenseLabel1.Top;
   Titulo.Font.Style := [fsBold];
   Titulo.Font.Size := WizardForm.LicenseLabel1.Font.Size + 2;
-  Titulo.Caption := 'O Bem-te-vi é um software livre e gratuito';
+  Titulo.Caption := 'Bem-te-vi 2 (Beta): versão de teste, software livre e gratuito';
 
   Resumo := TNewStaticText.Create(WizardForm);
   Resumo.Parent := Pagina;
@@ -85,6 +85,8 @@ begin
   Resumo.Width := WizardForm.LicenseMemo.Width;
   Resumo.Font.Size := WizardForm.LicenseLabel1.Font.Size + 1;
   Resumo.Caption :=
+    '•  VERSÃO DE TESTE. Ela é instalada ao lado da versão 1, que continua igual.' + #13#10 +
+    '•  As duas gravam nos mesmos .xmp: para testar, use pastas de teste ou uma cópia das fotos.' + #13#10 +
     '•  Você pode usar, copiar, modificar e redistribuir.' + #13#10 +
     '•  Se redistribuir, mantenha a mesma licença e ofereça o código-fonte.' + #13#10 +
     '•  Ele é oferecido sem nenhuma garantia.' + #13#10 +
@@ -118,4 +120,7 @@ Type: filesandordirs; Name: "{app}\dados"
 Type: filesandordirs; Name: "{app}\__pycache__"
 Type: filesandordirs; Name: "{app}\testes\__pycache__"
 Type: files; Name: "{app}\yolo11x.pt"
+Type: files; Name: "{app}\yoloe-11l-seg-pf.pt"
+Type: filesandordirs; Name: "{app}\dados_grupos"
+Type: filesandordirs; Name: "{app}\dados_estrelas"
 Type: files; Name: "{app}\instalado.ok"

@@ -7,8 +7,13 @@ para o estado onde a foto foi tirada (Brasil).
 
 Você só confirma: um clique (ou `Enter`) por foto, ou uma sequência inteira de uma vez.
 
-> **Versão 1.0**, a primeira depois da fase de testes (Beta), já usada num acervo real.
-> Como com qualquer programa que mexe nos seus arquivos, mantenha uma cópia de segurança das fotos.
+> **Versão 2 Beta (de teste).** Instala ao lado da versão 1, com catálogo próprio, e traz:
+> outros grupos além das aves (mamíferos, répteis, anfíbios, peixes, insetos, aracnídeos, plantas,
+> fungos), como módulos que você adiciona em ⚙ Configurações; estrelas automáticas pela beleza
+> da foto (módulo em ⚙; botão direito na pasta → Classificar); e a espécie gravada pelo Bem-te-vi volta
+> confirmada quando a pasta é aberta de novo. As duas versões gravam nos mesmos `.xmp`:
+> para testar, use pastas de teste ou uma cópia das fotos.
+> A versão estável continua sendo a 1.x: https://github.com/joaocarlosjkl/bem-te-vi/releases/latest
 
 *Bird species suggestions for your photo folders (Brazil), confirmed by you and written as
 standard XMP tags. Runs locally on Windows. Interface in Portuguese.*
@@ -87,10 +92,13 @@ como estão). Funciona a partir da 0.9.1; antes disso, instale a versão nova po
 
 - **Aba Aves** (🪶, na borda esquerda): as aves de **todas as pastas** numa tela só, agrupadas
   pela espécie sugerida, da menos certa para a mais certa. Cada ave tem ✓ confirmar (`Enter`),
-  ✗ rejeitar (`R`: vai para "Incertas", para escolher a espécie certa depois) e ⊘ ignorar
+  ✗ rejeitar (`R`: vai para "Não identificados", para escolher a espécie certa depois) e ⊘ ignorar
   (`I`: tira a marcação); na caixa do nome dá para trocar a espécie (só as do estado da foto). Seleção com
-  `Ctrl`/`Shift`+clique ou pelo nome do grupo, para decidir várias de uma vez. "Incertas"
-  reúne as rejeitadas e as sugestões abaixo de um limite que você escolhe. Botão direito: abrir a foto na pasta.
+  `Ctrl`/`Shift`+clique ou pelo nome do grupo, para decidir várias de uma vez. "Não identificados"
+  reúne as rejeitadas, as de grupo incerto e as sugestões abaixo de um limite que você escolhe. Botão direito: abrir a foto na pasta.
+- **Abas da direita**: 🏷 Classificação (espécie, estrelas, tags) e 📝 Metadados (autor, copyright,
+  título, legenda e lugar da foto, ou de todas as selecionadas na grade). Para só ver os metadados:
+  o bloco 📝 Metadados no fim da aba Classificação. Seu nome como autor padrão: ⚙ Configurações.
 - **Sequências**: fotos seguidas da mesma ave (até 20 s entre uma e outra e recortes
   parecidos) formam uma sequência; a sugestão usa todas juntas e `Shift+Enter` confirma todas.
 - **Confirmar todas as pendentes** (botão direito na pasta): cada foto com a espécie que aparece
@@ -106,7 +114,7 @@ como estão). Funciona a partir da 0.9.1; antes disso, instale a versão nova po
   confirmar várias de uma vez, "Só pendentes".
 - **Estrelas**: `Shift`+`1`–`5` (`Shift`+`0` tira). Lê as estrelas que já existem (do XMP ou de
   dentro da foto) e grava nos campos de estrelas mais usados.
-- **✗ Rejeitar** (`R`, vai para "Incertas", na aba Aves) e **⊘ Ignorar** (`I`, tira a marcação;
+- **✗ Rejeitar** (`R`, vai para "Não identificados", na aba Animais) e **⊘ Ignorar** (`I`, tira a marcação;
   botão direito na foto traz de volta), também na etiqueta da ave na foto. **🚩 conferir depois** (`?`).
 - Foto sem nenhuma ave marcada não precisa de nada: não fica pendente. Se houver uma ave que o programa não achou, botão direito na foto → **✏️ Incluir marcação**.
 - **Busca e filtros**: `tuim`, `Psittacidae`, `pardal e rolinha` (as duas na mesma foto),
@@ -185,7 +193,15 @@ Campos: `digiKam:TagsList`, `MicrosoftPhoto:LastKeywordXMP`, `lr:hierarchicalSub
 - Se a foto tiver também o sidecar `foto.CR3.xmp` (criado por alguns programas), fica um só: as tags
   dele (menos as de ave) passam para o `foto.xmp` e ele vai para a Lixeira.
 - Gravar só estrelas não mexe nas tags.
+- **Metadados** (aba 📝, na borda direita; uma foto ou as selecionadas na grade): autor
+  (`dc:creator`), copyright (`dc:rights`), título (`dc:title`), legenda (`dc:description`) e lugar
+  (`Iptc4xmpCore:Location`). Autor e copyright padrão ficam em ⚙ Configurações e só entram nas
+  fotos que ainda não têm autor, quando a foto é gravada: o autor de outra pessoa nunca é trocado.
 - Se a foto já tinha uma espécie nas tags, ela aparece como 1ª opção.
+- Se a espécie foi gravada pelo próprio Bem-te-vi (a árvore acima), a foto volta **confirmada** ao
+  identificar a pasta de novo, sem regravar nada: por exemplo, depois de formatar o computador sem
+  cópia de segurança, ou com fotos vindas de outro computador. Com várias aves na foto, cada espécie
+  vai para a ave que a tem entre as sugestões; na dúvida, a foto fica pendente.
 - Rótulo próprio para a família (ex.: `Thraupidae (Sanhaços, Tiês, Saíras)`): preencha
   `familias.csv`.
 
@@ -219,7 +235,7 @@ RAW e JPG intocados, tags e estrelas, caminhos com acento, busca.
 
 - Só Windows 10 ou 11 (64 bits). Linux e Mac: talvez no futuro.
 - Interface só em português; listas de espécies e locais só do Brasil.
-- Só aves. Outros grupos estão nos planos (veja abaixo).
+- Outros grupos além das aves: em teste nesta versão 2 Beta.
 - Roda no processador: identificar leva uns 2 a 3 segundos por foto (uma vez por pasta).
 - Ainda não grava tags nos vídeos.
 
@@ -227,9 +243,8 @@ RAW e JPG intocados, tags e estrelas, caminhos com acento, busca.
 
 O que está planejado para as próximas versões (sem data definida):
 
-- [ ] **Outros grupos além das aves**: identificar outros animais, plantas e também pessoas.
-- [ ] **Avaliação automática das imagens**: sugerir estrelas pela qualidade da foto (foco,
-  nitidez, exposição).
+- [x] **Outros grupos além das aves** (em teste na 2 Beta). Pessoas: nos planos.
+- [x] **Avaliação automática das imagens**: estrelas pela qualidade da foto (em teste na 2 Beta).
 - [ ] **Tags nos vídeos**: espécie, local e estrelas também nos vídeos.
 
 Sugestões são bem-vindas (veja Contato). Encontrou um problema? Abra uma *issue* aqui no

@@ -41,12 +41,30 @@ aside.sem-marc #rotSug,aside.sem-marc #sugestoes,aside.sem-marc #blocoRecentes,a
 .abas button.on{color:var(--txt);border-left:0;border-right:3px solid var(--verde);background:var(--card)}
 .abas button .ic{transform:rotate(90deg)}
 .abas ~ .lateral.recolhida{width:0;border-right:0}
+/* Abas da direita (🏷 Classificação | 📝 Metadados), na borda do painel; clicar na aberta recolhe o painel */
+main{position:relative;padding-right:58px !important}
+.abas-dir{position:absolute;right:0;top:0;bottom:0;border-right:0;border-left:1px solid var(--borda)}
+.abas-dir button{transform:none;border-left:0;border-right:3px solid transparent}
+.abas-dir button.on{border-right:0;border-left:3px solid var(--verde)}
+.abas-dir button .ic{transform:none}
+main.com-video .abas-dir{display:none}
+aside.so-info > :not(#ladoInfo):not(.cab-painel){display:none !important}
+.info-campo .campo{width:100%;box-sizing:border-box}
+.info-campo .campo.mudou{border-color:var(--ambar)}
+.info-campo .campo::placeholder{color:var(--sub);opacity:.75;font-style:italic}
 .abas ~ .lateral.recolhida .bt-lat{display:none !important}
 .lateral.aves > *:not(.lat-aves){display:none !important}
 .lateral:not(.aves) > .lat-aves{display:none}
 .lat-aves{display:flex;flex-direction:column;min-height:0;flex:1}
 .lat-aves .no .cont{margin-left:auto}
 .lat-aves .rot2{font-size:11px;letter-spacing:.06em;color:var(--fraco);padding:12px 12px 4px}
+.lat-aves .abas-classe{display:flex;flex-direction:column;gap:1px;padding:4px 6px 6px;border-bottom:1px solid var(--borda);margin-bottom:4px}
+.nivel{font-weight:400;color:var(--sub);font-size:.9em}
+.abas-classe button{font:inherit;font-size:13px;display:flex;align-items:center;gap:6px;width:100%;text-align:left;padding:5px 8px;border-radius:6px;border:1px solid transparent;background:transparent;color:var(--txt2);cursor:pointer}
+.abas-classe button:hover{background:var(--btn)}
+.abas-classe button .cont{margin-left:auto;color:var(--fraco);font-size:12px}
+.abas-classe button.on{background:var(--verde-bg);border-color:var(--verde);color:var(--verde);font-weight:600}
+.lat-aves .rot3{font-size:12px;color:var(--sub);padding:8px 12px 2px;font-weight:600}
 /* Aba Aves: a tela de revisão ocupa o lugar das fotos */
 .app.aves .conteudo > :not(#vistaRev){display:none !important}
 .app.aves header .pasta,.app.aves header #contador,.app.aves #btModo,.app.aves #abrirBusca{display:none}
@@ -144,6 +162,7 @@ footer.recolhida .mini,footer.recolhida .legenda{display:none}
 .no{display:flex;align-items:center;gap:4px;padding:5px 6px;border-radius:6px;cursor:pointer;font-size:13px;white-space:nowrap}
 .no:hover{background:var(--card)}
 .no.ativo{background:var(--verde-bg)}
+.no.off{opacity:.5;font-style:italic}
 .no.raiz{font-weight:500;margin-top:6px}
 .no .seta{width:16px;flex-shrink:0;color:var(--sub);background:none;border:0;padding:0;font-size:11px}
 .no .nome{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
@@ -244,6 +263,19 @@ main{display:flex;flex-wrap:wrap;gap:24px;padding:24px;flex:1}
 .nav-foto{position:absolute;top:50%;transform:translateY(-50%);z-index:4;width:44px;height:72px;border:0;border-radius:10px;background:rgba(14,16,17,.45);color:#fff;font-size:40px;line-height:1;opacity:.55;transition:opacity .15s}
 .nav-foto:hover{opacity:1;background:rgba(14,16,17,.7)}
 .nav-foto.esq{left:10px}
+/* Um botão por grupo presente na foto: aceso = marcações à mostra; esmaecido = escondidas (só para ver, não guarda) */
+.grupos-foto{position:absolute;top:10px;left:10px;z-index:4;display:flex;flex-direction:column;gap:4px}
+.grupos-foto:empty{display:none}
+.bt-grupo{width:34px;height:34px;border:0;border-radius:8px;background:rgba(14,16,17,.6);color:#fff;font-size:18px;line-height:1;padding:0;box-shadow:0 1px 4px rgba(0,0,0,.5);transition:opacity .15s}
+.bt-grupo:hover{filter:brightness(1.2)}
+.bt-grupo.off{opacity:.18;box-shadow:none}
+.bt-grupo.off:hover{opacity:.45}
+.sem-quadros .bt-grupo{opacity:.18}
+.cfg-modulos{display:flex;flex-direction:column;gap:4px}
+.cfg-mod{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:30px}
+.cfg-mod .ok-mod{color:var(--verde);font-size:13px}
+.sel-grupos{display:flex;flex-wrap:wrap;gap:4px 12px;margin:6px 0 2px}
+.sel-grupos label{display:flex;gap:5px;align-items:center;white-space:nowrap;cursor:pointer}
 .bt-quadros{position:absolute;top:10px;left:10px;z-index:4;width:32px;height:32px;border:0;border-radius:8px;background:rgba(14,16,17,.45);color:#fff;font-size:17px;line-height:1;opacity:.6}
 .bt-quadros{opacity:.9;font-weight:700;box-shadow:0 1px 4px rgba(0,0,0,.5)}
 .bt-quadros:hover{opacity:1;filter:brightness(1.1)}
@@ -372,6 +404,9 @@ aside{flex:1 1 300px;min-width:0;max-width:400px;display:flex;flex-direction:col
 .chip{display:flex;align-items:center;gap:7px;background:var(--card);border:1px solid var(--borda);border-radius:999px;padding:5px 11px 5px 5px;font-size:13px}
 .chip .tecla{width:20px;height:20px;font-size:11px;border-radius:50%}
 .chip.sel{border-color:var(--verde);background:var(--verde-bg)}
+.loc-rec{margin-top:8px;align-items:center}
+.loc-rec .chip{padding:3px 10px;font-size:12px;cursor:pointer;color:var(--txt)}
+.loc-rec .sub{font-size:12px}
 .busca{position:relative}
 .busca input,.campo{width:100%;background:var(--fundo);border:1px solid var(--borda2);border-radius:8px;padding:11px 12px;color:var(--txt);font-size:14px}
 .busca input:focus,.campo:focus{outline:2px solid var(--verde);outline-offset:-1px}
@@ -454,6 +489,9 @@ dialog.ajuda-dlg{max-width:1100px;width:calc(100% - 48px);max-height:calc(100vh 
 .link-ajuda b{color:var(--verde)}
 .link-ajuda small{color:var(--sub)}
 dialog label{display:flex;gap:8px;align-items:center;margin:10px 0}
+dialog label.cfg-campo{margin:2px 0}
+dialog label.cfg-campo .rot{width:74px;flex-shrink:0}
+dialog label.cfg-campo .campo{flex:1}
 .cfg-grupo{border:1px solid var(--borda);border-radius:10px;padding:12px 14px}
 .cfg-opcoes{display:flex;gap:18px;flex-wrap:wrap}
 .cfg-opcoes label{margin:8px 0 0;cursor:pointer}
@@ -480,11 +518,13 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
   <div class="corpo">
   <nav class="abas" id="abas" aria-label="Abas">
     <button type="button" data-aba="pastas" title="Pastas: as fotos de cada pasta"><span class="ic">📁</span> Pastas</button>
-    <button type="button" data-aba="aves" title="Aves: revisar as aves de todas as pastas"><span class="ic">🪶</span> Aves</button>
+    <button type="button" data-aba="aves" data-reino="animais" title="Animais: revisar os animais (aves, mamíferos...) de todas as pastas"><span class="ic">🐾</span> Animais</button>
+    <button type="button" data-aba="aves" data-reino="plantas" title="Plantas: revisar as plantas de todas as pastas" hidden><span class="ic">🌿</span> Plantas</button>
+    <button type="button" data-aba="aves" data-reino="fungos" title="Fungos: revisar os fungos de todas as pastas" hidden><span class="ic">🍄</span> Fungos</button>
   </nav>
   <nav class="lateral" id="lateral" aria-label="Pastas">
     <div class="lat-aves" id="latAves">
-      <div class="lat-topo"><span class="rot">AVES</span>
+      <div class="lat-topo"><span class="rot" id="latAvesTit">ANIMAIS</span>
         <button type="button" class="bt bt-peq" id="btFecharLat2" title="Recolher o painel (mais espaço para as fotos)">«</button></div>
       <div class="arvore" id="arvAves"></div>
     </div>
@@ -499,6 +539,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     <div style="padding:0 12px 8px"><input class="campo campo-peq" id="buscaPasta" type="search" placeholder="Buscar pasta pelo nome…" autocomplete="off"></div>
     <div class="arvore" id="arvore"></div>
     <div class="lat-job" id="latJob" hidden></div>
+    <div class="lat-job" id="latCl" hidden></div>
   </nav>
   <div class="conteudo">
   <div class="barra-busca" id="barraBusca">
@@ -513,6 +554,9 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     <select class="campo campo-peq" id="bTipo" title="Tipo de arquivo (JPG inclui também PNG e TIFF)">
       <option value="">Todos os tipos</option><option value="raw">RAW</option><option value="jpg">JPG</option>
       <option value="video">Vídeos</option><option value="audio">Áudios</option>
+    </select>
+    <select class="campo campo-peq" id="bGrupo" title="Só as fotos com uma marcação deste grupo" hidden>
+      <option value="">Todos os grupos</option>
     </select>
     <span class="grupo-est" title="Estrelas">
       <select class="campo campo-peq" id="bOp"><option value=">=">≥</option><option value="=">=</option><option value="<=">≤</option></select>
@@ -553,7 +597,8 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
         <img id="previa" alt="Foto">
         <img id="previaGrande" alt="" hidden>
         <div id="caixas"></div>
-        <button type="button" class="bt-quadros" id="btQuadros" title="Esconder as marcações das aves (H)">▢</button>
+        <button type="button" class="bt-quadros" id="btQuadros" title="Esconder as marcações das aves (H)" hidden>▢</button>
+        <div class="grupos-foto" id="gruposFoto" aria-label="Grupos nesta foto"></div>
         <button type="button" class="nav-foto esq" id="navAnt" title="Foto anterior (←)">‹</button>
         <button type="button" class="nav-foto dir" id="navProx" title="Próxima foto (→)">›</button>
         <div id="desenho" hidden><div class="caixa outra" id="desenhoCx" hidden></div></div>
@@ -576,7 +621,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
 
     <button type="button" class="bt-rec abrir-painel" id="abrirPainel" title="Mostrar o painel (sugestões, estrelas, botões)">«</button>
     <aside>
-      <div style="display:flex;justify-content:flex-end;margin:-10px 0 -12px"><button type="button" class="bt-rec" id="recPainel" title="Recolher o painel (a foto fica maior; o teclado continua funcionando)">»</button></div>
+      <div class="cab-painel" style="display:flex;justify-content:flex-end;margin:-10px 0 -12px"><button type="button" class="bt-rec" id="recPainel" title="Recolher o painel (a foto fica maior; o teclado continua funcionando)">»</button></div>
       <div class="topo">
         <img class="recorte" id="recorte" alt="Recorte da ave">
         <div class="col" style="justify-content:center;gap:3px;min-width:0">
@@ -587,7 +632,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       </div>
 
       <div class="col" id="blocoAves" style="gap:6px" hidden>
-        <span class="rot">Aves nesta foto (clique ou tecla A para trocar)</span>
+        <span class="rot" id="rotAvesFoto">Aves nesta foto (clique ou tecla A para trocar)</span>
         <div class="chips" id="avesFoto"></div>
         <button type="button" class="bt bt-peq bt-verde" id="btTodasAves" hidden title="Cada ave com a espécie que aparece escolhida para ela">✓ Confirmar todas as aves desta foto</button>
       </div>
@@ -627,7 +672,27 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
         <summary><b>🏷 Tags desta foto</b> <span id="tagsResumo"></span></summary>
         <div id="tagsLista"></div>
       </details>
+      <details class="tags-foto" id="blocoMeta" hidden>
+        <summary><b>📝 Metadados</b> <span id="metaResumo"></span></summary>
+        <div id="metaLista"></div>
+      </details>
+      <div class="col" id="ladoInfo" style="gap:10px" hidden>
+        <b>📝 Metadados</b>
+        <div class="rot" id="infoAlvo"></div>
+        <div class="col" id="infoCampos" style="gap:10px">
+          <label class="col info-campo" style="gap:4px"><span class="rot">Autor</span><input class="campo" data-info="autor" autocomplete="off"></label>
+          <label class="col info-campo" style="gap:4px"><span class="rot">Copyright</span><input class="campo" data-info="copyright" autocomplete="off"></label>
+          <label class="col info-campo" style="gap:4px"><span class="rot">Título</span><input class="campo" data-info="titulo" autocomplete="off"></label>
+          <label class="col info-campo" style="gap:4px"><span class="rot">Legenda</span><input class="campo" data-info="legenda" autocomplete="off"></label>
+          <label class="col info-campo" style="gap:4px"><span class="rot">Lugar</span><input class="campo" data-info="lugar" autocomplete="off" placeholder="ex.: Serra do Cipó, Parque do Ibirapuera"></label>
+        </div>
+        <div class="ajuda" id="infoAjuda"></div>
+      </div>
     </aside>
+    <nav class="abas abas-dir" id="abasDir" aria-label="Painel">
+      <button type="button" data-lado="aves" title="Classificação: espécie, estrelas e tags"><span class="ic">🏷</span> Classificação</button>
+      <button type="button" data-lado="info" title="Metadados: autor, copyright, título, legenda e lugar"><span class="ic">📝</span> Metadados</button>
+    </nav>
   </main>
 
   <footer id="fila" hidden></footer>
@@ -638,7 +703,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <h2 id="revTitulo">Aves</h2><span class="sub" id="revInfo"></span>
       <button type="button" class="bt bt-peq rev-tax" id="revTiraTax" hidden title="Tirar o filtro">✕</button>
       <span style="flex:1"></span>
-      <label class="ctl" title="Aves com a sugestão abaixo desta porcentagem vão para “Incertas”">Incertas: abaixo de
+      <label class="ctl" title="Sugestões abaixo desta porcentagem vão para “Não identificados”">Não identificados: abaixo de
         <select class="campo campo-peq" id="revLimiar"><option value="0.3">30%</option><option value="0.4">40%</option><option value="0.5">50%</option><option value="0.6">60%</option><option value="0.7">70%</option><option value="0.8">80%</option></select></label>
       <label class="ctl" title="Tamanho das imagens">🔍 <input type="range" id="revTam" min="110" max="280" step="10"></label>
     </div>
@@ -665,7 +730,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
 </div>
 <div class="menu-ctx" id="menuCtx" hidden>
   <hr class="sep-menu">
-  <button type="button" data-acao="procurar">🔍 Procurar aves de novo nesta foto (mais sensível)</button>
+  <button type="button" data-acao="procurar">🔍 Procurar nesta foto…</button>
   <button type="button" data-acao="marcar">✏️ Incluir marcação</button>
   <button type="button" data-acao="desfazer" id="menuDesfazer" hidden>↩ Desfazer a decisão</button>
   <button type="button" data-acao="apagar" id="menuApagar" hidden></button>
@@ -756,9 +821,23 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     <div class="ajuda" style="margin-top:6px">Desligado: nada é gravado até você clicar em “Gravar tags”, no alto da tela.</div>
   </div>
   <div class="cfg-grupo" style="margin-top:12px">
+    <b>Autor das fotos</b>
+    <div class="col" style="gap:6px;margin-top:6px">
+      <label class="cfg-campo"><span class="rot">Autor</span><input class="campo campo-peq" id="cfgAutor" autocomplete="off" placeholder="Seu nome"></label>
+      <label class="cfg-campo"><span class="rot">Copyright</span><input class="campo campo-peq" id="cfgCopy" autocomplete="off" placeholder="ex.: © 2026 Seu nome"></label>
+    </div>
+    <div class="cfg-opcoes"><label><input type="checkbox" id="cfgAutorLigado"> Gravar nas fotos que ainda não têm autor</label></div>
+    <div class="ajuda" style="margin-top:6px">Vai junto quando a foto é gravada. Foto com autor (de outra pessoa) fica como está; para mudar uma foto, use a aba 📝 Metadados, à direita.</div>
+  </div>
+  <div class="cfg-grupo" style="margin-top:12px">
     <b>Ao confirmar</b>
     <div class="cfg-opcoes"><label><input type="checkbox" id="cfgAvancar"> Ir para a próxima foto pendente</label></div>
     <div class="ajuda" style="margin-top:6px">Desligado: fica na mesma foto. Com “Só pendentes” ligado, a foto confirmada sai da lista e aparece a próxima.</div>
+  </div>
+  <div class="cfg-grupo" style="margin-top:12px">
+    <b>Estrelas automáticas (⭐ Classificar)</b>
+    <div class="cfg-opcoes"><label><input type="checkbox" id="cfgPrimeiro"> 1º registro de cada espécie nunca fica com nota baixa</label></div>
+    <div class="ajuda" style="margin-top:6px">Recomendado ligar só depois que todo o seu acervo estiver no Bem-te-vi: antes disso, quase toda espécie parece nova. Espécie rara no estado fica sempre com ★★★ ou mais.</div>
   </div>
   <div class="cfg-grupo" style="margin-top:12px">
     <b>Ao deletar fotos</b>
@@ -780,6 +859,18 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <button class="bt bt-peq" type="button" id="cpRestaurar">↩ Restaurar uma cópia…</button>
     </div>
     <div class="ajuda" id="cpInfo" style="margin-top:6px"></div>
+  </div>
+  <div class="cfg-grupo" style="margin-top:12px">
+    <b>Módulos: o que o programa sabe reconhecer</b>
+    <div class="ajuda" style="margin:4px 0 6px">Os grupos de seres vivos instalados aparecem em “O que procurar”, ao identificar uma pasta. ⭐ Estrelas automáticas: “⭐ Classificar…” no botão direito da pasta dá estrelas pela beleza da foto.</div>
+    <div id="cfgModulos" class="cfg-modulos"></div>
+    <div class="ajuda" id="cfgModInfo" style="margin-top:6px"></div>
+  </div>
+  <div class="cfg-grupo" style="margin-top:12px">
+    <b>Memória do computador</b>
+    <div class="cfg-opcoes"><label><input type="checkbox" id="cfgManter"> Manter o reconhecimento na memória</label></div>
+    <div class="ajuda" style="margin-top:6px">A identificação começa mais rápido, a partir da 2ª pasta. Ocupa de 2,5 GB (só aves) a 4,5 GB (todos os grupos) enquanto o programa estiver aberto. Desligado: a memória é liberada quando terminam as pastas da fila.</div>
+    <div class="ajuda" id="cfgManterInfo" style="margin-top:4px"></div>
   </div>
   <div class="cfg-grupo" style="margin-top:12px">
     <b>Ao abrir o programa</b>
@@ -820,26 +911,31 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <li>Depois do ✓, vai para a próxima pendente (muda em <b>⚙ Configurações</b>).</li>
       <li>Foto com várias aves: <b>✓ Confirmar as N aves desta foto</b>, no painel.</li>
       <li>Todas de uma vez: botão direito na pasta → <b>✅ Confirmar todas as pendentes</b>.</li>
-      <li><b>✗ Rejeitar</b> (<kbd>R</kbd>): vai para Incertas, na aba Aves.</li>
+      <li><b>✗ Rejeitar</b> (<kbd>R</kbd>): vai para Não identificados, na aba Animais.</li>
       <li><b>⊘ Ignorar</b> (<kbd>I</kbd>): tira a marcação (botão direito na foto traz de volta).</li>
       <li>Foto sem nenhuma ave marcada não precisa de nada.</li></ul></section>
     <section><h3>Aba Aves</h3><ul>
       <li>Na borda esquerda, <b>🪶 Aves</b> mostra as aves de <b>todas as pastas</b>, agrupadas pela espécie sugerida.</li>
       <li>Clique numa ave (ou passe o mouse): <b>✓</b> confirmar, <b>✗</b> rejeitar, <b>⊘</b> ignorar (tira a marcação). Na caixa do nome dá para trocar a espécie.</li>
       <li>Várias de uma vez: <kbd>Ctrl</kbd>/<kbd>Shift</kbd>+clique ou clique no nome do grupo.</li>
-      <li><b>Incertas</b>: sugestões com pouca certeza e as rejeitadas (escolha a espécie certa).</li></ul></section>
+      <li><b>Não identificados</b>: grupo ou espécie com pouca certeza e os rejeitados (escolha a espécie certa).</li></ul></section>
     <section><h3>Gravação</h3><ul>
       <li>Ave, estrelas e local são gravados na hora, num arquivo <b>.xmp</b> ao lado da foto. A foto não muda.</li>
       <li>A espécie vira uma árvore de tags: <b>Biota › Animalia › Aves › ordem › família › gênero › espécie</b>.</li>
+      <li>Foto que já tem a espécie gravada pelo Bem-te-vi (ex.: depois de formatar o computador) volta confirmada ao identificar a pasta.</li>
       <li><b>⚠ não gravada(s)</b>: feche os outros programas de fotos e clique nele.</li>
       <li>Para gravar só quando quiser: <b>⚙ Configurações</b>.</li></ul></section>
+    <section><h3>Metadados (autor, legenda…)</h3><ul>
+      <li>Na borda direita, <b>📝 Metadados</b>: autor, copyright, título, legenda e lugar da foto. Na grade, vale para todas as selecionadas.</li>
+      <li>Para só ver: o bloco <b>📝 Metadados</b> no fim da aba <b>🏷 Classificação</b>.</li>
+      <li>Seu nome como autor: <b>⚙ Configurações</b>. Ele vai nas fotos sem autor; foto de outra pessoa fica com o autor dela.</li></ul></section>
     <section><h3>Local</h3><ul>
       <li>Foto com GPS usa o GPS.</li>
       <li>Sem GPS: botão direito na pasta → <b>📍 Local</b>. As subpastas sem local próprio herdam.</li>
       <li>Para uma foto só: botão direito na foto.</li></ul></section>
     <section><h3>Várias aves na foto</h3><ul>
       <li>Clique no quadrado de cada ave para trocar.</li>
-      <li>Faltou uma ave? Botão direito na foto: <b>procurar de novo</b> ou <b>incluir marcação</b>.</li>
+      <li>Faltou uma ave? Botão direito na foto: <b>procurar nesta foto</b> ou <b>incluir marcação</b>.</li>
       <li>Quadrado errado? Botão direito nele: <b>apagar marcação</b>.</li></ul></section>
     <section><h3>Busca</h3><ul>
       <li>Digite a ave, a família ou o local e tecle <kbd>Enter</kbd>.</li>
@@ -888,7 +984,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     <div><kbd>4</kbd> digitar a espécie</div>
     <div><kbd>5</kbd>–<kbd>7</kbd> recentes</div>
     <div><kbd>F</kbd> espécie fora da lista</div>
-    <div><kbd>R</kbd> rejeitar (vai para Incertas)</div>
+    <div><kbd>R</kbd> rejeitar (vai para Não identificados)</div>
     <div><kbd>I</kbd> ignorar (tira a marcação)</div>
     <div><kbd>A</kbd> trocar de ave</div>
     <div><kbd>H</kbd> esconder as marcações</div>
@@ -1003,6 +1099,9 @@ async function carregar(semFiltro) {
   $('bLimpar').hidden = !E.busca && !temCrit(critB());
   marcarBotaoBusca();
   if (E.busca) $('avisoNovas').hidden = true;
+  if (E.reconhecidas)  // fotos com a espécie já gravada pelo Bem-te-vi no .xmp (ex.: computador formatado)
+    msg(E.reconhecidas === 1 ? '1 foto já tinha a espécie gravada pelo Bem-te-vi: voltou confirmada.'
+      : `${E.reconhecidas} fotos já tinham a espécie gravada pelo Bem-te-vi: voltaram confirmadas.`, 'ok');
   // Filtro "Nesta pasta" ligado: vale também para a pasta que acabou de abrir
   if (!semFiltro && !E.busca && escopo === 'pasta' && temCrit(critB())) buscar();
   else if (!E.busca && !temCrit(critB())) $('bInfo').textContent = '';
@@ -1014,8 +1113,8 @@ let avancarAoConfirmar = lerLS('bemtevi.avancar', true);  // ao confirmar, ir pa
 let escopo = 'pasta', timerB = null, buscando = false, tipoMudou = false;
 let ETQ = [];  // etiquetas da busca: {rotulo, valor} — todas precisam bater
 const critB = () => ({ texto: $('bTexto').value.trim(), etiquetas: ETQ.map(e => e.valor), situacao: $('bSit').value,
-  op: $('bOp').value, estrelas: $('bEst').value, varias: false, especies: $('bEsp').classList.contains('on'), tipo: tipoFoto() });
-const temCrit = c => !!(c.texto || c.etiquetas.length || c.situacao || c.estrelas !== '' || c.varias || c.especies || c.tipo);
+  op: $('bOp').value, estrelas: $('bEst').value, varias: false, especies: $('bEsp').classList.contains('on'), tipo: tipoFoto(), grupo: $('bGrupo').value });
+const temCrit = c => !!(c.texto || c.etiquetas.length || c.situacao || c.estrelas !== '' || c.varias || c.especies || c.tipo || c.grupo);
 $('bEsp').onclick = () => { $('bEsp').classList.toggle('on'); buscar(); };
 /* Tipo de arquivo: RAW/JPG filtram as fotos; Vídeos/Áudios abrem a vista de vídeos e áudios só com esse tipo */
 const tipoFoto = () => ['raw', 'jpg'].includes($('bTipo').value) ? $('bTipo').value : '';
@@ -1075,8 +1174,10 @@ function desenharTaxCab() {
   taxMostrada = e && e.cientifico ? e : null;
   if (!taxMostrada) { el.innerHTML = ''; return; }
   const gen = e.cientifico.split(' ')[0];
-  const niveis = [['classe', 'Aves', 'Aves', ''], ['ordem', e.ordem, e.ordem, ''], ['familia', e.familia, e.familia, ''],
-    ['genero', gen, gen, 'cient'], ['especie', e.cientifico, maiusc(e.nome || e.cientifico), 'esp']].filter(x => x[1]);
+  const niveis = [['classe', e.classe || 'Aves', e.classe || 'Aves', ''], ['ordem', e.ordem, e.ordem, ''], ['familia', e.familia, e.familia, ''],
+    ['genero', gen, gen, 'cient'], ['especie', e.cientifico, maiusc(e.nome || e.cientifico), 'esp']]
+    // identificação parcial: a faixa termina no nível escolhido (gênero, família ou ordem)
+    .slice(0, e.nivel ? { genero: 4, familia: 3, ordem: 2 }[e.nivel] || 5 : 5).filter(x => x[1]);
   el.innerHTML = niveis.map(([n, v, r, cl], i) => {
     const on = !!ativo && ativo.toLowerCase() === `${n}:${v}`.toLowerCase();
     const dica = on ? `Mostrando só as fotos com ${NIVEL_TAX[n].toLowerCase()} ${r}. Clique para tirar o filtro.`
@@ -1210,7 +1311,7 @@ async function buscar() {
       if (!E || !E.identificada) { $('bInfo').textContent = 'Abra uma pasta já identificada, ou busque no “Catálogo todo”.'; return; }
       const r = await api('/api/buscar_fotos', { ...c, escopo });
       if (!r.ok) { $('bInfo').textContent = r.erro || 'Erro'; return; }
-      if (!r.total && c.situacao === 'pendentes' && !c.texto && !c.etiquetas.length && c.estrelas === '' && !c.varias && !c.especies && !c.tipo) {
+      if (!r.total && c.situacao === 'pendentes' && !c.texto && !c.etiquetas.length && c.estrelas === '' && !c.varias && !c.especies && !c.tipo && !c.grupo) {
         $('bSit').value = ''; buscando = false; buscar();
         msg('Nenhuma foto pendente nesta pasta: todas já foram decididas.', 'ok'); return;
       }
@@ -1239,7 +1340,7 @@ async function voltarDaBusca(redesenhar = true) {
 }
 function limparBusca() {
   ETQ = []; desenharEtq(); fecharSug();
-  $('bTexto').value = ''; $('bSit').value = ''; $('bEst').value = ''; $('bOp').value = '>='; $('bEsp').classList.remove('on');
+  $('bTexto').value = ''; $('bSit').value = ''; $('bEst').value = ''; $('bOp').value = '>='; $('bEsp').classList.remove('on'); $('bGrupo').value = '';
   if (tipoMidia()) { $('bTipo').value = ''; carregar(true).then(buscar); return; }
   $('bTipo').value = '';
   buscar();
@@ -1262,7 +1363,7 @@ $('bTexto').addEventListener('keydown', e => {
   e.stopPropagation();
 });
 $('bTexto').addEventListener('blur', () => setTimeout(fecharSug, 150));
-['bSit', 'bOp', 'bEst'].forEach(id => $(id).addEventListener('change', buscar));
+['bSit', 'bOp', 'bEst', 'bGrupo'].forEach(id => $(id).addEventListener('change', buscar));
 $('bLimpar').onclick = limparBusca;
 $('bEscopo').addEventListener('click', e => {
   const b = e.target.closest('[data-esc]');
@@ -1298,6 +1399,10 @@ const abertos = new Set(lerLS('bemtevi.abertos', []));  // pastas expandidas (le
 const comSub = new Set(lerLS('bemtevi.comSub', []));    // pastas abertas com "Incluir subpastas" (lembradas)
 
 function htmlNo(n, raiz) {
+  if (n.desconectado)  // disco (ex.: HD externo) desligado: a pasta continua no menu, esmaecida; as marcações ficam guardadas
+    return `<div class="no off${raiz ? ' raiz' : ''}" data-c="${esc(n.caminho)}" data-off="1"${n.achado_em ? ` data-achado="${esc(n.achado_em)}"` : ''}
+      title="${esc(n.achado_em ? `Disco desconectado. A mesma pasta está em ${n.achado_em}: clique para reconectar.` : `Disco desconectado: ${n.caminho}. Conecte o disco e aperte F5.`)}">
+      <button type="button" class="seta" tabindex="-1"></button><span class="nome">${esc(n.nome)}</span><span class="cont" style="color:var(--ambar,#d9a441);font-style:normal">🔌 desconectado</span></div>`;
   const ab = abertos.has(n.caminho) && filhos.has(n.caminho);
   const cont = n.identificada ? `<span class="cont id" title="decididas / fotos">${n.decididas}/${n.fotos}</span>`
     : (n.fotos ? `<span class="cont" title="fotos">${n.fotos}</span>` : '');
@@ -1324,7 +1429,7 @@ async function alternar(c) {
   desenharArvore();
 }
 async function recarregarArvore() {
-  C = await api('/api/catalogo');
+  C = await api('/api/catalogo'); mostrarAbasReino();
   for (const c of [...filhos.keys()]) filhos.set(c, await api('/api/arvore?caminho=' + encodeURIComponent(c)));
   desenharArvore();
 }
@@ -1350,6 +1455,7 @@ $('arvore').addEventListener('click', async e => {
   const no = e.target.closest('.no');
   if (!no) return;
   const c = no.dataset.c;
+  if (no.dataset.off) { reconectarDisco(c, no.dataset.achado); return; }
   if (e.target.closest('[data-seta]')) { alternar(c); return; }
   if (e.target.closest('[data-sub]')) {  // liga/desliga "Incluir subpastas" desta pasta e abre
     comSub.has(c) ? comSub.delete(c) : comSub.add(c);
@@ -1374,13 +1480,15 @@ $('arvore').addEventListener('contextmenu', async e => {
   const ocupada = (rodando && mesma(JOB.pasta, E.pasta) && !JOB.so) || naFila(E.pasta);
   const fila = rodando && !ocupada ? ' (entra na fila)' : '';
   const itens = [['recarregar', '🔄 Atualizar (F5)', false]];
-  if (!E.identificada && nf) itens.push(['identificar', `🔍 Identificar as ${nf} fotos${fila}`, ocupada]);
+  if (!E.identificada && nf) itens.push(['identificar', `🔍 Identificar as ${nf} fotos${E.tem_sub ? ' (e as subpastas)' : ''}${fila}`, ocupada]);
+  else if (E.tem_sub && !E.busca) itens.push(['identificar', '🔍 Identificar as subpastas…', false]);
   if (E.identificada) {
     itens.push(['atualizar', E.novas ? `📥 Identificar só as ${E.novas} foto(s) nova(s)${fila}` : '📥 Identificar fotos novas (nenhuma)', ocupada || !E.novas]);
     const soSub = E.subpastas && !E.busca && !E.fotos_proprias;  // ⧉ numa pasta só de subpastas: refazer vale para a pasta aberta, que não tem fotos
     itens.push(['tudo', soSub ? '♻️ Refazer a identificação (abra a subpasta)' : `♻️ Refazer a identificação…${fila}`, ocupada || soSub]);
     const np = E.busca ? 0 : (E.fotos || []).filter(x => !x.decisao && !x.erro).length;
     itens.push(['todas', np ? `✅ Confirmar todas as ${np} pendentes…` : '✅ Confirmar todas as pendentes (nenhuma)', !np]);
+    if (!E.busca && moduloExtra('estrelas')) itens.push(['classificar', CL && CL.rodando ? '⭐ Classificando…' : '⭐ Classificar…', !!(CL && CL.rodando)]);
   }
   if (!E.busca && (nf || E.identificada || E.tem_sub)) itens.push(['local', `📍 Local: ${rotuloLocalPasta()}…`, false]);
   if (nf && !(E.subpastas && !E.busca && !E.fotos_proprias)) itens.push(['renomear', '✏️ Renomear fotos…', rodando && jobAqui()]);  // renomeia as fotos soltas da pasta aberta
@@ -1417,6 +1525,7 @@ $('menuPasta').addEventListener('click', async e => {
   else if (a === 'nova_pasta') novaPasta(c);
   else if (a === 'colar') colarNaPasta(c);
   else if (a === 'todas') confirmarTodas();
+  else if (a === 'classificar') abrirClassificar();
   else if (a === 'tirar') {
     if (await perguntar('Remover esta pasta do Bem-te-vi?', `<b>${esc(c)}</b><br><br>Ela e as subpastas saem do menu. <b>Nenhuma foto é apagada</b>, nem o que o Bem-te-vi já sabe delas: dá para adicionar de novo depois com “+ Adicionar pasta”.`, 'Remover')) {
       Object.assign(C, await api('/api/raiz', { acao: 'remover', caminho: c }));
@@ -1424,6 +1533,75 @@ $('menuPasta').addEventListener('click', async e => {
     }
   }
 });
+
+/* ---------- ⭐ Classificar (módulo Estrelas automáticas): estrelas pela beleza da foto; classificar.py ---------- */
+let CL = null, timerCl = null;
+const rotEstrelas = n => n ? '★'.repeat(n) : 'Sem estrela';
+async function abrirClassificar() {
+  msg('Contando as estrelas…');
+  const r = await api('/api/classificar', { acao: 'contar' });
+  if (!r.ok) { msg(r.erro || 'Erro', 'erro'); return; }
+  $('toast').classList.remove('ver');
+  const html = `<p style="margin:0 0 4px">Quais fotos classificar?</p>
+    <label style="display:block;margin-bottom:2px"><input type="checkbox" id="clTodas"> <b>Todas</b></label>
+    <div class="cfg-opcoes" id="clNiveis" style="flex-direction:column;gap:0;padding-left:20px">${r.niveis.map((q, n) => `<label><input type="checkbox" value="${n}" ${n === 0 && q ? 'checked' : ''} ${q ? '' : 'disabled'}> ${rotEstrelas(n)} (${q})</label>`).join('')}</div>
+    <p class="ajuda" style="margin:12px 0 0">A nota vem da beleza da foto inteira (composição, nitidez, luz), por um modelo treinado com notas de pessoas. Cerca de 2 s por foto. Foto muito ruim fica sem estrela (provável descarte). Espécie rara no estado${lerLS('bemtevi.primeiroRegistro', false) ? ' ou 1º registro' : ''} fica com ★★★ ou mais.${gravarAuto ? ' As estrelas vão direto para as fotos.' : ''}</p>`;
+  const resp = perguntar('⭐ Classificar', html, 'Classificar');
+  const todas = $('clTodas'), caixas = [...document.querySelectorAll('#clNiveis input:not(:disabled)')];
+  const marcarTodas = () => { const k = caixas.filter(i => i.checked).length; todas.checked = k === caixas.length && k > 0; todas.indeterminate = k > 0 && k < caixas.length; };
+  todas.disabled = !caixas.length;
+  todas.onchange = () => { caixas.forEach(i => { i.checked = todas.checked; }); marcarTodas(); };
+  caixas.forEach(i => { i.onchange = marcarTodas; });
+  marcarTodas();
+  if (!await resp) return;
+  const niveis = [...document.querySelectorAll('#clNiveis input:checked')].map(i => +i.value);
+  if (!niveis.length) { msg('Nenhuma opção marcada.', 'erro'); return; }
+  const s = await api('/api/classificar', { acao: 'iniciar', niveis, gravar: gravarAuto, primeiro: lerLS('bemtevi.primeiroRegistro', false) });
+  if (!s.ok) { msg(s.erro || 'Erro', 'erro'); return; }
+  CL = s.job; desenharCl(); vigiarCl();
+}
+// Barra no canto de baixo do menu de pastas, igual à da identificação; ao terminar fica o resumo por alguns segundos
+let timerClFim = null;
+function desenharCl() {
+  const j = CL, el = $('latCl');
+  clearTimeout(timerClFim);
+  if (!j) { el.hidden = true; return; }
+  el.hidden = false;
+  if (j.rodando) {
+    const p = j.total ? Math.round(100 * j.feitas / j.total) : 2;
+    el.innerHTML = `<div>⭐ Classificando <b>${esc(nomeDe(j.pasta))}</b>: ${j.total ? `${j.feitas}/${j.total}` : '…'}</div><div class="barra-prog"><div style="width:${p}%"></div></div><div><button type="button" class="bt bt-peq" id="btPararCl"${j.parar ? ' disabled' : ''}>${j.parar ? 'Parando…' : 'Parar'}</button></div>`;
+    return;
+  }
+  el.innerHTML = `<div>${j.erro ? '⚠ Erro ao classificar' : '⭐ Classificada'}: <b>${esc(nomeDe(j.pasta))}</b> (${j.classificadas || 0} foto(s))</div>`;
+  timerClFim = setTimeout(() => { el.hidden = true; }, 8000);
+}
+document.addEventListener('click', async e => {
+  if (!e.target.closest('#btPararCl')) return;
+  await api('/api/classificar', { acao: 'parar' });
+  if (CL) { CL.parar = true; desenharCl(); }
+});
+function vigiarCl() { clearTimeout(timerCl); timerCl = setTimeout(verCl, 600); }
+async function verCl() {
+  let r;
+  try { r = await api('/api/classificar', { acao: 'estado' }); } catch { return; }
+  const j = r.job;
+  if (!j) return;
+  CL = j;
+  desenharCl();
+  if (j.rodando) { vigiarCl(); return; }
+  const por = j.estrelas || {};
+  if (E && E.identificada && E.fotos.length && !E.busca && mesma(E.pasta, j.pasta)) {
+    (E.todas || E.fotos).forEach(f => { if (por[f.arquivo] != null) f.estrelas = por[f.arquivo]; });
+    if (j.pendentes_gravar != null) E.pendentes_gravar = j.pendentes_gravar;
+    desenharEstrelas();
+    if (modo === 'grade') atualizarGrade();
+    pintarFila(); desenharGravar();
+    if (gravarAuto && j.mudaram) vigiarGravacao();
+  }
+  if (j.erro) { msg('Não deu para classificar: ' + j.erro, 'erro'); return; }
+  const cont = [5, 4, 3, 2, 1, 0].map(n => [n, Object.values(por).filter(x => x === n).length]).filter(x => x[1]);
+  msg(`⭐ ${j.classificadas} foto(s) classificada(s)` + (cont.length ? ': ' + cont.map(([n, q]) => n ? `${n}★ ${q}` : `sem estrela (descarte?) ${q}`).join(' · ') : '.'), 'ok');
+}
 
 /* ---------- Colar: os arquivos copiados (Ctrl+C no Explorer ou "Copiar a foto") vão para a pasta ---------- */
 let colando = false;
@@ -1458,13 +1636,30 @@ function trocarPrefixo(c, velho, novo) {
   const l = c.toLowerCase(), v = velho.toLowerCase();
   return l === v || l.startsWith(v + '\\') ? novo + c.slice(velho.length) : c;
 }
+/* HD externo desligado (🔌 no menu). Religado com outra letra (era F:, voltou como E:): reconecta, levando
+   junto as marcações, como ao mover a pasta */
+async function reconectarDisco(velho, novo) {
+  if (!novo) { avisar('Disco desconectado', `<p style="word-break:break-all">${esc(velho)}</p><p>O disco desta pasta não está conectado. Conecte o disco e aperte <b>F5</b>. As marcações continuam guardadas.</p>`); return; }
+  if (!await perguntar('Reconectar o disco?', `<p>O disco desta pasta voltou com outra letra:</p>
+    <p style="word-break:break-all">${esc(velho)}<br>→ <b>${esc(novo)}</b></p><p>As marcações, estrelas e locais vão junto.</p>`, 'Reconectar')) return;
+  const r = await api('/api/reconectar_disco', { velho, novo });
+  if (!r.ok) { avisar('Não deu para reconectar', emHtml(r.erro || 'Erro')); return; }
+  await aplicarMudancaPasta(r);
+  msg('Disco reconectado.', 'ok');
+}
+let discosVistos = false;
+async function avisarDiscos() {  // ao abrir: pasta cujo disco voltou com outra letra
+  if (discosVistos || !C) return;
+  discosVistos = true;
+  for (const r of C.raizes.filter(x => x.desconectado && x.achado_em)) await reconectarDisco(r.caminho, r.achado_em);
+}
 async function aplicarMudancaPasta(r) {
   const t = x => trocarPrefixo(x, r.velho, r.novo);
   for (const S of [abertos, comSub]) { const v = [...S]; S.clear(); v.forEach(x => S.add(t(x))); }
   salvarLS('bemtevi.abertos', [...abertos]); salvarLS('bemtevi.comSub', [...comSub]);
   filhos.clear();
   const aberta = E && E.pasta && !E.busca ? t(E.pasta) : null;
-  C = await api('/api/catalogo');
+  C = await api('/api/catalogo'); mostrarAbasReino();
   await revelar(r.novo);
   for (const x of abertos) if (!filhos.has(x)) { try { filhos.set(x, await api('/api/arvore?caminho=' + encodeURIComponent(x))); } catch { abertos.delete(x); } }
   if (aberta && aberta !== E.pasta) { await abrirPasta(aberta); } else desenharArvore();
@@ -1633,6 +1828,34 @@ $('btAbrirLat').onclick = () => recolherMenu(false);
 if (lerLS('bemtevi.menuRecolhido', false)) $('lateral').classList.add('recolhida');
 
 /* ---------- Abas da esquerda (Pastas | Aves) e a revisão das aves do catálogo todo ---------- */
+/* Divisão dentro de cada aba (lista vertical; só as que existem no catálogo): Animais = grupos (Aves,
+   Mamíferos...); Plantas e Fungos = classes científicas com nome em português (nas tags continua o latim) */
+let revClasse = null;
+const SUBDIV = {
+  plantas: [['Magnoliopsida', 'Dicotiledôneas', '🌳'], ['Liliopsida', 'Monocotiledôneas', '🌾'], ['Polypodiopsida', 'Samambaias', '🌿'],
+    ['Bryopsida', 'Musgos', '🌱'], ['Pinopsida', 'Coníferas', '🌲'], ['', 'Outras plantas', '🪴']],
+  fungos: [['Agaricomycetes', 'Cogumelos e orelhas-de-pau', '🍄'], ['Lecanoromycetes', 'Liquens', '🪨'], ['', 'Outros fungos', '🍄']],
+};
+const revGrupoItem = it => (it.situacao === 'confirmada' && it.decisao && it.decisao.grupo) || it.g || 'aves';
+const revClasseItem = it => ((it.situacao === 'confirmada' && it.decisao) || (it.sugestoes || [])[0] || {}).classe || '';
+function revSubItem(it) {  // chave da divisão a que o item pertence
+  if (revReino === 'animais') return revGrupoItem(it);
+  const l = SUBDIV[revReino] || [], c = revClasseItem(it);
+  return (l.find(x => x[0] && x[0] === c) || l[l.length - 1] || [''])[0] || 'outros';
+}
+function revSubInfo(k) {  // [nome, ícone] da divisão
+  if (revReino === 'animais') return [GRUPO_NOME[k] || k, iconeGrupo(k)];
+  const l = SUBDIV[revReino] || [], x = l.find(y => (y[0] || 'outros') === k);
+  return x ? [x[1], x[2]] : [k, ''];
+}
+const revCasaClasse = it => !revClasse || it.naoid || revSubItem(it) === revClasse;
+function revClasses() {  // divisões presentes (fora os "Não identificados"), na ordem da lista
+  const n = new Map();
+  for (const it of (REV && REV.itens) || []) if (!it.naoid) { const g = revSubItem(it); n.set(g, (n.get(g) || 0) + 1); }
+  const ordem = revReino === 'animais' ? Object.keys(GRUPO_ICONE) : (SUBDIV[revReino] || []).map(x => x[0] || 'outros');
+  return [...n.entries()].sort((a, b) => ordem.indexOf(a[0]) - ordem.indexOf(b[0]));
+}
+let revReino = 'animais';  // aba de revisão aberta: Animais, Plantas ou Fungos (todas usam a mesma tela)
 let aba = 'pastas', REV = null, revVista = 'pend', revSel = new Set(), revAncora = null, revEsc = null, revMudou = false;
 let revUltimo = null;  // a última ave clicada: é nela que fica a caixa com os botões
 let revLimiar = lerLS('bemtevi.revLimiar', 0.5), revOrdem = [];
@@ -1640,13 +1863,15 @@ const revChave = it => it.caminho + '#' + it.ave;
 const revConf = it => { const s = (it.sugestoes || [])[0]; return !s ? 0 : (s.score == null ? 1 : s.score); };
 const revNomeSug = s => s ? maiusc(s.nome || s.cientifico || '') : '';
 const REV_VISTAS = {
+  naoid: { t: 'Não identificados', d: 'Sem certeza do grupo ou da espécie, e os rejeitados (escolha a espécie certa)' },
   pend: { t: 'Sem confirmação', d: 'Aves que ainda não foram confirmadas' },
-  inc: { t: 'Incertas', d: 'Sugestão com pouca certeza, ou rejeitada' },
 };
 
 function revNaVista(it, v = revVista) {
+  // "Não identificados": grupo incerto (mamífero? inseto?), espécie com pouca certeza, e os rejeitados
+  if (v === 'naoid') return !!it.naoid || it.situacao === 'rejeitada' || (it.situacao === 'pendente' && revConf(it) < revLimiar);
+  if (it.naoid) return false;
   if (v === 'pend') return it.situacao === 'pendente' && revConf(it) >= revLimiar;
-  if (v === 'inc') return it.situacao === 'rejeitada' || (it.situacao === 'pendente' && revConf(it) < revLimiar);
   return it.situacao === 'confirmada' && v === 'esp:' + ((it.decisao || {}).cientifico || (it.decisao || {}).nome);
 }
 /* Classificação de cada ave na aba Aves: a confirmada; sem confirmação, a sugestão (é por ela que a aba agrupa);
@@ -1663,14 +1888,16 @@ function revEspSel() {
 const revGrupo = it => it.situacao === 'confirmada' ? maiusc((it.decisao || {}).nome || (it.decisao || {}).cientifico || '')
   : (revNomeSug((it.sugestoes || [])[0]) || 'Não identificado');
 
-function trocarAba(a) {
+function trocarAba(a, reino) {
   const lat = $('lateral');
-  if (a === aba) { recolherMenu(!lat.classList.contains('recolhida')); return; }  // clicar na aberta recolhe/abre
+  if (a === aba && (a !== 'aves' || !reino || reino === revReino)) { recolherMenu(!lat.classList.contains('recolhida')); return; }  // clicar na aberta recolhe/abre
+  if (a === 'aves' && reino && reino !== revReino) { revReino = reino; revVista = 'pend'; revSel.clear(); revTax = null; REV = null; }
+  $('latAvesTit').textContent = { animais: 'ANIMAIS', plantas: 'PLANTAS', fungos: 'FUNGOS' }[revReino];
   aba = a;
   recolherMenu(false);
   lat.classList.toggle('aves', a === 'aves');
   document.querySelector('.app').classList.toggle('aves', a === 'aves');
-  document.querySelectorAll('#abas button').forEach(b => b.classList.toggle('on', b.dataset.aba === a));
+  document.querySelectorAll('#abas button').forEach(b => b.classList.toggle('on', b.dataset.aba === a && (a !== 'aves' || b.dataset.reino === revReino)));
   desenharTaxCab();
   if (a === 'aves') carregarRevisao();
   else if (revMudou) {  // decisões feitas na revisão: a pasta aberta lê de novo
@@ -1678,28 +1905,38 @@ function trocarAba(a) {
     if (C && C.atual) abrirPasta(C.atual);
   }
 }
-document.querySelectorAll('#abas button').forEach(b => b.onclick = () => trocarAba(b.dataset.aba));
+document.querySelectorAll('#abas button').forEach(b => b.onclick = () => trocarAba(b.dataset.aba, b.dataset.reino));
+/* Abas de Plantas e Fungos só com o módulo instalado */
+function mostrarAbasReino() {
+  const inst = new Set((C && C.modulos || []).filter(m => m.instalado).map(m => m.aba));
+  document.querySelectorAll('#abas [data-reino]').forEach(b => { if (b.dataset.reino !== 'animais') b.hidden = !inst.has(b.dataset.reino); });
+  // Filtro por grupo na barra de busca: um item por módulo instalado (some com um só)
+  const mods = (C && C.modulos || []).filter(m => m.instalado), sg = $('bGrupo'), v = sg.value;
+  sg.innerHTML = '<option value="">Todos os grupos</option>' + mods.map(m => `<option value="${m.chave}">${m.icone} ${esc(m.nome)}</option>`).join('');
+  sg.value = mods.some(m => m.chave === v) ? v : '';
+  sg.hidden = mods.length < 2;
+}
 document.querySelector('#abas [data-aba="pastas"]').classList.add('on');
 $('btFecharLat2').onclick = () => recolherMenu(true);
 
 async function carregarRevisao(silencioso) {
-  if (!silencioso) $('revCorpo').innerHTML = '<div class="rev-vazio">Lendo as aves de todas as pastas…</div>';
+  if (!silencioso) $('revCorpo').innerHTML = '<div class="rev-vazio">Lendo as marcações de todas as pastas…</div>';
   let r;
-  try { r = await api('/api/revisao', {}); } catch { r = { ok: false }; }
-  if (!r.ok) { $('revCorpo').innerHTML = '<div class="rev-vazio">Não consegui ler as aves.</div>'; return; }
+  try { r = await api('/api/revisao', { aba: revReino }); } catch { r = { ok: false }; }
+  if (!r.ok) { $('revCorpo').innerHTML = '<div class="rev-vazio">Não consegui ler as marcações.</div>'; return; }
   REV = r;
   desenharArvAves();
   desenharRevisao();
 }
 
 function revContagem() {
-  const c = { pend: 0, inc: 0 }, esp = new Map();
+  const c = { naoid: 0, pend: 0 }, esp = new Map();
   for (const it of REV.itens) {
-    if (!revCasaTax(it)) continue;  // com o filtro da classificação, as contagens também
-    for (const v of ['pend', 'inc']) if (revNaVista(it, v)) c[v]++;
+    if (!revCasaTax(it) || !revCasaClasse(it)) continue;  // com o filtro da classificação (e a classe), as contagens também
+    for (const v of ['naoid', 'pend']) if (revNaVista(it, v)) c[v]++;
     if (it.situacao === 'confirmada') {
       const d = it.decisao || {}, k = 'esp:' + (d.cientifico || d.nome);
-      const e = esp.get(k) || { k, nome: maiusc(d.nome || d.cientifico || ''), cientifico: d.cientifico, n: 0 };
+      const e = esp.get(k) || { k, nome: maiusc(d.nome || d.cientifico || ''), cientifico: d.cientifico, n: 0, g: d.grupo || it.g || 'aves' };
       e.n++; esp.set(k, e);
     }
   }
@@ -1708,14 +1945,33 @@ function revContagem() {
 
 function desenharArvAves() {
   if (!REV) return;
+  lerModulos();
+  const classes = revClasses();
+  if (!classes.some(([g]) => g === revClasse)) revClasse = classes.length ? classes[0][0] : null;
   const { c, esp } = revContagem();
   const no = (k, nome, n, dica) => `<div class="no${revVista === k ? ' ativo' : ''}" data-v="${esc(k)}" title="${esc(dica)}">
     <span class="nome">${esc(nome)}</span><span class="cont">${n}</span></div>`;
-  $('arvAves').innerHTML = Object.entries(REV_VISTAS).map(([k, v]) => no(k, v.t, c[k], v.d)).join('')
+  lerModulos();
+  const vistas = Object.entries(REV_VISTAS);
+  const porGrupo = new Map();
+  for (const e of esp) (porGrupo.get(e.g) || porGrupo.set(e.g, []).get(e.g)).push(e);
+  const ordemG = Object.keys(GRUPO_ICONE);
+  const gruposEsp = [...porGrupo.entries()].sort((a, b) => ordemG.indexOf(a[0]) - ordemG.indexOf(b[0]));
+  const dicaEsp = e => e.cientifico && e.cientifico !== e.nome ? `${e.nome} (${e.cientifico})` : e.nome;
+  // Animais: "Não identificados" em cima; depois as abas das classes; embaixo, o que é da classe escolhida
+  const abasCl = classes.length ? `<div class="abas-classe">${classes.map(([g, n]) =>
+    `<button type="button" class="${g === revClasse ? 'on' : ''}" data-cl="${g}" title="${esc(revSubInfo(g)[0])}${revReino !== 'animais' && g !== 'outros' ? ` (${esc(g)})` : ''}: ${n} marcação(ões)">${revSubInfo(g)[1]} ${esc(revSubInfo(g)[0])}<span class="cont">${n}</span></button>`).join('')}</div>` : '';
+  $('arvAves').innerHTML = vistas.filter(([k]) => k === 'naoid').map(([k, v]) => no(k, v.t, c[k], v.d)).join('') + abasCl
+    + vistas.filter(([k]) => k !== 'naoid').map(([k, v]) => no(k, v.t, c[k], v.d)).join('')
     + `<div class="rot2">CONFIRMADAS (${esp.reduce((s, e) => s + e.n, 0)})</div>`
-    + (esp.length ? esp.map(e => no(e.k, e.nome, e.n, e.cientifico ? `${e.nome} (${e.cientifico})` : e.nome)).join('')
+    + (esp.length ? gruposEsp.map(([g, es]) => (revReino !== 'animais' && gruposEsp.length > 1 ? `<div class="rot3">${iconeGrupo(g)} ${esc(GRUPO_NOME[g] || g)}</div>` : '')
+        + es.map(e => no(e.k, e.nome, e.n, dicaEsp(e))).join('')).join('')
       : '<div class="sub" style="padding:4px 12px;font-size:12px">Nenhuma ainda.</div>');
   $('arvAves').querySelectorAll('.no').forEach(n => n.onclick = () => { revVista = n.dataset.v; revSel.clear(); revAncora = null; desenharArvAves(); desenharRevisao(); });
+  $('arvAves').querySelectorAll('[data-cl]').forEach(b => b.onclick = () => {
+    revClasse = b.dataset.cl; if (revVista.startsWith('esp:')) revVista = 'pend';
+    revSel.clear(); revAncora = null; desenharArvAves(); desenharRevisao();
+  });
 }
 
 function revData(d) {
@@ -1733,7 +1989,7 @@ function revImg(it) {
 function revHover(it) {
   return `<div class="rhov">
     <button type="button" class="ok" data-h="confirmada" title="Confirmar (Enter)">✓</button>
-    <button type="button" class="rej" data-h="rejeitada" title="Rejeitar (R): vai para Incertas"${it.situacao === 'rejeitada' ? ' disabled' : ''}>✗</button>
+    <button type="button" class="rej" data-h="rejeitada" title="Rejeitar (R): Não identificado"${it.situacao === 'rejeitada' ? ' disabled' : ''}>✗</button>
     <button type="button" class="ign" data-h="ignorada" title="Ignorar (I): tira a marcação">⊘</button></div>`;
 }
 /* Ave marcada à mão (sem recorte salvo): mostra a prévia de modo que o quadrado (com 15% de folga,
@@ -1765,7 +2021,7 @@ function revCard(it, i) {
 function desenharRevisao() {
   if (!REV) return;
   const v = REV_VISTAS[revVista];
-  const lista = REV.itens.filter(it => revNaVista(it) && revCasaTax(it));
+  const lista = REV.itens.filter(it => revNaVista(it) && revCasaTax(it) && revCasaClasse(it));
   $('revTiraTax').hidden = !revTax;
   if (revTax) $('revTiraTax').textContent = `✕ ${revTax.rotulo}`;
   const grupos = new Map();
@@ -1775,9 +2031,9 @@ function desenharRevisao() {
   for (const [, its] of ordem) its.sort((a, b) => revVista.startsWith('esp:') ? porData(a, b) : revConf(a) - revConf(b) || porData(a, b));
   revOrdem = ordem.flatMap(([, its]) => its);
   $('revTitulo').textContent = v ? v.t : maiusc(revGrupo(revOrdem[0] || {}) || 'Confirmadas');
-  $('revInfo').textContent = `${lista.length} ${lista.length === 1 ? 'ave' : 'aves'}`;
+  $('revInfo').textContent = `${lista.length} ${lista.length === 1 ? 'item' : 'itens'}`;
   if (!lista.length) {
-    $('revCorpo').innerHTML = `<div class="rev-vazio">${revTax ? `Nenhuma ave aqui com ${esc(revTax.rotulo)}.` : revVista === 'pend' ? 'Nenhuma ave esperando confirmação. 🎉' : 'Nada aqui.'}</div>`;
+    $('revCorpo').innerHTML = `<div class="rev-vazio">${revTax ? `Nenhuma ave aqui com ${esc(revTax.rotulo)}.` : revVista === 'pend' ? 'Nada esperando confirmação. 🎉' : 'Nada aqui.'}</div>`;
     revSel.clear(); desenharTaxCab();
     return;
   }
@@ -1862,7 +2118,7 @@ function revPintarSel() {
     ${alt.length ? `<div class="ralt" title="Outras sugestões para esta ave">${alt.map((s, j) => `<button type="button" data-j="${j + 1}">${esc(revNomeSug(s))} ${s.score != null ? Math.round(100 * s.score) + '%' : ''}</button>`).join('')}</div>` : ''}
     <div class="rbts">
       <button type="button" class="ok" id="revOk" title="Confirmar (Enter)">✓</button>
-      <button type="button" class="rej" id="revRej" title="Rejeitar (R): vai para Incertas"${it.situacao === 'rejeitada' ? ' disabled' : ''}>✗</button>
+      <button type="button" class="rej" id="revRej" title="Rejeitar (R): Não identificado"${it.situacao === 'rejeitada' ? ' disabled' : ''}>✗</button>
       <button type="button" class="ign" id="revIgn" title="Ignorar (I): tira a marcação">⊘</button>
     </div>${alvos.length > 1 ? `<div class="rqtd">${alvos.length} selecionadas</div>` : ''}${conf && alvos.length === 1 ? '<div class="rqtd">Confirmada. Troque o nome e tecle ✓ para mudar.</div>' : ''}`;
   card.appendChild(box);
@@ -1924,7 +2180,7 @@ async function revDecidir(status) {
   let r;
   try {
     r = await api('/api/revisao_decidir', { itens: alvos.map(revPeca), status,
-      ...(esp ? { cientifico: esp.cientifico, nome: esp.nome, nome_en: esp.nome_en, ordem: esp.ordem, familia: esp.familia } : {}) });
+      ...(esp ? taxCorpo(esp) : {}) });
   } catch { r = { ok: false }; }
   revOcupado = false;
   if (!r.ok) { msg(r.erro || 'Não consegui.', 'erro'); return; }
@@ -1954,7 +2210,7 @@ async function revDecidir(status) {
     $('revCorpo').scrollTop = topo;
     revPintarSel();
     const n = alvos.length, pl = n > 1 ? 's' : '';
-    msg(status === 'confirmada' ? `Confirmada${pl}: ${maiusc(esp.nome || esp.cientifico)}` : status === 'rejeitada' ? `Rejeitada${pl} (${n}): em Incertas.`
+    msg(status === 'confirmada' ? `Confirmada${pl}: ${maiusc(esp.nome || esp.cientifico)}` : status === 'rejeitada' ? `Rejeitada${pl} (${n}): em Não identificados.`
       : 'De volta para Sem confirmação.', 'ok');
   }
   if (gravarAuto && r.caminhos && r.caminhos.length) enviarGravacao(r.caminhos);
@@ -2104,7 +2360,9 @@ function desenharVazio() {
     v.className = 'vazio'; v.dataset.pasta = '';
     v.innerHTML = `<h2>${esc(nomeDe(E.pasta))}</h2><p class="sub">${E.subpastas ? 'Nenhuma subpasta desta pasta foi identificada ainda.'
       : 'Esta pasta não tem fotos (CR3, NEF, JPG…) direto nela. Escolha uma subpasta no menu' + (E.tem_sub ? ' ou clique no ⧉ ao lado dela, no menu, para ver as fotos de todas as subpastas juntas.' : '.')}</p>
+      ${E.tem_sub && !E.busca ? '<p><button class="bt bt-verde" type="button" id="btIdSub">🔍 Identificar as subpastas…</button></p>' : ''}
       ${dicaMidias()}<div class="msg" id="msgMid"></div>`;
+    if ($('btIdSub')) $('btIdSub').onclick = pedirIdentificacao;
     return;
   }
   // Mesma cara da pasta identificada: foto grande (ou grade), fita de miniaturas e painel à direita.
@@ -2165,29 +2423,71 @@ function desenharVazio() {
 }
 
 /* Identificar a pasta (1ª vez): sempre pergunta o local antes (já vem o da pasta ou o último usado) */
+/* "O que procurar": uma caixinha por módulo instalado (vários ao mesmo tempo); vêm como na última vez */
+const GRUPO_ICONE = {}, GRUPO_NOME = {};
+function lerModulos() { (C && C.modulos || []).forEach(m => { GRUPO_ICONE[m.chave] = m.icone; GRUPO_NOME[m.chave] = m.nome; }); }
+const iconeGrupo = g => GRUPO_ICONE[g || 'aves'] || '🪶';
+/* Insetos: ícone pela ordem (borboleta só para borboletas e mariposas); sem ícone próprio = o do grupo */
+const ICONE_ORDEM = {Lepidoptera: '🦋', Coleoptera: '🪲', Hymenoptera: '🐝', Orthoptera: '🦗', Diptera: '🪰', Blattodea: '🪳'};
+const iconeTax = o => !o ? iconeGrupo() : o.grupo === 'insetos'
+  ? (o.familia === 'Formicidae' ? '🐜' : ICONE_ORDEM[o.ordem] || iconeGrupo(o.grupo)) : iconeGrupo(o.grupo);
+const soAves = f => avesDe(f).every(a => !a.grupo || a.grupo === 'aves');  // só aves: os textos continuam falando de "aves"
+function seletorGrupos(pre, marcados) {
+  lerModulos();
+  const mods = (C && C.modulos || []).filter(m => m.instalado);
+  if (mods.length < 2) return '';
+  const sel = new Set(marcados || C.ultimos_grupos || ['aves']);
+  const todos = mods.every(m => sel.has(m.chave));
+  // "Marcar todos" fica fora da lista dos grupos (lerGrupos só lê a lista) e acompanha as caixinhas
+  return `<div style="display:flex;align-items:center;gap:14px"><b style="color:var(--txt)">🔍 O que procurar</b>` +
+    `<label class="ajuda" style="display:flex;gap:5px;align-items:center;cursor:pointer;margin:0"><input type="checkbox" id="${pre}Todos"${todos ? ' checked' : ''} ` +
+    `onchange="document.querySelectorAll('#${pre}Grupos input').forEach(i => i.checked = this.checked)"> Marcar todos</label></div>` +
+    `<div class="sel-grupos" id="${pre}Grupos" onchange="const t = document.getElementById('${pre}Todos'); if (t) t.checked = [...this.querySelectorAll('input')].every(i => i.checked)">` +
+    mods.map(m => `<label title="${esc(m.nome)}"><input type="checkbox" value="${m.chave}"${sel.has(m.chave) ? ' checked' : ''}> ${m.icone} ${esc(m.nome)}</label>`).join('') +
+    `</div><div class="ajuda" style="margin:2px 0 12px">Cada grupo marcado deixa a identificação um pouco mais demorada.</div>`;
+}
+function lerGrupos(pre) {
+  const c = document.getElementById(pre + 'Grupos');
+  return c ? [...c.querySelectorAll('input:checked')].map(i => i.value) : null;
+}
+
 async function pedirIdentificacao() {
-  if (!E || E.identificada || !(E.arquivos || []).length) return;
-  const n = E.arquivos.length, lm = E.local_manual, antes = lm ? lm.rotulo : (C.ultimo_local || '');
-  const html = `<b style="color:var(--txt)">📍 Onde estas fotos foram feitas?</b>` + seletorLocal('pi') +
-    `<div class="ajuda" style="margin:4px 0 12px">Vale para as fotos sem GPS (as com GPS usam o GPS). As sugestões vêm das espécies registradas nesse estado. Sem estado: lista do Brasil todo.</div>` +
+  if (!E || !E.pasta) return;
+  const n = !E.identificada ? (E.arquivos || []).length : 0;
+  // Subpastas ainda não identificadas (em qualquer nível): entram na fila junto, uma por vez
+  let subs = [];
+  if (E.tem_sub && !E.busca) { try { subs = (await api('/api/subpastas_a_identificar', { caminho: E.pasta })).subpastas || []; } catch { subs = []; } }
+  if (!n && !subs.length) { if (E.tem_sub) avisar('Nada para identificar', 'Todas as subpastas com fotos desta pasta já foram identificadas.'); return; }
+  const nSub = subs.reduce((t, x) => t + x.fotos, 0);
+  const listaSub = subs.length ? `<details class="ajuda" style="margin:4px 0 0"><summary>Ver as ${subs.length} subpasta(s)</summary><div style="max-height:140px;overflow:auto">`
+    + subs.map(x => `<div>${esc(x.nome)} · ${x.fotos} foto(s)</div>`).join('') + '</div></details>' : '';
+  const blocoSub = !subs.length ? '' : n
+    ? `<label class="linha" style="gap:6px;margin:0 0 4px"><input type="checkbox" id="piSub" checked> Também as subpastas ainda não identificadas: <b>${subs.length}</b> pasta(s), <b>${nSub}</b> foto(s)</label>${listaSub}<div style="height:12px"></div>`
+    : `<div class="ajuda" style="margin:0 0 4px">Uma pasta por vez, na ordem; cada uma entra na fila.</div>${listaSub}<div style="height:12px"></div>`;
+  const lm = E.local_manual, antes = lm ? lm.rotulo : (C.ultimo_local || '');
+  const html = blocoSub + seletorGrupos('pi') + `<b style="color:var(--txt)">📍 Onde estas fotos foram feitas?</b>` + seletorLocal('pi') +
+    `<div class="ajuda" style="margin:4px 0 12px">Vale para as fotos sem GPS (as com GPS usam o GPS). As sugestões vêm das espécies registradas nesse estado. Sem estado: lista do Brasil todo.${subs.length ? ' As subpastas herdam este local, menos as que têm local próprio.' : ''}</div>` +
     (lm && lm.herdado_de ? `<div class="ajuda" style="margin:0 0 12px">Veio da pasta <b>${esc(nomeDe(lm.herdado_de))}</b>.</div>` : '') +
     `<div class="ajuda">Cerca de 1,5 s por foto; dá para pausar. Só lê as fotos, nada é gravado nelas.</div>`;
   const rodando = JOB && JOB.rodando;
-  const resp = perguntar(`Identificar as ${n} fotos de “${nomeDe(E.pasta)}”?`, html, rodando ? 'Pôr na fila' : 'Identificar');
+  const titulo = n ? `Identificar as ${n} fotos de “${nomeDe(E.pasta)}”?` : `Identificar as ${nSub} fotos das ${subs.length} subpasta(s) de “${nomeDe(E.pasta)}”?`;
+  const resp = perguntar(titulo, html, rodando ? 'Pôr na fila' : 'Identificar');
   await iniciarSeletor('pi', antes);
   const herdado = lm && lm.herdado_de && antes === lm.rotulo ? lerSeletor('pi') : null;  // não mudou: continua herdando
   $('piUf').focus();
   $('piCid').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('pgOk').click(); } });
   if (!await resp) return;
-  const local = lerSeletor('pi');
+  const local = lerSeletor('pi'), grupos = lerGrupos('pi'), comSub = subs.length > 0 && (!n || $('piSub').checked);
+  if (grupos && !grupos.length) { avisar('Nada marcado', 'Marque pelo menos um grupo em “O que procurar”.'); return; }
   if (local && local !== herdado) {  // o local escolhido fica marcado na pasta (a tag é gravada depois de identificar)
     const rl = await enviarLocal(local);
     if (rl.cancelado) return;
     if (!rl.ok) { avisar('Local não reconhecido', emHtml(rl.erro || 'Erro')); return; }
     E.local_manual = rl.local_manual;
   }
-  const r = await api('/api/identificar', { caminho: E.pasta, local });
-  if (r.ok && local) C.ultimo_local = local;
+  const r = await api('/api/identificar', { caminho: E.pasta, local, grupos, subpastas: comSub });
+  if (r.ok && local) { C.ultimo_local = local; lembrarLocalTela(local); }
+  if (r.ok && grupos) C.ultimos_grupos = grupos;
   if (!r.ok) { avisar('Não deu para identificar', emHtml(r.erro || 'Erro')); return; }
   aposIdentificar(r);
   desenharVazio();
@@ -2476,7 +2776,7 @@ async function refazerIdentificacao() {
       <label style="display:flex;gap:8px;align-items:flex-start"><input type="radio" name="rfDec" value="manter" checked><span><b>Manter</b>: confirmadas, rejeitadas e ignoradas continuam como estão.</span></label>
       <label style="display:flex;gap:8px;align-items:flex-start"><input type="radio" name="rfDec" value="apagar"><span><b>Apagar</b>: todas voltam a ficar pendentes, e a espécie gravada sai também do .xmp das fotos (estrelas, local e marcações à mão ficam).</span></label>
     </div>`;
-  const html = `<b style="color:var(--txt)">📍 Local das fotos</b>` + seletorLocal('rf') +
+  const html = seletorGrupos('rf', E.grupos) + `<b style="color:var(--txt)">📍 Local das fotos</b>` + seletorLocal('rf') +
     `<div class="ajuda" style="margin:4px 0 12px">Vale para as fotos sem GPS (as com GPS usam o GPS). Sem estado: lista de espécies do Brasil todo.</div>` +
     opcoes + emHtml(texto);
   const resp = perguntar(`Refazer a identificação das ${E.fotos_no_disco} fotos?`, html, 'Refazer');
@@ -2484,7 +2784,22 @@ async function refazerIdentificacao() {
   const inicial = lerSeletor('rf');
   $('rfCid').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('pgOk').click(); } });
   if (!await resp) return;
-  const local = lerSeletor('rf');
+  const local = lerSeletor('rf'), grupos = lerGrupos('rf');
+  if (grupos && !grupos.length) { avisar('Nada marcado', 'Marque pelo menos um grupo em “O que procurar”.'); return; }
+  // Grupo novo marcado (e nenhum tirado): procura só ele, o que já foi feito fica (aves, decisões, marcações)
+  const ja = E.grupos || ['aves'], novosG = (grupos || []).filter(g => !ja.includes(g));
+  if (novosG.length && ja.every(g => grupos.includes(g))) {
+    const nomes = novosG.map(g => iconeGrupo(g) + ' ' + (GRUPO_NOME[g] || g)).join(', ');
+    const so = await perguntar('Procurar só os grupos novos?', `<div>Grupos novos: <b>${esc(nomes)}</b>.</div>
+      <div class="ajuda" style="margin-top:8px">Só eles são procurados. As aves e tudo o que já foi feito nesta pasta (confirmações, marcações) ficam como estão.</div>`, 'Procurar só os novos', 'Refazer tudo');
+    if (so) {
+      const r = await api('/api/identificar', { caminho: E.pasta, local, grupos, acrescentar: true });
+      if (!r.ok) { msg(r.erro || 'Erro', 'erro'); return; }
+      C.ultimos_grupos = grupos;
+      aposIdentificar(r); desenharCabecalho();
+      return;
+    }
+  }
   const apagar = (document.querySelector('input[name="rfDec"]:checked') || {}).value === 'apagar';
   if (apagar) {
     const ok = await perguntar('Apagar as decisões?', emHtml(`As decisões de ${nDec} foto(s) desta pasta vão ser apagadas e a espécie gravada sai do .xmp delas.\n\nNão dá para desfazer com Ctrl+Z.`), 'Apagar e refazer');
@@ -2499,7 +2814,7 @@ async function refazerIdentificacao() {
     const rl = await enviarLocal(local);
     if (rl.cancelado) return;
     if (!rl.ok) { avisar('Local não reconhecido', emHtml(rl.erro || 'Erro')); return; }
-    if (local) C.ultimo_local = local;
+    if (local) { C.ultimo_local = local; lembrarLocalTela(local); }
     E.local_manual = rl.local_manual;
     const novo = new Map((rl.fotos || []).map(x => [x.caminho, x]));
     (E.todas || E.fotos).forEach(f => { const x = novo.get(f.caminho); if (x) f.local_usado = x.local_usado; });
@@ -2508,8 +2823,9 @@ async function refazerIdentificacao() {
     desenharCabecalho(); mostrar();
     gravarTodas();
   }
-  const r = await api('/api/identificar', { caminho: E.pasta, local });
+  const r = await api('/api/identificar', { caminho: E.pasta, local, grupos });
   if (!r.ok) { msg(r.erro || 'Erro', 'erro'); return; }
+  if (grupos) C.ultimos_grupos = grupos;
   aposIdentificar(r); desenharCabecalho();
 }
 
@@ -2558,7 +2874,8 @@ const naFila = p => ((JOB && JOB.fila) || []).some(x => mesma(x.pasta, p) && !x.
 let fimVisto = 0;  // nº da última identificação terminada que a tela já tratou
 function aposIdentificar(r) {
   JOB = r.job; desenharJob(); vigiarJob();
-  if (r.na_fila) msg(`Entrou na fila (posição ${r.na_fila}). Começa sozinha quando a atual terminar.`, 'ok');
+  if (r.subpastas) msg(`${r.subpastas} subpasta(s) na fila para identificar, uma por vez.`, 'ok');
+  else if (r.na_fila) msg(`Entrou na fila (posição ${r.na_fila}). Começa sozinha quando a atual terminar.`, 'ok');
 }
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-tirarfila]');
@@ -2614,7 +2931,7 @@ function vigiarJob() {
 }
 
 async function inicio() {
-  C = await api('/api/catalogo');
+  C = await api('/api/catalogo'); mostrarAbasReino();
   $('versaoCab').textContent = C.versao || '';
   $('pinguim').hidden = C.sistema !== 'linux';  // 🐧 só na versão para Linux
   document.title = `Bem-te-vi ${C.versao || ''}`.trim();
@@ -2622,13 +2939,18 @@ async function inicio() {
   JOB = C.job;
   fimVisto = Math.max(0, ...((JOB && JOB.fim) || []).map(x => x.n));  // as que terminaram antes de abrir a tela não contam
   // Abre na árvore o caminho até a última pasta usada
-  if (C.atual) await revelar(C.atual);
+  if (C.atual && !(C.raizes.find(x => mesma(x.caminho, C.atual) || C.atual.toLowerCase().startsWith(x.caminho.toLowerCase() + '\\')) || {}).desconectado) await revelar(C.atual);
   if (C.atual && comSub.has(C.atual)) await api('/api/abrir', { caminho: C.atual, subpastas: true });
   for (const x of abertos) if (!filhos.has(x)) filhos.set(x, await api('/api/arvore?caminho=' + encodeURIComponent(x)));
   await carregar();
   desenharArvore();
   desenharJob();
   if (JOB && JOB.rodando) vigiarJob();
+  avisarDiscos();
+  try {  // ⭐ Classificar rodando (tela recarregada): a barra volta
+    const c = await api('/api/classificar', { acao: 'estado' });
+    if (c.job && c.job.rodando) { CL = c.job; desenharCl(); vigiarCl(); }
+  } catch {}
 }
 
 /* ---------- Sequências ---------- */
@@ -2911,14 +3233,15 @@ function mostrar() {
   if (f.data) partes.push(esc(f.data.slice(0, 19).replace('T', ' ')));
   if (f.erro) partes.push(`<span class="aviso">Erro: ${esc(f.erro)}</span>`);
   else {
-    const na = avesDe(f).filter(a => !a.manual).length, nm = avesDe(f).length - na;
-    partes.push((f.conf_deteccao == null ? (nm ? 'nenhuma ave detectada' : '<span class="aviso">nenhuma ave detectada (foto inteira)</span>')
-      : na > 1 ? `<b style="color:var(--txt)">${na} aves detectadas</b>` : `ave detectada ${pct(f.conf_deteccao)}`)
+    const na = avesDe(f).filter(a => !a.manual).length, nm = avesDe(f).length - na, oa = soAves(f);
+    partes.push((f.conf_deteccao == null && oa ? (nm ? 'nenhuma ave detectada' : '<span class="aviso">nenhuma ave detectada (foto inteira)</span>')
+      : f.conf_deteccao == null && na === 1 ? `${iconeGrupo(avesDe(f)[0].grupo)} foto inteira`
+      : na > 1 ? `<b style="color:var(--txt)">${na} ${oa ? 'aves detectadas' : 'marcações'}</b>` : `${oa ? 'ave detectada' : iconeGrupo(avesDe(f)[0].grupo) + ' detectado'} ${pct(f.conf_deteccao)}`)
       + (nm ? ` + ${nm} marcada(s) à mão` : ''));
   }
   // Uma linha só: nome · data · aves · câmera/lente/exposição (chega depois) · lista
   $('info').innerHTML = partes.join('<span class="sep">·</span>') + '<span id="infoCam"></span>'
-    + (f.erro ? '' : `<span class="sep">·</span>lista: ${esc(f.lista)}`);
+    + (f.erro || !f.lista ? '' : `<span class="sep">·</span>lista: ${esc(f.lista)}`);
   $('info').title = $('info').textContent;
   mostrarCamera(f);
   agendarTags();
@@ -2937,21 +3260,22 @@ function posicionarCaixa() {
   if (modo !== 'uma' || !E || !E.fotos[atual] || !$('previa').naturalWidth) { cont.innerHTML = ''; return; }
   const f = E.fotos[atual];
   const q = $('quadro').getBoundingClientRect(), r = $('previa').getBoundingClientRect();
+  desenharGruposFoto(f);
   cont.innerHTML = avesDe(f).map((a, i) => {
-    if (!a.caixa || !caixaVisivel(f, i + 1)) return '';
+    if (!a.caixa || !caixaVisivel(f, i + 1) || gruposEscondidos.has(a.grupo || 'aves')) return '';
     const [x1, y1, x2, y2] = a.caixa, k = i + 1;
     // ✓ na etiqueta: confirma esta ave com o nome mostrado (se ainda não está confirmada assim)
     const d = decAve(f, k), nomeMostrado = k === aveAtual ? escolha : (k === 1 && f.xmp_especie) || (a.sugestoes || [])[0];
     const ok = nomeMostrado && !d;  // decidida: só o nome (para mudar: Ctrl+Z)
     return `<div class="caixa${k === aveAtual ? '' : ' outra'}" data-ave="${k}" title="${k === aveAtual ? '' : 'Clique para escolher esta ave'}" style="left:${r.left - q.left + x1 * r.width}px;top:${r.top - q.top + y1 * r.height}px;width:${(x2 - x1) * r.width}px;height:${(y2 - y1) * r.height}px">
-      <span data-ave="${k}">${esc(rotuloAve(f, k))}${ok ? `<button type="button" class="ok-cx" data-okave="${k}" title="Confirmar (Enter)">✓</button>` : ''}${d ? '' : `<button type="button" class="ok-cx rej-cx" data-rejave="${k}" title="Rejeitar (R): vai para Incertas">✗</button><button type="button" class="ok-cx ign-cx" data-ignave="${k}" title="Ignorar (I): tira a marcação">⊘</button>`}</span></div>`;
+      <span data-ave="${k}">${esc(rotuloAve(f, k))}${ok ? `<button type="button" class="ok-cx" data-okave="${k}" title="Confirmar (Enter)">✓</button>` : ''}${d ? '' : `<button type="button" class="ok-cx rej-cx" data-rejave="${k}" title="Rejeitar (R): Não identificado">✗</button><button type="button" class="ok-cx ign-cx" data-ignave="${k}" title="Ignorar (I): tira a marcação">⊘</button>`}</span></div>`;
   }).join('');
   ajustarEtiquetas(q);
 }
 /* A etiqueta fica acima do quadrado; ave encostada na borda (ou grande, ou com zoom) a deixaria fora da foto.
    Aí ela desce para dentro do quadrado e/ou anda para o lado, até caber; e não fica embaixo do botão ▢. */
 function ajustarEtiquetas(q) {
-  const b = $('btQuadros').getBoundingClientRect(), M = 4;
+  const b = $('gruposFoto').getBoundingClientRect(), M = 4;
   $('caixas').querySelectorAll('.caixa > span').forEach(sp => {
     const c = sp.parentElement.getBoundingClientRect();
     if (c.right < q.left || c.left > q.right || c.bottom < q.top || c.top > q.bottom) return;  // ave fora da tela (zoom)
@@ -2966,6 +3290,28 @@ function ajustarEtiquetas(q) {
     if (dx || dy) sp.style.transform = `translate(${Math.round(dx)}px,${Math.round(dy)}px)`;
   });
 }
+/* Lista vertical de grupos da foto (🪶 🐾 🌿...): clique esconde/mostra só aquele grupo, em todas as fotos,
+   até clicar de novo (não é guardado: ao abrir o programa, tudo aparece). H esconde/mostra tudo. */
+const gruposEscondidos = new Set();
+function desenharGruposFoto(f) {
+  lerModulos();
+  const ordem = Object.keys(GRUPO_ICONE);
+  const gs = [...new Set(avesDe(f).filter(a => a.caixa).map(a => a.grupo || 'aves'))]
+    .sort((a, b) => ordem.indexOf(a) - ordem.indexOf(b));
+  const conta = g => avesDe(f).filter(a => a.caixa && (a.grupo || 'aves') === g).length;
+  $('gruposFoto').innerHTML = gs.map(g => {
+    const off = gruposEscondidos.has(g), nome = GRUPO_NOME[g] || g;
+    return `<button type="button" class="bt-grupo${off ? ' off' : ''}" data-grupo="${g}" title="${off ? 'Mostrar' : 'Esconder'} ${esc(nome)} (${conta(g)})${gs.length > 1 ? '' : ' · H: tudo'}">${iconeGrupo(g)}</button>`;
+  }).join('');
+}
+$('gruposFoto').addEventListener('click', e => {
+  const b = e.target.closest('[data-grupo]');
+  if (!b) return;
+  const g = b.dataset.grupo;
+  if (gruposEscondidos.has(g)) gruposEscondidos.delete(g); else gruposEscondidos.add(g);
+  if (!verQuadros) { verQuadros = true; salvarLS('bemtevi.quadros', true); aplicarQuadros(); }
+  posicionarCaixa();
+});
 /* Botão ▢ com a cor da bolinha da foto (confirmada, sem ave, desconhecida, precisa confirmar, pendente) */
 function corBotaoQuadros() {
   const f = E && E.fotos[atual], d = f && f.decisao, bt = $('btQuadros');
@@ -2976,7 +3322,9 @@ function corBotaoQuadros() {
 }
 /* Etiqueta de cada ave: a espécie escolhida agora (com a %), a decisão, ou a 1ª sugestão com "?" */
 function rotuloAve(f, k) {
-  const pre = avesDe(f).length > 1 ? `${k}: ` : '';
+  const a0 = avesDe(f)[k - 1] || {};
+  const tx = (k === aveAtual && escolha && !escolha.especial ? escolha : null) || (decAve(f, k) || {}).ordem && decAve(f, k) || (a0.sugestoes || [])[0];
+  const pre = (a0.caixa ? (tx && tx.grupo === 'insetos' ? iconeTax(tx) : iconeGrupo(a0.grupo)) + ' ' : '') + (avesDe(f).length > 1 ? `${k}: ` : '');
   if (k === aveAtual && escolha) return pre + maiusc(escolha.nome) + (escolha.score != null ? ' ' + pct(escolha.score) : '');  // (especial: "Sem ave"…)
   const d = decAve(f, k);
   if (d) return pre + (d.status === 'confirmada' ? maiusc(d.nome) : rotuloStatus(d.status, k));
@@ -3054,11 +3402,20 @@ $('menuCtx').addEventListener('click', async e => {
     return;
   }
   const f = E.fotos[atual];
-  const r = await api('/api/identificar', { caminho: E.pasta, so: f.arquivo });
+  // O que procurar nesta foto: vem marcado o que foi procurado na pasta (mais sensível que na pasta toda)
+  let grupos = null;
+  const sel = seletorGrupos('pf', E.grupos || ['aves']);
+  if (sel) {
+    const ok = await perguntar('Procurar nesta foto', sel + `<div class="ajuda">Procura com mais cuidado só nesta foto. As marcações dela são refeitas; as decisões continuam.</div>`, 'Procurar');
+    if (!ok) return;
+    grupos = lerGrupos('pf');
+    if (!grupos.length) { avisar('Nada marcado', 'Marque pelo menos um grupo em “O que procurar”.'); return; }
+  }
+  const r = await api('/api/identificar', { caminho: E.pasta, so: f.arquivo, grupos });
   if (!r.ok) { msg(r.erro || 'Erro', 'erro'); return; }
   voltarPara = f.arquivo;
   aposIdentificar(r); desenharCabecalho();
-  if (!r.na_fila) msg('Procurando aves nesta foto (uns 15 segundos)…', 'ok');
+  if (!r.na_fila) msg('Procurando nesta foto (uns 15 segundos)…', 'ok');
 });
 
 /* ---------- Deletar fotos: botão direito (foto, grade, galeria) ou Del. Destino e pergunta: ⚙ Configurações ---------- */
@@ -3332,7 +3689,7 @@ function painel() {
   }
   const nPend = nAves > 1 && !f0.erro ? avesDe(f0).filter((_, i) => !decAve(f0, i + 1)).length : 0;
   $('btTodasAves').hidden = nPend < 2;
-  if (nPend > 1) $('btTodasAves').textContent = `✓ Confirmar as ${nPend} aves desta foto`;
+  if (nPend > 1) $('btTodasAves').textContent = `✓ Confirmar as ${nPend} ${soAves(f0) ? 'aves' : 'marcações'} desta foto`;
   $('recorte').style.visibility = f0 ? 'visible' : 'hidden';
   const locs = al.map(i => E.fotos[i].local_usado);
   const L = locs[0];
@@ -3357,9 +3714,12 @@ function painel() {
   OPS = opcoes();
   const s = mesmaSeq(al) && !outraAve() ? seqDe(al[0]) : null;  // sequência vale só para a ave principal
   const daSeq = s && (al.length > 1 || usarSeq);
-  $('rotSug').textContent = outraAve() ? `Sugestões da ave ${aveAtual}` :
+  const ave_ = soAves(E.fotos[atual] || {}) ? 'ave' : 'marcação';
+  $('rotAvesFoto').textContent = ave_ === 'ave' ? 'Aves nesta foto (clique ou tecla A para trocar)' : 'Nesta foto (clique ou tecla A para trocar)';
+  const nSq = nSeqSel();
+  $('rotSug').textContent = nSq > 1 ? `${nSq} sequências: ✓ confirma cada uma com a sua sugestão` : outraAve() ? `Sugestões da ${ave_} ${aveAtual}` :
     daSeq ? `Sugestões pela sequência (${s.fotos.length} fotos juntas)` :
-    al.length > 1 ? `Sugestões (média das ${al.length} fotos)` : nAves > 1 ? 'Sugestões da ave 1 (a maior)' : 'Sugestões desta foto';
+    al.length > 1 ? `Sugestões (média das ${al.length} fotos)` : nAves > 1 ? `Sugestões da ${ave_} 1 (${ave_ === 'ave' ? 'a maior' : 'a principal'})` : 'Sugestões desta foto';
   desenharSugestoes();
   const aveMao = modo === 'uma' && f0 && avesDe(f0)[aveAtual - 1].manual;
   if (aveMao) {  // ave à mão: aviso no lugar do "Sem sugestões" (o "Ignorar" continua embaixo)
@@ -3402,10 +3762,10 @@ function painel() {
 
 /* Sugestões: clicar no nome escolhe (a etiqueta na foto muda); o ✓ confirma.
    Espécie escolhida pela busca ou pelas Recentes aparece no topo, também com ✓. */
-/* Respostas que não são espécie: Rejeitar (vai para Incertas, na aba Aves) e Ignorar (tira a marcação) */
+/* Respostas que não são espécie: Rejeitar (vai para Não identificados, na aba Animais) e Ignorar (tira a marcação) */
 const especial = st => ({ especial: 'ignorada', nome: 'Ignorar' });
 function linhaEspecial() {
-  return `<div class="resp-ic"><button type="button" class="rej" data-r="rejeitada" title="Rejeitar (R): vai para Incertas">✗</button><button type="button" class="ign" data-r="ignorada" title="Ignorar (I): tira a marcação">⊘</button></div>`;
+  return `<div class="resp-ic"><button type="button" class="rej" data-r="rejeitada" title="Rejeitar (R): Não identificado">✗</button><button type="button" class="ign" data-r="ignorada" title="Ignorar (I): tira a marcação">⊘</button></div>`;
 }
 
 function desenharSugestoes() {
@@ -3413,14 +3773,14 @@ function desenharSugestoes() {
   const linha = (o, i, tecla) => `
     <div class="sug${o.fora ? ' fora' : ''}${padraoSemAve && !(escolha && escolha.cientifico === o.cientifico) ? ' apagada' : ''}" data-i="${i}" role="button" tabindex="-1">
       <span class="tecla">${tecla}</span>
-      <span class="nomes"><b>${esc(maiusc(o.nome))}</b><i>${esc(o.cientifico)}</i>
+      <span class="nomes"><b>${o.grupo && o.grupo !== 'aves' ? iconeTax(o) + ' ' : ''}${esc(maiusc(o.nome))}${rotNivel(o)}</b>${o.nome !== o.cientifico ? `<i>${esc(o.cientifico)}</i>` : o.nome_en ? `<i>${esc(o.nome_en)}</i>` : ''}
         ${o.fora ? '<span class="aviso">Não é comum neste local, mas a semelhança é muito grande</span>' : ''}
         ${o.xmp ? '<span class="xmp">Já estava nas tags da foto (XMP)</span>' : ''}
         ${i === -1 ? '<span class="xmp">Escolhida na busca / recentes</span>' : ''}
         ${o.desm ? `<span class="aviso">⚠ ${esc(o.desm)}</span>` : ''}
         ${o.alt ? '<span class="xmp">Alternativa (veja o alerta acima)</span>' : ''}
         ${o.memoria ? '<span class="xmp">📚 parecida com fotos que você já confirmou</span>' : ''}
-        ${!o.nome_pt ? '<span class="aviso">Sem nome em português (espécie de fora do Brasil?)</span>' : ''}</span>
+        ${!o.nome_pt && !(o.grupo && o.grupo !== 'aves') ? '<span class="aviso">Sem nome em português (espécie de fora do Brasil?)</span>' : ''}</span>
       <span class="pct">${pct(o.score)}</span>
       <button type="button" class="ok" data-ok="${i}" title="Confirmar ${esc(maiusc(o.nome))}">✓</button>
     </div>`;
@@ -3542,14 +3902,16 @@ function marcarEscolha() {
 /* Botão direito na pasta → Confirmar todas as pendentes: cada foto com a resposta que a tela mostraria
    escolhida (a já confirmada na sequência, a das tags, a 1ª sugestão). Foto sem marcação fica de fora.
    Só a ave principal; as outras aves da foto continuam pendentes. */
-async function confirmarTodas() {
-  const salvo = { modo, atual, aveAtual, fotoDaAve };
+/* Sem `lista`: todas as pendentes da pasta (pergunta antes). Com `lista` (várias sequências selecionadas
+   na grade): só essas, cada sequência com a sua sugestão, sem perguntar */
+async function confirmarTodas(lista) {
+  const salvo = { modo, atual, aveAtual, fotoDaAve }, direto = !!lista, so = lista ? new Set(lista) : null;
   const grupos = new Map();
   let n = 0;
   try {
     modo = 'uma'; aveAtual = 1;
     E.fotos.forEach((f, i) => {
-      if (!pendente(f)) return;
+      if (!pendente(f) || (so && !so.has(i))) return;
       atual = i; calcPadraoSemAve(); OPS = opcoes();
       const p = padrao();
       if (!p) return;
@@ -3559,20 +3921,20 @@ async function confirmarTodas() {
     });
   } finally { modo = salvo.modo; atual = salvo.atual; aveAtual = salvo.aveAtual; fotoDaAve = salvo.fotoDaAve; }
   if (!n) { mostrar(); msg('Nenhuma foto pendente.', 'ok'); return; }
-  const lista = [...grupos.values()].sort((a, b) => b.idx.length - a.idx.length);
+  lista = [...grupos.values()].sort((a, b) => b.idx.length - a.idx.length);
   const nome = p => p.especial ? 'Ignorar' : maiusc(p.nome);
   const extras = lista.reduce((s, g) => s + g.idx.filter(i => avesDe(E.fotos[i]).length > 1).length, 0);
   const html = `<p style="margin:0 0 8px">${n > 1 ? `As <b>${n}</b> fotos pendentes` : 'A foto pendente'}${E.todas ? ' (da lista filtrada)' : ''} vão ser confirmadas com a resposta que aparece escolhida em cada uma:</p>
     <div class="log" style="max-height:220px">${lista.slice(0, 15).map(g => `${g.idx.length} × ${esc(nome(g.p))}${g.p.desm || g.p.fora ? '   ⚠ vale conferir' : ''}`).join('\n')}${lista.length > 15 ? `\n… e mais ${lista.length - 15} espécie(s)` : ''}</div>
     ${extras ? `<p class="ajuda" style="margin:8px 0 0">${extras} foto(s) têm mais de uma ave: só a principal é confirmada; as outras continuam pendentes.</p>` : ''}
     <p class="ajuda" style="margin:8px 0 0">Dá para mudar depois, foto por foto.</p>`;
-  if (!await perguntar(n > 1 ? `Confirmar ${n} fotos de uma vez?` : 'Confirmar 1 foto?', html, 'Confirmar todas')) { mostrar(); return; }
+  if (!direto && !await perguntar(n > 1 ? `Confirmar ${n} fotos de uma vez?` : 'Confirmar 1 foto?', html, 'Confirmar todas')) { mostrar(); return; }
   msg('Confirmando…');
   const feitas = [];
   for (const g of lista) {
     const p = g.p, fotos = g.idx.map(i => E.fotos[i]);
     const corpo = { arquivos: fotos.map(f => f.arquivo), status: p.especial || 'confirmada' };
-    if (!p.especial) Object.assign(corpo, { cientifico: p.cientifico, nome: p.nome, nome_en: p.nome_en || '', ordem: p.ordem || '', familia: p.familia || '' });
+    if (!p.especial) Object.assign(corpo, taxCorpo(p));
     const r = await api('/api/decidir', corpo);
     if (!r.ok) { msg(r.erro || 'Erro', 'erro'); break; }
     fotos.forEach(f => { f.decisao = r.decisoes[f.arquivo] || null; feitas.push(f.arquivo); });
@@ -3584,8 +3946,10 @@ async function confirmarTodas() {
   gradeFeita = false; $('mosaico').innerHTML = '';
   const t = tirarDecididas();
   if (!t) mostrar();
-  if (t !== 'fim') msg(`${feitas.length} foto(s) confirmada(s).`, 'ok');
+  if (t !== 'fim') msg(direto ? `${feitas.length} foto(s) confirmada(s): ${lista.map(g => nome(g.p)).join(', ')}.` : `${feitas.length} foto(s) confirmada(s).`, 'ok');
 }
+/* Sequências diferentes entre as selecionadas da grade (foto avulsa conta como uma) */
+const nSeqSel = () => modo === 'grade' ? new Set([...sel].map(i => seqDe(i) ? 's' + E.fotos[i].grupo : 'a' + i)).size : 1;
 
 function tirarDecididas() {
   if ($('bSit').value !== 'pendentes' || !E.todas) return false;
@@ -3637,7 +4001,7 @@ async function confirmarAvesDaFoto() {
   for (const { k, p } of plano) {
     const status = p.especial || 'confirmada';
     const corpo = k === 1 ? { arquivos: [f.arquivo], status } : { arquivo: f.arquivo, ave: idAve(f, k), status };
-    if (!p.especial) Object.assign(corpo, { cientifico: p.cientifico, nome: p.nome, nome_en: p.nome_en || '', ordem: p.ordem || '', familia: p.familia || '' });
+    if (!p.especial) Object.assign(corpo, taxCorpo(p));
     const r = await api('/api/decidir', corpo);
     if (!r.ok) { msg(r.erro || 'Erro', 'erro'); break; }
     if (k === 1) f.decisao = r.decisoes[f.arquivo] || null; else f.decisoes_extras = r.decisoes_extras;
@@ -3657,7 +4021,7 @@ async function decidirOutraAve(status) {
   const corpo = { arquivo: f.arquivo, ave: idAve(f, aveAtual), status };
   if (status === 'confirmada') {
     if (!escolha) return;
-    Object.assign(corpo, { cientifico: escolha.cientifico, nome: escolha.nome, nome_en: escolha.nome_en || '', ordem: escolha.ordem || '', familia: escolha.familia || '' });
+    Object.assign(corpo, taxCorpo(escolha));
   }
   const r = await api('/api/decidir', corpo);
   if (!r.ok) { msg(r.erro || 'Erro', 'erro'); return; }
@@ -3695,12 +4059,17 @@ async function decidir(status, idx) {
   if (status === 'confirmada' && escolha && escolha.especial) status = escolha.especial;
   if (status === 'ignorada') return ignorarAves(idx);
   if (outraAve() && !idx) return decidirOutraAve(status);
+  // Grade com várias sequências: cada uma com a sua sugestão (se a pessoa escolheu outra espécie, vale para todas)
+  if (status === 'confirmada' && !idx && nSeqSel() > 1) {
+    const p = padrao();
+    if (!escolha || (p && !p.especial && escolha.cientifico === p.cientifico)) return confirmarTodas(alvos());
+  }
   idx = (idx || alvos()).filter(i => !E.fotos[i].erro && (status === 'limpar' || temMarcacao(E.fotos[i])));
   if (!idx.length) { if (status !== 'limpar') msg('Nenhuma ave marcada: não precisa fazer nada nesta foto.'); return; }
   const corpo = { arquivos: idx.map(i => E.fotos[i].arquivo), status };
   if (status === 'confirmada') {
     if (!escolha) return;
-    Object.assign(corpo, { cientifico: escolha.cientifico, nome: escolha.nome, nome_en: escolha.nome_en || '', ordem: escolha.ordem || '', familia: escolha.familia || '' });
+    Object.assign(corpo, taxCorpo(escolha));
   }
   const r = await api('/api/decidir', corpo);
   if (!r.ok) { msg(r.erro || 'Erro', 'erro'); return; }
@@ -3794,6 +4163,11 @@ $('mosaico').addEventListener('click', e => {
 }, true);
 function atualizarGrade() {
   if (!gradeFeita) desenharGrade();
+  document.querySelectorAll('#mosaico [data-seq]').forEach(b => {  // "selecionar" ou "tirar a seleção"
+    const [a, z] = b.dataset.seq.split('-').map(Number);
+    let tudo = true; for (let k = a; k <= z && tudo; k++) if (!E.fotos[k].erro && !sel.has(k)) tudo = false;
+    b.textContent = tudo ? 'tirar a seleção' : 'selecionar a sequência';
+  });
   document.querySelectorAll('.tile').forEach(t => {  // só reescreve a miniatura que mudou (milhares de fotos)
     const i = +t.dataset.i, f = E.fotos[i], d = f.decisao, s = sel.has(i), a = i === atual && !sel.size;
     const nm = rotuloTile(f), st = estTile(f), semOk = !!d || !sugTile(f);
@@ -3860,9 +4234,11 @@ $('mosaico').addEventListener('click', e => {
   // Como no Explorer: clique = só esta; Ctrl+clique = acrescenta/tira; Shift+clique = intervalo
   const juntar = e.ctrlKey || e.metaKey;
   if (b) {
+    // Liga/desliga a sequência; dá para juntar várias (cada uma confirma com a sua sugestão)
     const [a, z] = b.dataset.seq.split('-').map(Number);
-    if (!juntar) sel.clear();
-    for (let k = a; k <= z; k++) if (!E.fotos[k].erro) sel.add(k);
+    const ks = []; for (let k = a; k <= z; k++) if (!E.fotos[k].erro) ks.push(k);
+    const tudo = ks.every(k => sel.has(k));
+    ks.forEach(k => tudo ? sel.delete(k) : sel.add(k));
     ultimoClique = a;
     mostrar();
     return;
@@ -3904,6 +4280,13 @@ function trocarModo(m) {
 }
 $('btModo').onclick = () => preAtivo() ? preTrocarModo() : trocarModo(modo === 'uma' ? 'grade' : 'uma');
 
+/* Classificação mandada ao decidir: aves (o servidor completa pelo eBird) e outros grupos (vem do modelo) */
+const taxCorpo = p => {
+  const c = { cientifico: p.cientifico, nome: p.nome, nome_en: p.nome_en || '', ordem: p.ordem || '', familia: p.familia || '' };
+  if (p.grupo && p.grupo !== 'aves') for (const k of ['grupo', 'reino', 'classe', 'genero', 'nivel']) if (p[k]) c[k] = p[k];
+  return c;
+};
+const rotNivel = o => o.nivel ? ` <span class="nivel">(${NIVEL_TAX[o.nivel].toLowerCase()})</span>` : '';
 /* ---------- Busca de outra espécie ---------- */
 let timerBusca;
 $('busca').addEventListener('input', () => {
@@ -3919,7 +4302,7 @@ $('busca').addEventListener('input', () => {
 function desenharBusca() {
   const L = $('listaBusca');
   if (!resultadosBusca.length) { L.innerHTML = '<button type="button" disabled>Nada encontrado</button>'; L.hidden = false; return; }
-  L.innerHTML = resultadosBusca.map((t, i) => `<button type="button" data-i="${i}" class="${i === ativoBusca ? 'ativo' : ''}">${esc(maiusc(t.nome))}<i>${esc(t.cientifico)}</i></button>`).join('');
+  L.innerHTML = resultadosBusca.map((t, i) => `<button type="button" data-i="${i}" class="${i === ativoBusca ? 'ativo' : ''}">${t.grupo && t.grupo !== 'aves' ? iconeTax(t) + ' ' : ''}${esc(maiusc(t.nome))}${rotNivel(t)}<i>${esc(t.nome !== t.cientifico ? t.cientifico : t.nome_en || '')}</i></button>`).join('');
   L.querySelectorAll('button').forEach(b => b.onmousedown = e => { e.preventDefault(); escolherBusca(+b.dataset.i); });
   L.hidden = false;
 }
@@ -3927,7 +4310,7 @@ function fecharBusca() { $('listaBusca').hidden = true; resultadosBusca = []; at
 function escolherBusca(i) {
   const t = resultadosBusca[i];
   if (!t) return;
-  const o = { cientifico: t.cientifico, nome: t.nome, ordem: t.ordem, familia: t.familia, nome_pt: true };
+  const o = { ...t, nome_pt: !t.grupo || t.grupo === 'aves' || !!t.nome_pt };
   buscadas = [{ ...o, em: agora() }, ...buscadas.filter(b => b.cientifico !== o.cientifico)].slice(0, 10);
   escolher(o);
   $('busca').value = `${maiusc(t.nome)} (${t.cientifico})`;
@@ -3966,13 +4349,70 @@ $('btConfig').onclick = () => {
   $('cfgBoasVindas').checked = querBoasVindas();
   $('cfgGravar').checked = gravarAuto;
   $('cfgAvancar').checked = avancarAoConfirmar;
+  $('cfgPrimeiro').checked = lerLS('bemtevi.primeiroRegistro', false);
   for (const r of document.querySelectorAll('#cfgDel input')) r.checked = r.value === delDestino();
   $('cfgDelPerguntar').checked = delPerguntar();
   $('dlgConfig').showModal();
   desenharCopia();
+  api('/api/info_padrao', {}).then(r => { $('cfgAutor').value = r.autor || ''; $('cfgCopy').value = r.copyright || ''; $('cfgAutorLigado').checked = r.ligado !== false; });
+  desenharModulos();
+  api('/api/manter_modelos', {}).then(desenharManter);
+  api('/api/modulo', { acao: 'estado' }).then(st => { desenharModulos(st); if (st.rodando) acompanharModulos(); });
 };
+async function salvarPadraoInfo() {
+  await api('/api/info_padrao', { salvar: true, autor: $('cfgAutor').value, copyright: $('cfgCopy').value, ligado: $('cfgAutorLigado').checked });
+  if (ladoAtual === 'info') mostrarInfo();
+}
+['cfgAutor', 'cfgCopy', 'cfgAutorLigado'].forEach(id => $(id).addEventListener('change', salvarPadraoInfo));
+function desenharManter(r) {
+  $('cfgManter').checked = !!r.ligado;
+  $('cfgManterInfo').textContent = r.carregado ? 'Agora: carregado na memória.' : '';
+}
+$('cfgManter').addEventListener('change', e => api('/api/manter_modelos', { ligado: e.target.checked }).then(desenharManter));
+/* ⚙ Módulos: lista com os instalados (✓) e "Adicionar" nos outros (baixa os dados do grupo) */
+let timerMod = null;
+const moduloExtra = k => ((C && C.extras) || []).some(m => m.chave === k && m.instalado);  // ex.: 'estrelas'
+function desenharModulos(est) {
+  if (est && est.extras && C) C.extras = est.extras;
+  const mods = [...((est && est.modulos) || (C && C.modulos) || []), ...((est && est.extras) || (C && C.extras) || [])];
+  const rodando = est && est.rodando, fila = (est && est.fila) || [];
+  $('cfgModulos').innerHTML = mods.map(m => `<div class="cfg-mod"><span${m.dica ? ` title="${esc(m.dica)}"` : ''}>${m.icone} ${esc(m.nome)}${m.tamanho && !m.instalado ? ` <span class="sub">(${m.tamanho})</span>` : ''}</span>` +
+    (m.instalado ? '<span class="ok-mod">✓ instalado</span>'
+      : rodando === m.chave ? '<span class="sub">Baixando…</span>'
+      : fila.includes(m.chave) ? `<span class="sub">Na fila (${fila.indexOf(m.chave) + 1}) <button class="bt bt-peq" type="button" data-tirar="${m.chave}" title="Tirar da fila">✕</button></span>`
+      : `<button class="bt bt-peq" type="button" data-mod="${m.chave}">＋ Adicionar módulo</button>`) + '</div>').join('');
+  $('cfgModInfo').textContent = (est && est.erro) ? '⚠ Não consegui: ' + est.erro
+    : rodando ? 'Um módulo por vez; os outros esperam na fila. Pode continuar usando o programa enquanto isso.' : '';
+}
+let modFeitos = 0;
+function acompanharModulos() {
+  if (timerMod) return;
+  timerMod = setInterval(async () => {
+    const st = await api('/api/modulo', { acao: 'estado' });
+    if (C) { C.modulos = st.modulos; C.extras = st.extras; }
+    if ($('dlgConfig').open) desenharModulos(st);
+    if (st.feitos !== modFeitos) { modFeitos = st.feitos; lerModulos(); mostrarAbasReino(); }
+    if (!st.rodando) {
+      clearInterval(timerMod); timerMod = null;
+      if (!st.erro) msg('Módulos prontos.', 'ok');
+    }
+  }, 1500);
+}
+$('cfgModulos').addEventListener('click', async e => {
+  const t = e.target.closest('[data-tirar]');
+  if (t) { desenharModulos(await api('/api/modulo', { acao: 'tirar', chave: t.dataset.tirar })); return; }
+  const b = e.target.closest('[data-mod]');
+  if (!b) return;
+  b.disabled = true;
+  const r = await api('/api/modulo', { acao: 'adicionar', chave: b.dataset.mod });
+  if (!r.ok) { avisar('Não deu para adicionar', emHtml(r.erro || 'Erro')); desenharModulos(); return; }
+  modFeitos = r.feitos;
+  desenharModulos(r);
+  acompanharModulos();
+});
 $('cfgTema').addEventListener('change', e => { tema = e.target.value; salvarLS('bemtevi.tema', tema); aplicarTema(); });
 $('cfgGravar').addEventListener('change', e => { gravarAuto = e.target.checked; salvarLS('bemtevi.gravarSozinho', gravarAuto); desenharGravar(); });
+$('cfgPrimeiro').addEventListener('change', e => salvarLS('bemtevi.primeiroRegistro', e.target.checked));
 $('cfgAvancar').addEventListener('change', e => { avancarAoConfirmar = e.target.checked; salvarLS('bemtevi.avancar', avancarAoConfirmar); });
 $('cfgDel').addEventListener('change', e => salvarLS('bemtevi.delDestino', e.target.value));
 $('cfgDelPerguntar').addEventListener('change', e => salvarLS('bemtevi.delPerguntar', e.target.checked));
@@ -4163,23 +4603,41 @@ function seletorLocal(p) {
   return `<div class="sel-local">
     <select class="campo" id="${p}Uf"><option value="">— estado —</option></select>
     <input class="campo" id="${p}Cid" list="${p}Lista" placeholder="Cidade (opcional)" autocomplete="off">
-    <datalist id="${p}Lista"></datalist></div>`;
+    <datalist id="${p}Lista"></datalist></div>
+    <div class="chips loc-rec" id="${p}Rec"></div>`;
+}
+/* Últimos locais escolhidos (até 5), como as espécies recentes: clicar preenche estado e cidade */
+function lembrarLocalTela(texto) {
+  if (!texto || !C) return;
+  C.ultimos_locais = [texto, ...(C.ultimos_locais || []).filter(x => x.toLowerCase() !== texto.toLowerCase())].slice(0, 5);
+}
+function partesLocal(valor) {  // "Cidade - UF", "Cidade UF", "UF" ou o nome do estado -> [cidade, sigla]
+  const v = (valor || '').trim(), m = v.match(/^(.*?)[\s-]+([A-Z]{2})$/);
+  if (m) return [m[1].trim(), m[2]];
+  if (/^[A-Z]{2}$/.test(v)) return ['', v];
+  const e = (ESTADOS || []).find(x => x.nome.toLowerCase() === v.toLowerCase());
+  return ['', e ? e.uf : ''];
 }
 async function iniciarSeletor(p, valor) {
   if (!ESTADOS) ESTADOS = await api('/api/estados');
   const uf = $(p + 'Uf');
   uf.innerHTML = '<option value="">— estado —</option>' + ESTADOS.map(e => `<option value="${e.uf}">${esc(e.nome)}</option>`).join('');
-  // valor: "Cidade - UF", "Cidade UF", "UF" ou o nome do estado
-  let cid = '', sigla = '';
-  const v = (valor || '').trim(), m = v.match(/^(.*?)[\s-]+([A-Z]{2})$/);
-  if (m) { cid = m[1].trim(); sigla = m[2]; }
-  else if (/^[A-Z]{2}$/.test(v)) sigla = v;
-  else { const e = ESTADOS.find(x => x.nome.toLowerCase() === v.toLowerCase()); if (e) sigla = e.uf; }
+  const [cid, sigla] = partesLocal(valor);
   uf.value = sigla; $(p + 'Cid').value = cid;
+  let ufCarregada = null;
   const carregarCidades = async () => {
+    if (ufCarregada === uf.value) return;
+    ufCarregada = uf.value;
     $(p + 'Lista').innerHTML = uf.value ? (await api('/api/cidades?uf=' + uf.value)).map(c => `<option value="${esc(c)}">`).join('') : '';
   };
   uf.onchange = () => { $(p + 'Cid').value = ''; carregarCidades(); };
+  const rec = (C && C.ultimos_locais) || [], cx = $(p + 'Rec');
+  cx.innerHTML = rec.length ? '<span class="sub">Últimos:</span>' + rec.map((l, i) => `<button type="button" class="chip" data-i="${i}" title="Usar ${esc(l)}">${esc(l)}</button>`).join('') : '';
+  cx.querySelectorAll('[data-i]').forEach(b => b.onclick = () => {
+    const [c, s] = partesLocal(rec[+b.dataset.i]);
+    uf.value = s; $(p + 'Cid').value = c; carregarCidades();
+    cx.querySelectorAll('.chip').forEach(x => x.classList.toggle('sel', x === b));
+  });
   await carregarCidades();
 }
 const lerSeletor = p => { const uf = $(p + 'Uf').value, c = $(p + 'Cid').value.trim(); return uf ? (c ? `${c} ${uf}` : uf) : ''; };
@@ -4232,6 +4690,7 @@ async function salvarLocal(forcado) {
   const r = foto ? await api('/api/local_foto', { arquivo: foto.arquivo, texto }) : await enviarLocal(texto);
   if (r.cancelado) return;
   if (r.ok && texto && !foto) C.ultimo_local = texto;
+  if (r.ok && texto) lembrarLocalTela(texto);
   if (!r.ok) { $('msgLocal').textContent = r.erro || 'Erro'; return; }
   if (!E.identificada) {  // pasta ainda sem identificar: o local fica guardado e vale na identificação
     E.local_manual = r.local_manual;
@@ -4259,9 +4718,25 @@ $('dlgLocalSalvar').onclick = () => salvarLocal();
 const CAM = new Map();
 /* ---------- Tags desta foto: o que já está na foto e o que muda no próximo "Gravar tags" ---------- */
 var timerTags = null;  // var: pintarFila pode chamar antes desta linha rodar
-function agendarTags() { clearTimeout(timerTags); timerTags = setTimeout(mostrarTags, 120); }
+function agendarTags() { clearTimeout(timerTags); timerTags = setTimeout(() => { mostrarTags(); if (ladoAtual === 'info') mostrarInfo(); else mostrarMeta(); }, 120); }
 $('blocoTags').open = lerLS('bemtevi.tagsAberto', true);
 $('blocoTags').addEventListener('toggle', () => salvarLS('bemtevi.tagsAberto', $('blocoTags').open));
+$('blocoMeta').open = lerLS('bemtevi.metaAberto', true);
+$('blocoMeta').addEventListener('toggle', () => salvarLS('bemtevi.metaAberto', $('blocoMeta').open));
+/* Bloco "📝 Metadados" da aba Classificação: só para ver (para mudar, a aba 📝 Metadados) */
+async function mostrarMeta() {
+  const fotos = fotosDoPainel(), marca = tagsMarca();
+  $('blocoMeta').hidden = !fotos.length;
+  if (!fotos.length) return;
+  let r;
+  try { r = await api('/api/info_fotos', { caminhos: fotos.map(f => f.caminho) }); } catch { return; }
+  if (!r || r.ok === false || marca !== tagsMarca()) return;
+  const linhas = Object.keys(ROT_INFO).filter(k => r.valores[k] !== '').map(k =>
+    `<div class="tag-l" title="${esc(r.valores[k] == null ? 'Valores diferentes nas fotos selecionadas' : r.valores[k])}"><span class="niv">${ROT_INFO[k]}: </span>${r.valores[k] == null ? '<i>(vários)</i>' : esc(r.valores[k])}</div>`);
+  $('metaResumo').innerHTML = `<span>${linhas.length ? linhas.length + ' preenchido(s)' : 'nenhum'}</span>`;
+  $('metaLista').innerHTML = (linhas.join('') || '<div class="tag-l"><span class="niv">Nenhum metadado nesta foto.</span></div>')
+    + '<div class="rot" style="margin-top:4px">Para mudar: aba 📝 Metadados, à direita.</div>';
+}
 async function mostrarTags() {
   // Uma foto: a da tela. Grade: a(s) selecionada(s) (ou a atual, sem seleção)
   const grade = modo === 'grade' && E && E.identificada;
@@ -4293,6 +4768,82 @@ async function mostrarTags() {
   if (muda && r.pendente) h += '<div class="rot" style="margin-top:4px">+ entra e − sai quando gravar.</div>';
   $('tagsLista').innerHTML = h;
 }
+
+/* ---------- Painel da direita: abas 🏷 Classificação | 📝 Metadados ---------- */
+var ladoAtual = lerLS('bemtevi.lado', 'aves');
+function trocarLado(qual) {
+  ladoAtual = qual; salvarLS('bemtevi.lado', qual);
+  document.querySelectorAll('#abasDir button').forEach(b => b.classList.toggle('on', b.dataset.lado === qual));
+  $('principal').querySelector('aside').classList.toggle('so-info', qual === 'info');
+  $('ladoInfo').hidden = qual !== 'info';
+  if (qual === 'info') mostrarInfo(); else mostrarMeta();
+}
+$('abasDir').onclick = e => {
+  const b = e.target.closest('button[data-lado]');
+  if (!b) return;
+  const recolhido = $('principal').classList.contains('sem-painel');
+  if (!recolhido && b.dataset.lado === ladoAtual) return recolher('painel', true);  // clicar na aberta recolhe
+  if (recolhido) recolher('painel', false);
+  trocarLado(b.dataset.lado);
+};
+/* Fotos do painel: a da tela (uma por vez) ou as selecionadas na grade */
+function fotosDoPainel() {
+  if (!E || !E.identificada || !E.fotos.length) return [];
+  if (modo === 'grade') return (sel.size ? [...sel].sort((a, b) => a - b) : [atual]).map(i => E.fotos[i]).filter(f => f && f.caminho && !f.erro);
+  const f = vidAtual == null && E.fotos[atual];
+  return f && f.caminho && !f.erro ? [f] : [];
+}
+const ROT_INFO = { autor: 'Autor', copyright: 'Copyright', titulo: 'Título', legenda: 'Legenda', lugar: 'Lugar' };
+let infoFotos = [];
+async function mostrarInfo() {
+  const fotos = fotosDoPainel(), marca = tagsMarca();
+  infoFotos = fotos;
+  $('infoCampos').hidden = !fotos.length;
+  if (!fotos.length) {
+    $('infoAlvo').textContent = E && E.fotos && E.fotos.length && !E.identificada ? 'Identifique a pasta para preencher as informações das fotos.' : 'Nenhuma foto escolhida.';
+    $('infoAjuda').textContent = '';
+    return;
+  }
+  $('infoAlvo').textContent = fotos.length === 1 ? nomeDe(fotos[0].arquivo) : `${fotos.length} fotos selecionadas`;
+  let r;
+  try { r = await api('/api/info_fotos', { caminhos: fotos.map(f => f.caminho) }); } catch { return; }
+  if (!r || r.ok === false || marca !== tagsMarca()) return;
+  for (const inp of document.querySelectorAll('#infoCampos [data-info]')) {
+    if (document.activeElement === inp) continue;  // não apaga o que a pessoa está digitando
+    const k = inp.dataset.info, v = r.valores[k];
+    inp.value = v == null ? '' : v;
+    inp.dataset.orig = inp.value;
+    inp.classList.remove('mudou');
+    const pad = (k === 'autor' || k === 'copyright') && r.padrao[k] ? r.padrao[k] + ' (padrão)' : '';
+    inp.placeholder = v == null ? '(vários)' : pad || (k === 'lugar' ? 'ex.: Serra do Cipó, Parque do Ibirapuera' : '');
+    inp.title = v == null ? 'As fotos selecionadas têm valores diferentes. Digite para trocar em todas.' : '';
+  }
+  $('infoAjuda').innerHTML = (r.pendente && !gravarAuto ? '<span style="color:var(--ambar)">Ainda não gravado: “Gravar tags”, no alto.</span> ' : '')
+    + (fotos.length > 1 ? 'O que você digitar vale para todas as selecionadas.' : 'Selecione várias fotos na grade (G) para mudar todas de uma vez.')
+    + ((r.padrao.autor || r.padrao.copyright) ? ' Em cinza: o padrão de ⚙ Configurações, gravado nas fotos sem autor.' : ' Autor padrão: ⚙ Configurações.');
+}
+async function salvarCampoInfo(inp) {
+  const k = inp.dataset.info, v = inp.value.trim();
+  if (v === (inp.dataset.orig || '') || !infoFotos.length) return;
+  const caminhos = infoFotos.map(f => f.caminho);
+  const r = await api('/api/info_definir', { caminhos, campos: { [k]: v } });
+  if (!r.ok) { msg(r.erro || 'Não deu para guardar.', 'erro'); return; }
+  inp.dataset.orig = v; inp.classList.remove('mudou');
+  if (r.pendentes_gravar != null) { E.pendentes_gravar = r.pendentes_gravar; desenharGravar(); }
+  if (gravarAuto) enviarGravacao(caminhos);
+  msg(`${ROT_INFO[k]}: ${v ? 'guardado' : 'apagado'}${caminhos.length > 1 ? ` em ${caminhos.length} fotos` : ''}.`, 'ok');
+  agendarTags();
+}
+for (const inp of document.querySelectorAll('#infoCampos [data-info]')) {
+  inp.addEventListener('change', () => salvarCampoInfo(inp));
+  inp.addEventListener('input', () => inp.classList.toggle('mudou', inp.value.trim() !== (inp.dataset.orig || '')));
+  inp.addEventListener('keydown', e => {
+    e.stopPropagation();  // as teclas da tela (Enter, R, I, G…) não valem aqui
+    if (e.key === 'Enter') { e.preventDefault(); inp.blur(); }
+    if (e.key === 'Escape') { inp.value = inp.dataset.orig || ''; inp.classList.remove('mudou'); inp.blur(); }
+  });
+}
+setTimeout(() => trocarLado(ladoAtual));  // depois do resto da tela estar pronto
 
 /* O que está na tela agora (para não pintar o painel com a resposta de uma foto antiga) */
 const tagsMarca = () => modo + '|' + atual + '|' + [...sel].join(',') + '|' + (E && E.fotos.length);

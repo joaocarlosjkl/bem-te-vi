@@ -143,6 +143,31 @@ def sem_marcacao(dados: Path) -> set[str]:
     return nada
 
 
+def disco_desconectado(caminho: str) -> bool:
+    """O disco da pasta (ex.: um HD externo) não está ligado agora?"""
+    raiz = os.path.splitdrive(normalizar(caminho))[0]
+    return bool(raiz) and not os.path.exists(raiz + os.sep)
+
+
+def achar_em_outro_disco(caminho: str) -> str | None:
+    """Disco religado com outra letra (era F:, voltou como E:): o mesmo caminho em outro disco ligado."""
+    letra, resto = os.path.splitdrive(normalizar(caminho))
+    if len(letra) != 2 or not resto.strip("\\/"):
+        return None
+    for l in "CDEFGHIJKLMNOPQRSTUVWXYZ":
+        if l + ":" != letra.upper() and os.path.isdir(l + ":" + resto):
+            return normalizar(l + ":" + resto)
+    return None
+
+
+def erro_pasta(caminho: str) -> str:
+    """Mensagem para pasta que não está no disco: disco desconectado ou pasta que sumiu."""
+    if disco_desconectado(caminho):
+        return (f"O disco desta pasta ({os.path.splitdrive(normalizar(caminho))[0]}) não está conectado. "
+                "Conecte o disco e aperte F5. As marcações continuam guardadas.")
+    return f"Pasta não encontrada: {caminho}. Aperte F5 para atualizar."
+
+
 def _resumo(caminho: str) -> dict:
     """Informações de uma pasta para a árvore: fotos, subpastas, se já foi identificada e quantas decididas."""
     fotos, tem_sub, pode_juntar = 0, False, False
@@ -166,7 +191,8 @@ def _resumo(caminho: str) -> dict:
     # "decididas" = resolvidas: com decisão ou sem nenhuma marcação (não precisam de nada)
     decididas = len((_ler_json(dados / "confirmacoes.json", {}).keys() | sem_marcacao(dados)) - fotos_fora(dados)) if identificada else 0
     return {"caminho": normalizar(caminho), "nome": Path(caminho).name or caminho, "fotos": fotos,
-            "tem_sub": tem_sub, "pode_juntar": pode_juntar, "identificada": identificada, "decididas": decididas, "acessivel": acessivel}
+            "tem_sub": tem_sub, "pode_juntar": pode_juntar, "identificada": identificada, "decididas": decididas, "acessivel": acessivel,
+            **({"desconectado": True, "achado_em": achar_em_outro_disco(caminho)} if not acessivel and disco_desconectado(caminho) else {})}
 
 
 def fotos_da_pasta(caminho: str) -> list[str]:
@@ -458,7 +484,7 @@ def migrar_dados(velho: str, novo: str) -> int:
 
 # ---------- Mover fotos entre pastas: o que o Bem-te-vi sabe de cada uma vai junto ----------
 POR_FOTO = ("confirmacoes.json", "gravadas.json", "estrelas.json", "aves_extras.json", "aves_manuais.json",
-            "conferir.json", "aves_apagadas.json", "locais_fotos.json", "aves_antes.json")
+            "conferir.json", "aves_apagadas.json", "locais_fotos.json", "aves_antes.json", "info.json", "estrelas_auto.json")
 
 
 def _salvar_json(arq: Path, dados):

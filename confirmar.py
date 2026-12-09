@@ -259,6 +259,11 @@ def casa_busca(f: dict, c: dict, primeiras: list | None = None) -> bool:
         ext = os.path.splitext(f.get("caminho") or "")[1].lower()
         if ext not in (catalogo.EXT_RAW if tipo == "raw" else catalogo.EXT_JPG):
             return False
+    if c.get("grupo"):  # só fotos com uma marcação deste grupo (o da decisão, se houver; senão o da identificação)
+        aves = f.get("aves") or []
+        if not any(a.get("caixa") and ((_decisao_da_ave(f, k, a) or {}).get("grupo") or a.get("grupo") or "aves") == c["grupo"]
+                   for k, a in enumerate(aves)):
+            return False
     decidida = bool(f.get("decisao"))
     # pendente = tem ave marcada e ainda sem decisão (foto sem nenhuma marcação não precisa de nada)
     marcada = any(a.get("caixa") for a in (f.get("aves") or [{"caixa": f.get("caixa")}]))
@@ -329,15 +334,39 @@ def criterios(d: dict) -> dict:
     return {"termos": termos, "local": local, "situacao": d.get("situacao") or "",
             "estrelas": int(est) if est not in (None, "") else None, "op": d.get("op") or ">=",
             "varias": bool(d.get("varias")), "especies": bool(d.get("especies")), "tipo": d.get("tipo") if d.get("tipo") in ("raw", "jpg") else "",
-            "taxons": taxons}
+            "taxons": taxons, "grupo": str(d.get("grupo") or "")}
 # Cópia do .xmp (e do JPG) antes de alterar. Desligado por padrão.
 # Desligado, o 2º sidecar (foto.CR3.xmp), depois de juntado ao foto.xmp, vai para a Lixeira.
 FAZER_BACKUP = False
 # Versão única: aparece no título da janela, no cabeçalho, na Ajuda e no instalador (montar.ps1 lê daqui).
 # Versão do programa (título, Ajuda, instalador). Cada versão publicada ganha uma Release própria no GitHub;
 # o arquivo do instalador tem sempre o mesmo nome (Bem-te-vi-instalador.exe), para o link "latest" não mudar.
-VERSAO = "1.0.2"
+VERSAO = "2.0 Beta 1"
 SITES = {"instagram": "https://www.instagram.com/joaocarloslf/"}
+
+
+def modulos() -> list[dict]:
+    """Os grupos (módulos) e se os dados de cada um já estão no computador. Aves sempre."""
+    import bioclip_grupos
+    from grupos import ABAS, GRUPOS
+
+    inst = set(bioclip_grupos.instalados()) | {"aves"}
+    tem_detector = (AQUI / "yoloe-11l-seg-pf.pt").exists()
+    return [{"chave": k, "nome": g["nome"], "icone": g["icone"], "aba": g["aba"], "nome_aba": ABAS[g["aba"]],
+             "instalado": k == "aves" or (k in inst and tem_detector)} for k, g in GRUPOS.items()]
+
+
+def modulos_extras() -> list[dict]:
+    """Módulos que não são grupos de seres vivos (não entram em "O que procurar")."""
+    import classificar
+
+    return [{"chave": "estrelas", "nome": "Estrelas automáticas", "icone": "⭐", "tamanho": "1,7 GB",
+             "dica": "⭐ Classificar… no botão direito da pasta: estrelas pela beleza da foto",
+             "instalado": classificar.beleza_instalada()}]
+
+
+def modulos_instalados() -> set[str]:
+    return {m["chave"] for m in modulos() if m["instalado"]}
 
 
 def ler_json(arq: Path, padrao):
@@ -490,6 +519,11 @@ class Pasta:
         self.saida = catalogo.pasta_dados(self.pasta).resolve()
         self.tax = tax
         self.resultados = ler_json(self.saida / "resultados.json", None)
+        if self.resultados and any(g != "aves" for g in self.resultados.get("grupos") or []):
+            import regioes  # nomes em português dos outros grupos (pastas identificadas antes deles)
+
+            regioes.completar_nomes(self.resultados.get("fotos"))
+            regioes.completar_nomes(self.resultados.get("sequencias"))
         self.arq_dec = self.saida / "confirmacoes.json"
         self.arq_grav = self.saida / "gravadas.json"
         self.decisoes = ler_json(self.arq_dec, {})
@@ -510,15 +544,25 @@ class Pasta:
         # Estrelas dadas na tela (0 a 5), por caminho; vão para o XMP no "Gravar tags"
         self.arq_est = self.saida / "estrelas.json"
         self.estrelas = ler_json(self.arq_est, {})
+        # Estrelas dadas pelo "⭐ Classificar…" e ainda não mudadas pela pessoa: {caminho: {"n", "q", "rara", "em"}}
+        self.arq_auto = self.saida / "estrelas_auto.json"
         # Local digitado na tela (vale para as fotos sem GPS)
         self.arq_local = self.saida / "local_manual.json"
         self.ler_local()
         # Local marcado numa foto só (vale mais que o GPS e que o da pasta): {caminho: local ou {"tirado": true}}
         self.arq_locais = self.saida / "locais_fotos.json"
         self.locais_fotos = ler_json(self.arq_locais, {})
+        # Informações escolhidas na aba 📝 (autor, copyright, título, legenda, lugar): {caminho: {campo: texto}}
+        # "" = apagar o campo do .xmp. Vão para o .xmp na gravação (como as estrelas).
+        self.arq_info = self.saida / "info.json"
+        self.info_fotos = ler_json(self.arq_info, {})
         # Tags de ave que a foto já tinha e saíram ao gravar a confirmação (voltam se ela for desfeita)
         self.arq_antes = self.saida / "aves_antes.json"
         self.aves_antes = ler_json(self.arq_antes, {})
+        # Fotos já conferidas atrás da espécie gravada pelo Bem-te-vi no .xmp (reconhecer_xmp): cada foto
+        # só uma vez, na 1ª vez que este catálogo a vê; depois vale o que a pessoa decidir (desfazer, apagar...)
+        self.arq_xmp_vistas = self.saida / "xmp_conferidas.json"
+        self.xmp_vistas = ler_json(self.arq_xmp_vistas, {})
         self.por_caminho = {f["caminho"]: f for f in (self.resultados or {}).get("fotos", [])}
         self.arq_fora = self.saida / "descartadas.json"
         self.tirar(catalogo.fotos_fora(self.saida))
@@ -649,6 +693,7 @@ class Pasta:
         from localidade import tags_local
 
         info_xmp = self.info_xmp()
+        reconhecidas = self.reconhecer_xmp(info_xmp)  # espécie já gravada pelo Bem-te-vi: volta confirmada
         fotos = []
         for f in self.resultados["fotos"]:
             f = dict(f)
@@ -675,7 +720,7 @@ class Pasta:
         # ... e as confirmadas gravadas com a árvore de tags anterior (Aves|...): trocadas pela atual sozinhas
         # (decisão desfeita continua esperando a pessoa mandar gravar, como antes)
         from taxonomia import tem_arvore_anterior
-        por_local = [self.por_caminho[c]["arquivo"] for c, _, tags, _ in a_gravar
+        por_local = [self.por_caminho[c]["arquivo"] for c, _, tags, _, _ in a_gravar
                      if (tags and self.local_marcado(c)
                          and (not self._decidida(c) or (self.local_manual or {}).get("herdado_de")))
                      or (tags and self._decidida(c) and tem_arvore_anterior((self.gravadas.get(c) or {}).get("tags")))]
@@ -683,12 +728,14 @@ class Pasta:
                 "local_proprio": self.local_proprio(),
                 "tem_sub": tem_subpastas(self.pasta),
                 "gerado_em": self.resultados.get("gerado_em"),
+                "grupos": self.resultados.get("grupos") or ["aves"],
                 "local_manual": self.local_manual, "sequencias": self.resultados.get("sequencias", {}),
                 "midias": catalogo.midias_da_pasta(self.pasta),
                 "fotos_no_disco": len(no_disco := catalogo.fotos_da_pasta(self.pasta)),
                 # fotos que entraram na pasta depois da identificação ("Atualizar pasta")
                 "novas": len(set(no_disco) - {f["arquivo"] for f in self.resultados["fotos"]}),
-                "fotos": fotos, "pendentes_gravar": len(a_gravar), "local_por_gravar": por_local}
+                "fotos": fotos, "pendentes_gravar": len(a_gravar), "local_por_gravar": por_local,
+                "reconhecidas": reconhecidas}
 
     def info_xmp(self, ler_fotos: bool = False) -> dict:
         """O que já existe em cada foto (feito antes em outro programa ou na câmera):
@@ -713,9 +760,13 @@ class Pasta:
                                       so_cache=not ler_fotos, stats=stats)
         out = {}
         for c, xs in candidatos.items():
-            especie, fontes = None, []  # fontes: (data de modificação, ordem, estrelas)
+            especie, fontes, bemtevi = None, [], None  # fontes: (data de modificação, ordem, estrelas)
             for i, x in enumerate(xs):
                 d = lidos.get(chave(x), {})
+                if i == 0:  # o foto.xmp (o que o Bem-te-vi grava): as tags, se houver a árvore de ave dele
+                    ts = list(dict.fromkeys(t.replace("/", "|") for t in d.get("tags", [])))
+                    if any(t.startswith(("Biota|Animalia|Aves|", "Aves|")) for t in ts):
+                        bemtevi = ts
                 if especie is None:
                     especie = especie_das_tags(d.get("tags", []), self.tax)
                 if d.get("estrelas") is not None and chave(x) in stats:
@@ -726,7 +777,50 @@ class Pasta:
             if a and a["estrelas"] is not None:
                 fontes.append((a["mtime"], -2, a["estrelas"]))
             out[c] = {"especie": especie, "estrelas": max(fontes)[2] if fontes else None}
+            if bemtevi:
+                out[c]["bemtevi"] = bemtevi
         return out
+
+    def reconhecer_xmp(self, info: dict) -> int:
+        """Fotos que este catálogo vê pela 1ª vez, sem decisão nem gravação, mas cujo foto.xmp já tem a espécie gravada pelo
+        Bem-te-vi (computador formatado sem cópia de segurança, fotos vindas de outro computador...): a
+        confirmação volta sozinha, sem regravar nada. Várias aves: taxonomia.casar_especies; na dúvida (ou
+        foto com marcação apagada/feita à mão), a foto fica pendente, como antes. Devolve quantas voltaram."""
+        from taxonomia import casar_especies, eh_tag_bemtevi, especies_do_bemtevi, grava_dentro, sidecar
+
+        agora, n = datetime.now().isoformat(timespec="seconds"), 0
+        novas = [c for c in info if c not in self.xmp_vistas]
+        for c in novas:
+            tags = info[c].get("bemtevi")
+            if (not tags or c in self.decisoes or self.extras.get(c) or c in self.gravadas
+                    or self.apagadas.get(c) or self.manuais.get(c)):
+                continue
+            aves = self.aves_da_foto(c)
+            if not aves[0].get("caixa") or not (par := casar_especies(especies_do_bemtevi(tags, self.tax), aves)):
+                continue
+            for id_, e in par.items():
+                reg = {"status": "confirmada", "em": agora, "origem": "xmp", **e}
+                if id_ == aves[0]["id"]:
+                    self.decisoes[c] = reg
+                else:
+                    self.extras.setdefault(c, {})[id_] = reg
+            # O que já está gravado conta como gravado por nós: nada é regravado se a foto já tem exatamente
+            # as tags que o programa gravaria; se não (ex.: árvore anterior Aves|..., local diferente), só a
+            # diferença fica para gravar (a árvore anterior é trocada sozinha, como nas outras fotos).
+            esperado, tem = self._tags(self.decisoes.get(c), c), set(tags)
+            ja = esperado if tem >= set(esperado) else [t for t in tags if t in esperado or eh_tag_bemtevi(t)]
+            self.gravadas[c] = {"tags": ja, "estrelas": None, "dentro": grava_dentro(Path(c)),
+                                "xmp": str(sidecar(Path(c))), "em": agora, "origem": "xmp"}
+            n += 1
+        if novas:
+            self.xmp_vistas.update(dict.fromkeys(novas, agora))
+            with TRAVA:
+                if n:
+                    salvar_json(self.arq_dec, self.decisoes)
+                    salvar_json(self.arq_extras, self.extras)
+                    salvar_json(self.arq_grav, self.gravadas)
+                salvar_json(self.arq_xmp_vistas, self.xmp_vistas)
+        return n
 
     def candidatos_xmp(self) -> dict:
         """Sidecars possíveis de cada foto: foto.xmp e foto.CR3.xmp (texto, sem Path: com milhares
@@ -761,7 +855,7 @@ class Pasta:
         entram, saem = set(), set()
         est_nova = None
         if pend:
-            _, _, tags, est_nova = pend[0]
+            _, _, tags, est_nova, _ = pend[0]
             if tags is not None:
                 novas = folhas(tags + self._devolver(caminho))
                 antigas = folhas(self.gravadas.get(caminho, {}).get("tags") or [])
@@ -783,6 +877,19 @@ class Pasta:
         return {"ok": True,
                 "estrelas_xmp": {self.por_caminho[c]["arquivo"]: v["estrelas"] for c, v in info.items()},
                 "xmp_especie": {self.por_caminho[c]["arquivo"]: v["especie"] for c, v in info.items()}}
+
+    def taxon_de_outro_grupo(self, cientifico: str) -> dict | None:
+        """Espécie de outro grupo (não ave) sugerida nesta pasta: a sugestão traz a classificação toda."""
+        if getattr(self, "_outros_ref", None) is not self.resultados:
+            self._outros_ref, self._outros = self.resultados, {}
+            res = self.resultados or {}
+            listas = [a.get("sugestoes") or [] for f in res.get("fotos", []) for a in f.get("aves") or []]
+            listas += [q.get("sugestoes") or [] for q in (res.get("sequencias") or {}).values()]
+            for l in listas:
+                for x in l:
+                    if x.get("grupo") and x["grupo"] != "aves":
+                        self._outros.setdefault(x["cientifico"], x)
+        return self._outros.get(cientifico)
 
     def aves_da_foto(self, caminho: str) -> list[dict]:
         """Aves da foto: as achadas pela identificação (id "1" = principal, "2", "3"...) e depois
@@ -877,6 +984,34 @@ class Pasta:
             salvar_json(self.arq_conferir, self.conferir)
         return {"ok": True, "conferir": {a: liga for a in arquivos}}
 
+    def info_foto(self, caminho: str) -> dict:
+        """Aba 📝: o que vale para a foto em cada campo. O escolhido na tela (ainda não gravado ou já
+        gravado) vale mais que o que está no .xmp (foto.xmp, depois foto.CR3.xmp). Só leitura."""
+        from taxonomia import ler_xmp_varios
+
+        chave = lambda p: os.path.normcase(os.path.abspath(str(p)))
+        xs = self.candidatos_xmp().get(caminho, [])
+        lidos = ler_xmp_varios(xs) if xs else {}
+        no_xmp = {}
+        for x in reversed(xs):  # o foto.xmp vale mais: lido por último
+            no_xmp.update(lidos.get(chave(x), {}).get("info") or {})
+        nosso = self.info_fotos.get(caminho) or {}
+        return {"valores": {**no_xmp, **nosso}, "no_xmp": no_xmp,
+                "pendente": bool(self._info_pendente(caminho, self.gravadas.get(caminho, {})))}
+
+    def definir_info(self, caminhos: list[str], campos: dict) -> dict:
+        """Aba 📝: guarda os campos escolhidos para estas fotos ("" = apagar do .xmp). Gravados como as estrelas."""
+        from taxonomia import CAMPOS_INFO, texto_info
+
+        if any(c not in self.por_caminho for c in caminhos):
+            raise ValueError("foto desconhecida")
+        campos = {k: texto_info(v) for k, v in campos.items() if k in CAMPOS_INFO}
+        with TRAVA:
+            for c in caminhos:
+                self.info_fotos[c] = {**(self.info_fotos.get(c) or {}), **campos}
+            salvar_json(self.arq_info, self.info_fotos)
+        return {"ok": True}
+
     def definir_estrelas(self, d: dict):
         """Estrelas (0 a 5) de uma ou várias fotos. Só vão para o XMP no "Gravar tags"."""
         caminhos = {f["arquivo"]: f["caminho"] for f in self.resultados["fotos"]}
@@ -886,11 +1021,93 @@ class Pasta:
         n = int(d.get("estrelas"))
         if not 0 <= n <= 5:
             raise ValueError("estrelas: de 0 a 5")
-        for a in arquivos:
-            self.estrelas[caminhos[a]] = n
         with TRAVA:
+            auto = ler_json(self.arq_auto, {})
+            mexeu = False
+            for a in arquivos:
+                c = caminhos[a]
+                x = auto.pop(c, None)  # mudada pela pessoa: deixa de ser do programa
+                if x:
+                    mexeu = True
+                    if 0 <= n < x["n"] and self.estrelas.get(c) == x["n"]:  # baixou a nota do programa: ensina
+                        import classificar
+                        classificar.anotar_correcao(c, x, n)
+                self.estrelas[c] = n
             salvar_json(self.arq_est, self.estrelas)
+            if mexeu:
+                salvar_json(self.arq_auto, auto)
         return {"ok": True, "estrelas": {a: n for a in arquivos}, "pendentes_gravar": len(self._a_gravar())}
+
+    def niveis_de_estrelas(self) -> dict:
+        """Estrelas de cada foto agora: as dadas no programa ou, sem elas, as que já estavam na foto (0 = sem)."""
+        with LEITURA_PESADA:
+            info = self.info_xmp(ler_fotos=True)
+        out = {}
+        for c, f in self.por_caminho.items():
+            if f.get("erro"):
+                continue
+            n = self.estrelas.get(c)
+            out[c] = int((n if n is not None else (info.get(c) or {}).get("estrelas")) or 0)
+        return out
+
+    def classificar(self, niveis: set, acervo: set | None, parar=None, avancar=None) -> tuple[list[str], dict]:
+        """"⭐ Classificar…": estrelas pela qualidade do assunto (classificar.py) nas fotos cujas estrelas
+        atuais (0 = sem) estão em `niveis`. `acervo`: espécies que já aparecem no resto do acervo (as que
+        não aparecem são 1º registro: nunca ficam com nota baixa; None = não proteger). Devolve (caminhos que mudaram, {caminho: nota})."""
+        import classificar as cl
+
+        if not self.identificada:
+            return [], {}
+        atuais = self.niveis_de_estrelas()
+        est = self.estado()
+        beleza = cl.beleza_instalada()  # módulo Estrelas automáticas: beleza da foto inteira
+        limites = cl.LIMITES_BELEZA if beleza else cl.limites_aprendidos()
+        agora = datetime.now().isoformat(timespec="seconds")
+        novas = {}
+        for f in est["fotos"]:
+            c = f["caminho"]
+            if c not in atuais or atuais[c] not in niveis:
+                continue
+            if parar and parar():
+                break
+            aves = f.get("aves") or []
+            ave = aves[0] if aves and aves[0].get("caixa") else None  # sem marcação: a foto inteira
+            try:
+                if beleza:
+                    from PIL import Image
+
+                    prev = self.saida / (f.get("previa") or "")
+                    q = cl.nota_beleza(Image.open(prev)) if f.get("previa") and prev.exists() else None
+                else:
+                    r = cl.assunto(self.saida, f, ave)
+                    q = cl.nota_qualidade(cl.medir(r[0], r[1]), r[2]) if r else None
+            except Exception:  # noqa: BLE001 — imagem estragada: fica sem nota
+                q = None
+            if avancar:
+                avancar()
+            if q is None:
+                continue
+            n = cl.estrelas_da_nota(q, limites)
+            rara = None
+            if ave:
+                reg = cl.registros_no_estado((self.local_da_foto(c) or {}).get("uf"))
+                rara = next((x for x in (cl.raridade(e, reg, acervo) for e in especies_da_foto(f, False)) if x), None)
+                if rara:
+                    n = max(n, cl.NOTA_MIN_RARA)
+            novas[c] = {"n": n, "q": round(q, 4), "rara": rara, "em": agora}
+        mudaram = []
+        with TRAVA:
+            self.estrelas = ler_json(self.arq_est, {})  # vale o que está guardado (outra tela pode ter mudado)
+            auto = ler_json(self.arq_auto, {})
+            for c, a in novas.items():
+                if atuais.get(c, 0) != a["n"] or (c in self.estrelas and self.estrelas[c] != a["n"]):
+                    mudaram.append(c)
+                self.estrelas[c] = a["n"]
+                auto[c] = a
+            if novas:
+                salvar_json(self.arq_est, self.estrelas)
+                salvar_json(self.arq_auto, auto)
+        return mudaram, novas
 
     def separar_midias(self, d: dict):
         """Move vídeos e áudios para as subpastas "Vídeos" e "Áudios" (só quando o usuário clica)."""
@@ -921,7 +1138,7 @@ class Pasta:
 
     def por_gravar_do_local(self, tirando: bool) -> list[str]:
         """Fotos cuja tag de local muda com o local que vale agora (marcado aqui ou herdado)."""
-        return [c for c, _, tags, _ in self._a_gravar()
+        return [c for c, _, tags, _, _ in self._a_gravar()
                 if tags is not None and (tirando or self._decidida(c) or self.local_marcado(c))]
 
     def definir_local_foto(self, d: dict):
@@ -954,13 +1171,22 @@ class Pasta:
             if status == "confirmada":
                 if not d.get("cientifico"):
                     raise ValueError("falta a espécie")
-                t = self.tax.resolver(d["cientifico"], d.get("nome_en", ""))
-                reg.update(
-                    cientifico=t["cientifico"] if t else d["cientifico"],
-                    nome=(self.tax.nome_pt(t["cientifico"]) if t else "") or d.get("nome", ""),
-                    ordem=(t or {}).get("ordem") or d.get("ordem", ""),
-                    familia=(t or {}).get("familia") or d.get("familia", ""),
-                )
+                outro = self.taxon_de_outro_grupo(d["cientifico"])
+                if not outro and d.get("grupo") not in (None, "", "aves") and d.get("reino"):
+                    outro = d  # outro grupo escolhido na busca "Outra espécie": a classificação vem junto
+                if outro:  # mamífero, planta...: a classificação vem do modelo (o eBird é só de aves)
+                    reg.update({k: outro.get(k, "") for k in ("cientifico", "nome", "ordem", "familia",
+                                                              "grupo", "reino", "classe", "genero")})
+                    if outro.get("nivel"):  # identificação parcial: só até o gênero, a família ou a ordem
+                        reg["nivel"] = outro["nivel"]
+                else:
+                    t = self.tax.resolver(d["cientifico"], d.get("nome_en", ""))
+                    reg.update(
+                        cientifico=t["cientifico"] if t else d["cientifico"],
+                        nome=(self.tax.nome_pt(t["cientifico"]) if t else "") or d.get("nome", ""),
+                        ordem=(t or {}).get("ordem") or d.get("ordem", ""),
+                        familia=(t or {}).get("familia") or d.get("familia", ""),
+                    )
         elif status != "limpar":
             raise ValueError("status inválido")
         ave = str(d.get("ave") or "1")  # "1" = principal; "2", "3"... e "m1"... = as outras aves da foto
@@ -998,7 +1224,8 @@ class Pasta:
         tags = []
         for x in confirmadas:
             if x and x.get("status") == "confirmada":
-                for t in self.tax.caminho_tags(x["cientifico"], x.get("nome", ""), x.get("ordem", ""), x.get("familia", "")):
+                for t in self.tax.caminho_tags(x["cientifico"], x.get("nome", ""), x.get("ordem", ""), x.get("familia", ""),
+                                               x.get("reino"), x.get("classe"), x.get("genero"), x.get("nivel")):
                     if t not in tags:  # duas aves da mesma ordem/família: os níveis de cima não repetem
                         tags.append(t)
         return tags + tags_local(self.local_da_foto(caminho))
@@ -1039,10 +1266,15 @@ class Pasta:
             salvar_json(self.arq_extras, self.extras)
         return cams
 
+    def _info_pendente(self, caminho: str, grav: dict) -> dict:
+        """Informações escolhidas na tela que ainda não foram gravadas."""
+        feitas = grav.get("info") or {}
+        return {k: v for k, v in (self.info_fotos.get(caminho) or {}).items() if feitas.get(k) != v}
+
     def _a_gravar(self, so: set | None = None):
-        """Fotos com algo ainda não gravado no XMP: tags (confirmada ou "sem ave") que mudaram
-        e/ou estrelas novas. Itens: (caminho, foto, tags ou None, estrelas ou None);
-        None = esta parte não muda. `so`: só estes caminhos (gravação na hora)."""
+        """Fotos com algo ainda não gravado no XMP: tags (confirmada ou "sem ave") que mudaram,
+        estrelas novas e/ou informações (aba 📝). Itens: (caminho, foto, tags ou None, estrelas ou None,
+        informações {} ); None = esta parte não muda. `so`: só estes caminhos (gravação na hora)."""
         if not self.identificada:
             return []
         from localidade import tags_local
@@ -1070,8 +1302,9 @@ class Pasta:
             est = self.estrelas.get(caminho)
             if est is not None and grav.get("estrelas") == est and not refazer:
                 est = None
-            if tags is not None or est is not None:
-                lista.append((caminho, Path(caminho), tags, est))
+            inf = self._info_pendente(caminho, grav)
+            if tags is not None or est is not None or inf:
+                lista.append((caminho, Path(caminho), tags, est, inf))
         return lista
 
     def verificar(self):
@@ -1105,7 +1338,9 @@ class Pasta:
         feitas, erros = [], []
         carimbo = datetime.now().strftime("%Y%m%d_%H%M%S")
         backups = set()
-        for arq, foto, tags, est in self._a_gravar(so):
+        padrao = catalogo.ler_config().get("info_padrao") or {}
+        padrao = padrao if padrao.get("ligado", True) else {}
+        for arq, foto, tags, est, inf in self._a_gravar(so):
             antes = self.gravadas.get(arq, {})
             # Backup ao lado das fotos: <pasta da foto>\backup_xmp\<data_hora>\
             pasta_bkp = foto.parent / "backup_xmp" / carimbo
@@ -1117,7 +1352,8 @@ class Pasta:
                 devolver = self._devolver(arq)
                 xmp = gravar_xmp(foto, (tags or []) + devolver, antes.get("tags") or [], backup, pasta_extra=backup,
                                  estrelas=est, mexer_tags=tags is not None, limpar_aves=self._decidida(arq),
-                                 ao_tirar_aves=lambda ts, c=arq: self._guardar_aves_antes(c, ts))
+                                 ao_tirar_aves=lambda ts, c=arq: self._guardar_aves_antes(c, ts),
+                                 info=inf, padrao=padrao)
                 if devolver:
                     self.aves_antes.pop(arq, None)
                     with TRAVA:
@@ -1125,6 +1361,7 @@ class Pasta:
                 self.gravadas[arq] = {"tags": tags if tags is not None else antes.get("tags"),
                                       "estrelas": est if est is not None else antes.get("estrelas"),
                                       "dentro": grava_dentro(foto),  # JPG com GRAVAR_DENTRO_DO_JPG: também dentro
+                                      "info": {**(antes.get("info") or {}), **inf},
                                       "xmp": xmp, "em": datetime.now().isoformat(timespec="seconds")}
                 feitas.append(arq)
             except Exception as e:
@@ -1227,9 +1464,10 @@ class Visao:
         from taxonomia import listar_arquivos
         ler_xmp_varios([x for _, p in self.itens for xs in p.candidatos_xmp().values() for x in xs],
                        stats=listar_arquivos({p.pasta for _, p in self.itens}))
-        fotos, seqs, locais, datas, por_local = [], {}, set(), [], []
+        fotos, seqs, locais, datas, por_local, reconhecidas = [], {}, set(), [], [], 0
         for i, (rel, p) in enumerate(self.itens):
             est = p.estado()
+            reconhecidas += est.get("reconhecidas", 0)
             fotos += [self._pref(i, rel, p, f) for f in est["fotos"] if self.so is None or f["caminho"] in self.so]
             for g, s in est.get("sequencias", {}).items():
                 seqs[f"{i}:{g}"] = dict(s, fotos=[self._nome(rel, x) for x in s["fotos"]])
@@ -1244,13 +1482,15 @@ class Visao:
         return {"pasta": self.pasta, "identificada": True, "subpastas": not self.busca, "busca": self.busca,
                 "tem_sub": not self.busca,
                 "n_pastas": len(self.itens), "nao_identificadas": self.nao_identificadas,
-                "local": local, "gerado_em": max(datas), "sequencias": seqs, "local_por_gravar": por_local,
+                "local": local, "gerado_em": max(datas),
+                "grupos": sorted({g for _, p in self.itens for g in (p.resultados.get("grupos") or ["aves"])}), "sequencias": seqs, "local_por_gravar": por_local,
                 "local_manual": None if self.busca else self.raiz.local_manual,
                 "local_proprio": not self.busca and self.raiz.local_proprio(),
                 "midias": catalogo.midias_da_pasta(self.pasta),
                 "fotos_no_disco": sum(len(catalogo.fotos_da_pasta(p.pasta)) for _, p in self.itens),
                 "fotos_proprias": 0 if self.busca else len(catalogo.fotos_da_pasta(self.pasta)),  # soltas nesta pasta (sem as subpastas)
-                "novas": r_est.get("novas", 0), "fotos": fotos, "pendentes_gravar": self._pendentes()}
+                "novas": r_est.get("novas", 0), "fotos": fotos, "pendentes_gravar": self._pendentes(),
+                "reconhecidas": reconhecidas}
 
     # ---- ações: repassadas à subpasta dona de cada foto ----
     def decidir(self, d: dict):
@@ -1364,6 +1604,7 @@ class Catalogo:
         self.grav_feitas = []  # {"n", "caminho", "gravada"}: a tela busca as novas
         self.grav_n = 0
         self.grav_erro = None  # {"n", "texto"}
+        self.cl_job = None  # "⭐ Classificar…" rodando ou o último: {"pasta", "rodando", "feitas", "total", ...}
         if self.config.get("ultima") and os.path.isdir(self.config["ultima"]):
             self.atual = Pasta(self.config["ultima"], self.tax)
         self.copia_trava = threading.Lock()
@@ -1438,7 +1679,8 @@ class Catalogo:
 
     def info(self):
         return {"raizes": catalogo.raizes(self.config), "atual": self.atual.pasta if self.atual else None,
-                "job": self.estado_job(), "versao": VERSAO, "sistema": "linux" if sistema.LINUX else "windows", "montagem": atualizar.data_legivel(atualizar.montagem()), "ultimo_local": self.config.get("ultimo_local"),
+                "job": self.estado_job(), "versao": VERSAO, "sistema": "linux" if sistema.LINUX else "windows", "montagem": atualizar.data_legivel(atualizar.montagem()), "ultimo_local": self.config.get("ultimo_local"), "ultimos_locais": self.config.get("ultimos_locais", []),
+                "modulos": modulos(), "extras": modulos_extras(), "ultimos_grupos": self.config.get("ultimos_grupos") or ["aves"],
                 "ultimo_texto_renomear": self.config.get("ultimo_texto_renomear", ""),
                 "desmembradas": self._desmembradas()}
 
@@ -1447,6 +1689,50 @@ class Catalogo:
             from taxonomia import alertas_desmembradas
             self._desm = alertas_desmembradas(self.tax)
         return self._desm
+
+    # ---- aba 📝 Informações ----
+    def _donos(self, caminhos: list[str]) -> dict:
+        """{Pasta: [caminhos]} das fotos da tela (pasta aberta, subpastas juntas ou busca)."""
+        a = self.atual
+        pastas = [p for _, p in a.itens] if isinstance(a, Visao) else [a] if a else []
+        out = {}
+        for c in caminhos:
+            p = next((x for x in pastas if c in x.por_caminho), None)
+            if p is None:
+                raise ValueError("foto desconhecida")
+            out.setdefault(id(p), (p, []))[1].append(c)
+        return out
+
+    def info_fotos(self, d: dict) -> dict:
+        """Valores de cada campo nas fotos pedidas: o texto, se todas têm o mesmo; None se diferem."""
+        from taxonomia import CAMPOS_INFO
+
+        caminhos = (d.get("caminhos") or [])[:500]
+        lidos = [p.info_foto(c) for p, cs in self._donos(caminhos).values() for c in cs]
+        valores = {}
+        for k in CAMPOS_INFO:
+            vs = {r["valores"].get(k, "") for r in lidos}
+            valores[k] = vs.pop() if len(vs) == 1 else None
+        padrao = self.config.get("info_padrao") or {}
+        return {"ok": True, "n": len(lidos), "valores": valores, "pendente": any(r["pendente"] for r in lidos),
+                "padrao": padrao if padrao.get("ligado", True) else {}}
+
+    def definir_info(self, d: dict) -> dict:
+        for p, cs in self._donos(d.get("caminhos") or []).values():
+            p.definir_info(cs, d.get("campos") or {})
+        a = self.atual
+        return {"ok": True, "pendentes_gravar": a._pendentes() if isinstance(a, Visao) else len(a._a_gravar())}
+
+    def info_padrao(self, d: dict) -> dict:
+        """Autor e copyright de Configurações (vão nas fotos que ainda não têm, ao gravar)."""
+        from taxonomia import texto_info
+
+        if d.get("salvar"):
+            self.config["info_padrao"] = {"autor": texto_info(d.get("autor")), "copyright": texto_info(d.get("copyright")),
+                                          "ligado": bool(d.get("ligado", True))}
+            with TRAVA:
+                catalogo.salvar_config(self.config)
+        return {"ok": True, **{"autor": "", "copyright": "", "ligado": True, **(self.config.get("info_padrao") or {})}}
 
     # ---- gravação na hora ----
     def gravar_auto(self, d: dict):
@@ -1537,6 +1823,76 @@ class Catalogo:
         with GRAVANDO:
             pass
 
+    # ---- ⭐ Classificar (estrelas automáticas, classificar.py) ----
+    def _itens_abertos(self) -> list:
+        a = self.atual
+        if isinstance(a, Visao):
+            return [] if a.busca else list(a.itens)
+        return [("", a)] if a and a.identificada else []
+
+    def classificar(self, d: dict):
+        """acao "contar": quantas fotos da pasta aberta (com as subpastas, se ⧉) há em cada nível de estrelas;
+        "iniciar" {niveis, gravar}: classifica em segundo plano; "estado"; "parar"."""
+        acao = d.get("acao")
+        if acao == "estado":
+            return {"ok": True, "job": self.cl_job}
+        if acao == "parar":
+            if self.cl_job and self.cl_job.get("rodando"):
+                self.cl_job["parar"] = True
+            return {"ok": True}
+        itens = self._itens_abertos()
+        if not itens:
+            return {"ok": False, "erro": "Abra uma pasta já identificada."}
+        if acao == "contar":
+            cont = [0] * 6
+            for _, p in itens:
+                for n in p.niveis_de_estrelas().values():
+                    cont[max(0, min(5, n))] += 1
+            return {"ok": True, "niveis": cont}
+        if acao != "iniciar":
+            return {"ok": False, "erro": "ação desconhecida"}
+        if self.cl_job and self.cl_job.get("rodando"):
+            return {"ok": False, "erro": "Já estou classificando uma pasta. Espere terminar."}
+        niveis = {int(n) for n in d.get("niveis") or [] if 0 <= int(n) <= 5}
+        if not niveis:
+            return {"ok": False, "erro": "Escolha quais fotos classificar."}
+        job = {"n": (self.cl_job or {}).get("n", 0) + 1, "pasta": self.atual.pasta, "rodando": True,
+               "feitas": 0, "total": 0, "mudaram": 0, "classificadas": 0, "erro": None, "parar": False,
+               "estrelas": {}, "pendentes_gravar": None}
+        self.cl_job = job
+        threading.Thread(target=self._classificar, args=(job, itens, niveis, bool(d.get("gravar")), bool(d.get("primeiro"))),
+                         daemon=True).start()
+        return {"ok": True, "job": job}
+
+    def _classificar(self, job: dict, itens: list, niveis: set, gravar: bool, primeiro: bool):
+        """`primeiro`: o 1º registro da espécie no acervo também é protegido (⚙; bom só com o acervo todo no programa)."""
+        import classificar as cl
+
+        try:
+            cont = [p.niveis_de_estrelas() for _, p in itens]
+            job["total"] = sum(1 for c in cont for n in c.values() if n in niveis)
+            acervo = cl.especies_no_acervo({p.pasta.lower() for _, p in itens}, self.tax) if primeiro else None
+            todas = []
+            for rel, p in itens:
+                if job["parar"]:
+                    break
+                mudaram, novas = p.classificar(niveis, acervo, parar=lambda: job["parar"],
+                                               avancar=lambda: job.__setitem__("feitas", job["feitas"] + 1))
+                job["classificadas"] += len(novas)
+                job["mudaram"] += len(mudaram)
+                job["estrelas"].update({Visao._nome(rel, p.por_caminho[c]["arquivo"]): a["n"] for c, a in novas.items()})
+                viva = self._pasta_viva(p.pasta)
+                if viva is not p:  # a pasta foi reaberta enquanto classificava: fica com as estrelas novas
+                    viva.estrelas = ler_json(viva.arq_est, {})
+                todas += mudaram
+            if gravar and todas:
+                self.gravar_auto({"caminhos": todas, "fundo": True})
+            job["pendentes_gravar"] = sum(len(p._a_gravar()) for _, p in itens)
+        except Exception as e:  # noqa: BLE001
+            job["erro"] = str(e)
+        finally:
+            job["rodando"] = False
+
     def definir_local(self, d: dict):
         """Local da pasta aberta; as subpastas sem local próprio herdam. "previa": só conta o que muda
         nelas. "herdaram": as fotos das subpastas que têm tag a gravar."""
@@ -1584,10 +1940,20 @@ class Catalogo:
                 pastas += bool(novas)
         return caminhos, pastas, proprias
 
-    def lembrar_local(self, texto: str):
-        """O último local escolhido vem preenchido na próxima pasta."""
-        if texto and texto != self.config.get("ultimo_local"):
+    def lembrar_local(self, texto: str, so_recentes: bool = False):
+        """O último local escolhido vem preenchido na próxima pasta; os 5 últimos aparecem como atalhos
+        no seletor de local (como as espécies recentes). `so_recentes`: local de uma foto só (não muda
+        o que vem preenchido)."""
+        texto = (texto or "").strip()
+        if not texto:
+            return
+        rec = [texto] + [x for x in self.config.get("ultimos_locais", []) if x.lower() != texto.lower()]
+        mudou = rec[:5] != self.config.get("ultimos_locais")
+        self.config["ultimos_locais"] = rec[:5]
+        if not so_recentes and texto != self.config.get("ultimo_local"):
             self.config["ultimo_local"] = texto
+            mudou = True
+        if mudou:
             self._salvar()
 
     def raiz(self, d: dict):
@@ -1615,7 +1981,7 @@ class Catalogo:
             return {"ok": False, "erro": "Nenhuma pasta indicada."}
         caminho = catalogo.normalizar(d.get("caminho"))
         if not os.path.isdir(caminho):
-            return {"ok": False, "erro": f"Pasta não encontrada: {caminho}"}
+            return {"ok": False, "erro": catalogo.erro_pasta(caminho), "desconectado": catalogo.disco_desconectado(caminho)}
         self.atual = self._carregar(caminho, bool(d.get("subpastas")))
         self.config["ultima"] = caminho
         self._salvar()
@@ -1677,6 +2043,8 @@ class Catalogo:
             P = self._pasta_viva(p)  # a aberta na tela é a mesma (decisões mais novas)
             if P.identificada:
                 itens += R.itens_da_pasta(P, P.estado())
+        aba = d.get("aba") or "animais"  # aba da esquerda: Animais, Plantas ou Fungos
+        itens = [it for it in itens if ("animais" if it.get("naoid") else it["aba"]) == aba]
         return {"ok": True, "itens": itens, **R.resumo(itens), "segundos": round(time.time() - t0, 2)}
 
     def apagar_confirmacoes(self, d: dict):
@@ -1697,7 +2065,8 @@ class Catalogo:
         status = d.get("status")
         if status not in ("confirmada", "rejeitada", "ignorada", "limpar", "apagar"):
             return {"ok": False, "erro": "ação desconhecida"}
-        esp = {k: d.get(k) for k in ("cientifico", "nome", "nome_en", "ordem", "familia") if d.get(k)}
+        esp = {k: d.get(k) for k in ("cientifico", "nome", "nome_en", "ordem", "familia", "grupo",
+                                     "reino", "classe", "genero", "nivel") if d.get(k)}
         if status == "confirmada" and not esp.get("cientifico"):
             return {"ok": False, "erro": "Escolha a espécie."}
         por_pasta = {}
@@ -1788,6 +2157,27 @@ class Catalogo:
                     out[k] += v
         pend = a._pendentes() if isinstance(a, Visao) else len(a._a_gravar())
         return {"ok": True, **out, "pendentes_gravar": pend}
+
+    def reconectar_disco(self, d: dict):
+        """Disco religado com outra letra: a pasta {"velho"} (que não está mais lá) agora está em {"novo"}
+        (mesmo caminho, outra letra). Leva junto tudo o que o Bem-te-vi sabe dela (catalogo.migrar_dados)."""
+        velho = catalogo.normalizar(d.get("velho") or "")
+        novo = catalogo.normalizar(d.get("novo") or "")
+        if not d.get("velho") or not d.get("novo") or not os.path.isdir(novo):
+            return {"ok": False, "erro": "Pasta não encontrada. Aperte F5 para atualizar."}
+        if os.path.isdir(velho):
+            return {"ok": False, "erro": "A pasta continua no disco de antes; nada a reconectar."}
+        if os.path.splitdrive(velho)[1].lower() != os.path.splitdrive(novo)[1].lower():
+            return {"ok": False, "erro": "Só dá para reconectar a mesma pasta em outro disco."}
+        with TRAVA:
+            ocupada = lambda x: catalogo.trocar_prefixo(x, velho, novo) != x
+            if (self.job and self.job["rodando"] and ocupada(self.job["pasta"])) or any(ocupada(x["pasta"]) for x in self.fila):
+                return {"ok": False, "erro": "Esta pasta está na fila de identificação. Tire da fila antes."}
+        catalogo.migrar_dados(velho, novo)
+        self.config = catalogo.ler_config()
+        if self.atual and catalogo.trocar_prefixo(self.atual.pasta, velho, novo) != self.atual.pasta:
+            self.atual = None
+        return {"ok": True, "velho": velho, "novo": novo}
 
     def mudar_pasta(self, d: dict):
         """Renomeia ({"caminho", "nome"}) ou move ({"caminho", "para": pasta de destino}) uma pasta de fotos.
@@ -1988,11 +2378,41 @@ class Catalogo:
 
     # ---- Identificação (roda o identificar.py em segundo plano) ----
 
+    @staticmethod
+    def subpastas_a_identificar(pasta: str) -> list[dict]:
+        """Subpastas (em qualquer nível) com fotos soltas e ainda não identificadas, na ordem do nome.
+        Ficam de fora as Descartadas, as ocultas e as de sistema."""
+        out, base = [], os.path.normcase(os.path.abspath(pasta))
+        for raiz, dirs, arqs in os.walk(pasta):
+            dirs[:] = sorted((x for x in dirs if not x.startswith(".") and x.lower() not in catalogo.NAO_JUNTAR),
+                             key=str.lower)
+            if os.path.normcase(os.path.abspath(raiz)) == base:
+                continue
+            n = sum(1 for a in arqs if catalogo.eh_foto(a))
+            if n and not (catalogo.pasta_dados(raiz) / "resultados.json").exists():
+                out.append({"caminho": catalogo.normalizar(raiz), "nome": os.path.relpath(raiz, pasta), "fotos": n})
+        return out
+
     def identificar(self, d: dict):
-        """Identifica uma pasta; se já houver uma rodando, entra na FILA (uma de cada vez, na ordem)."""
+        """Identifica uma pasta; se já houver uma rodando, entra na FILA (uma de cada vez, na ordem).
+        Com "subpastas": também cada subpasta ainda não identificada (cada uma entra na fila, com o
+        local dela ou o herdado da pasta de cima)."""
         pasta = catalogo.normalizar(d.get("caminho") or "")
         if not os.path.isdir(pasta):
-            return {"ok": False, "erro": f"Pasta não encontrada: {pasta}"}
+            return {"ok": False, "erro": catalogo.erro_pasta(pasta)}
+        if d.get("subpastas") and not d.get("so") and not d.get("novas") and not d.get("acrescentar"):
+            subs = self.subpastas_a_identificar(pasta)
+            r = {"ok": True}
+            if catalogo.fotos_da_pasta(pasta) and not (catalogo.pasta_dados(pasta) / "resultados.json").exists():
+                r = self.identificar({**d, "subpastas": False})
+                if not r.get("ok"):
+                    return r
+            elif not subs:
+                return {"ok": False, "erro": "Nenhuma subpasta com fotos para identificar."}
+            n = 0
+            for x in subs:
+                n += bool(self.identificar({"caminho": x["caminho"], "grupos": d.get("grupos")}).get("ok"))
+            return {**r, "ok": True, "subpastas": n, "na_fila": len(self.fila), "job": self.estado_job()}
         local = (d.get("local") or "").strip()
         if not local and not d.get("so") and not d.get("novas"):  # local escolhido no botão direito (pasta ainda sem identificar)
             local = (Pasta(pasta, self.tax).local_manual or {}).get("rotulo") or ""
@@ -2008,6 +2428,15 @@ class Catalogo:
                 self.lembrar_local(local)
         cmd = [sys.executable, "-u", "-W", "ignore", str(AQUI / "identificar.py"), pasta,
                "--sem-perguntas", "--controle"]
+        # O que procurar (módulos): o que a pessoa marcou; refazer uma foto / só as novas = o da pasta
+        grupos = [g for g in (d.get("grupos") or []) if g in modulos_instalados()]
+        if not grupos and (d.get("so") or d.get("novas")):
+            grupos = ler_json(catalogo.pasta_dados(pasta) / "resultados.json", {}).get("grupos") or []
+        if d.get("grupos") and grupos and not d.get("so"):  # uma foto só não muda o padrão das pastas
+            self.config["ultimos_grupos"] = grupos
+            catalogo.salvar_config(self.config)
+        if grupos:
+            cmd += ["--grupos", ",".join(grupos)]
         if local:
             cmd += ["--local", local] + (["--local-herdado"] if herdado else [])
         so = d.get("so")  # só uma foto (botão direito > procurar aves de novo), mais sensível
@@ -2022,6 +2451,10 @@ class Catalogo:
         elif not catalogo.fotos_da_pasta(pasta):  # ex.: "Refazer" com as subpastas juntas (⧉) numa pasta só de subpastas
             return {"ok": False, "erro": "Esta pasta não tem fotos soltas: as fotos estão nas subpastas. "
                                          "Abra a subpasta para identificar."}
+        if not so and d.get("acrescentar"):  # módulo novo numa pasta já identificada: só os grupos novos
+            if not ja_identificada:
+                return {"ok": False, "erro": "Esta pasta ainda não foi identificada."}
+            cmd += ["--acrescentar"]
         if not so and d.get("novas"):  # "Atualizar pasta": só as fotos que entraram depois
             if not ja_identificada:
                 return {"ok": False, "erro": "Esta pasta ainda não foi identificada."}
@@ -2043,17 +2476,61 @@ class Catalogo:
             self.fila = [p for p in self.fila if not (p["pasta"].lower() == alvo and p["so"] == d.get("so"))]
         return {"ok": True, "job": self.estado_job()}
 
+    # O reconhecimento roda num processo à parte que fica aberto enquanto houver pastas na fila
+    # (os modelos carregam uma vez só). Com "Manter o reconhecimento na memória" (⚙), ele continua
+    # aberto depois da fila, até fechar o programa; desligado, fecha no fim da fila e libera a memória.
+    res_proc = None
+
+    def manter_modelos(self, d: dict) -> dict:
+        if "ligado" in d:
+            self.config["manter_modelos"] = bool(d["ligado"])
+            with TRAVA:
+                catalogo.salvar_config(self.config)
+                if not d["ligado"] and not (self.job and self.job["rodando"]):
+                    self._fechar_residente()
+        p = self.res_proc
+        return {"ok": True, "ligado": bool(self.config.get("manter_modelos")),
+                "carregado": bool(p and p.poll() is None)}
+
+    def _fechar_residente(self):
+        p, self.res_proc = self.res_proc, None
+        if p and p.poll() is None:
+            try:
+                p.stdin.write("sair\n")
+                p.stdin.flush()
+            except OSError:
+                pass
+
+    def _residente(self):
+        p = self.res_proc
+        if p and p.poll() is None:
+            return p
+        env = dict(os.environ, PYTHONIOENCODING="utf-8", HF_HUB_DISABLE_SYMLINKS_WARNING="1")
+        # stdin = pastas pedidas + pausar/continuar; se esta tela fechar, ele acaba e o processo também
+        p = subprocess.Popen([sys.executable, "-u", "-W", "ignore", str(AQUI / "identificar.py"), "--residente"],
+                             cwd=AQUI, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        self.res_proc = p
+        threading.Thread(target=self._acompanhar, args=(p,), daemon=True).start()
+        return p
+
     def _iniciar(self, pedido: dict):
         pasta, so, cmd = pedido["pasta"], pedido["so"], pedido["cmd"]
-        env = dict(os.environ, PYTHONIOENCODING="utf-8", HF_HUB_DISABLE_SYMLINKS_WARNING="1")
-        # stdin é o canal de pausar/continuar; se esta tela fechar, ele acaba e a identificação para
-        proc = subprocess.Popen(cmd, cwd=AQUI, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
-                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        self.job = {"pasta": pasta, "rodando": True, "feitas": 0, "total": 0, "fase": "Começando...",
+        linha = json.dumps({"args": cmd[5:]}, ensure_ascii=False) + "\n"  # [python, -u, -W, ignore, identificar.py, ...]
+        carregado = bool(self.res_proc and self.res_proc.poll() is None)
+        for _ in range(2):  # processo que morreu sem avisar: abre outro e tenta de novo
+            proc = self._residente()
+            try:
+                proc.stdin.write(linha)
+                proc.stdin.flush()
+                break
+            except OSError:
+                self.res_proc, carregado = None, False
+        self.job = {"pasta": pasta, "rodando": True, "feitas": 0, "total": 0,
+                    "fase": "Começando..." if carregado else "Carregando o reconhecimento na memória...",
                     "ultimas": [], "ok": None, "inicio": time.time(), "proc": proc, "so": so,
                     "pausado": False, "pausa_desde": None, "pausa_total": 0.0}
-        threading.Thread(target=self._acompanhar, args=(proc, self.job), daemon=True).start()
 
     def pausar(self, d: dict):
         """Pausa (d["pausar"]=True) ou continua a identificação em andamento.
@@ -2077,10 +2554,15 @@ class Catalogo:
             j["pausado"] = quer
         return {"ok": True, "job": self.estado_job()}
 
-    def _acompanhar(self, proc, job):
+    def _acompanhar(self, proc):
+        """Lê o processo do reconhecimento: progresso da pasta atual e o fim de cada uma."""
         for linha in proc.stdout:
             linha = linha.rstrip()
-            if not linha:
+            job = self.job if self.job and self.job["rodando"] and self.job["proc"] is proc else None
+            if not linha or not job:
+                continue
+            if linha.startswith("@@FIM"):
+                self._terminar(job, linha.split()[-1] == "0")
                 continue
             job["ultimas"] = (job["ultimas"] + [linha])[-30:]
             m = re.match(r"^\[(\d+)/(\d+)\]", linha)
@@ -2089,7 +2571,15 @@ class Catalogo:
                 job["fase"] = "Identificando as fotos"
             elif not job["total"]:
                 job["fase"] = linha[:200]
-        job["ok"] = proc.wait() == 0
+        proc.wait()
+        if self.res_proc is proc:
+            self.res_proc = None
+        job = self.job
+        if job and job["rodando"] and job["proc"] is proc:  # fechou no meio de uma pasta
+            self._terminar(job, False)
+
+    def _terminar(self, job, ok: bool):
+        job["ok"] = ok
         job["rodando"] = False
         if job["pausado"]:
             job["pausa_total"] += time.time() - job["pausa_desde"]
@@ -2112,6 +2602,80 @@ class Catalogo:
                 if os.path.isdir(pedido["pasta"]):
                     self._iniciar(pedido)
                     break
+            else:  # fila acabou: sem "Manter na memória", fecha o reconhecimento e libera a memória
+                if not self.config.get("manter_modelos"):
+                    self._fechar_residente()
+
+    # ---- Módulos (grupos de seres vivos): ⚙ Configurações > Adicionar módulo ----
+    MODULO = {"rodando": None, "erro": None, "feitos": [], "fila": []}
+    TRAVA_MODULO = threading.Lock()
+
+    def modulo(self, d: dict):
+        """Baixa/prepara os dados de um grupo (vetores do modelo + detector), em segundo plano.
+        Pedir outro enquanto um baixa = entra na fila (um por vez, na ordem). {"acao": "tirar"} tira da fila.
+        {"acao": "estado"} só devolve a situação."""
+        M = self.MODULO
+        estado = lambda: {"ok": True, "rodando": M["rodando"], "fila": list(M["fila"]), "erro": M["erro"],
+                          "feitos": len(M["feitos"]), "modulos": modulos(), "extras": modulos_extras()}
+        acao = d.get("acao")
+        if acao not in ("adicionar", "tirar"):
+            return estado()
+        from grupos import GRUPOS
+
+        g = d.get("chave")
+        extras = {m["chave"]: m for m in modulos_extras()}
+        if (g not in GRUPOS and g not in extras) or g == "aves":
+            return {"ok": False, "erro": "módulo desconhecido"}
+        with self.TRAVA_MODULO:
+            if acao == "tirar":
+                if g in M["fila"]:
+                    M["fila"].remove(g)
+                return estado()
+            if g == M["rodando"] or g in M["fila"]:
+                return estado()
+            if M["rodando"]:
+                M["fila"].append(g)
+                return estado()
+            M.update(rodando=g, erro=None)
+
+        def preparar(g):
+            if g in extras:  # Estrelas automáticas: o modelo de beleza da foto
+                try:
+                    import classificar
+
+                    classificar.preparar_beleza()
+                    M["feitos"].append(g)
+                except Exception as e:
+                    M["erro"] = f"{extras[g]['nome']}: {e}"
+                return
+            try:
+                import bioclip_grupos
+
+                bioclip_grupos.preparar(g)
+                import regioes  # lista do Brasil do grupo (as dos estados vêm quando forem usadas)
+
+                regioes.preparar(g)
+                if not (AQUI / "yoloe-11l-seg-pf.pt").exists():  # detector dos outros grupos (uma vez só)
+                    import urllib.request
+
+                    tmp = AQUI / "yoloe-11l-seg-pf.pt.parcial"
+                    urllib.request.urlretrieve(
+                        "https://github.com/ultralytics/assets/releases/download/v8.4.0/yoloe-11l-seg-pf.pt", tmp)
+                    tmp.replace(AQUI / "yoloe-11l-seg-pf.pt")
+                M["feitos"].append(g)
+            except Exception as e:
+                M["erro"] = f"{GRUPOS[g]['nome']}: {e}"
+
+        def rodar_fila():
+            g = M["rodando"]
+            while g:
+                preparar(g)
+                with self.TRAVA_MODULO:
+                    g = M["fila"].pop(0) if M["fila"] else None
+                    M["rodando"] = g
+
+        threading.Thread(target=rodar_fila, daemon=True).start()
+        return estado()
 
     def estado_job(self):
         j = self.job
@@ -2250,10 +2814,13 @@ def criar_handler(app: Catalogo):
                     return self._json(app.gravacao(int(q.get("desde", ["0"])[0])))
                 if u.path == "/api/verificar":
                     return self._json(self._pasta().verificar())
-                if u.path == "/api/buscar":
-                    p = app.atual
-                    return self._json([dict(t, nome=app.tax.nome_pt(t["cientifico"]) or t["nome"])
-                                       for t in app.tax.buscar(q.get("q", [""])[0], p.prioridade if p else set())])
+                if u.path == "/api/buscar":  # aves (eBird) e, com módulos, os outros grupos (espécie, gênero, família, ordem)
+                    p, texto = app.atual, q.get("q", [""])[0]
+                    aves = [dict(t, nome=app.tax.nome_pt(t["cientifico"]) or t["nome"])
+                            for t in app.tax.buscar(texto, p.prioridade if p else set())]
+                    import bioclip_grupos
+                    outros = bioclip_grupos.buscar(texto) if bioclip_grupos.instalados() else []
+                    return self._json(aves[:8] + outros if outros else aves)
                 if u.path.startswith("/cat/"):  # recortes de qualquer pasta (aba Aves: catálogo todo)
                     base = (catalogo.PASTA_CATALOGO / "pastas").resolve()
                     arq = (base / unquote(u.path[len("/cat/"):])).resolve()
@@ -2327,6 +2894,7 @@ def criar_handler(app: Catalogo):
                     "/api/raiz": lambda: app.raiz(d),
                     "/api/abrir": lambda: app.abrir(d),
                     "/api/identificar": lambda: app.identificar(d),
+                    "/api/modulo": lambda: app.modulo(d),
                     "/api/pausar": lambda: app.pausar(d),
                     "/api/fila": lambda: app.tirar_da_fila(d),
                     "/api/abrir_midia": lambda: (sistema.abrir(arquivo_midia(self._pasta().pasta, d.get("nome") or "")),
@@ -2338,11 +2906,20 @@ def criar_handler(app: Catalogo):
                     "/api/abrir_site": lambda: (webbrowser.open(SITES[d.get("qual")]), {"ok": True})[1],
                     "/api/gravar": lambda: self._pasta().gravar(d),
                     "/api/gravar_auto": lambda: app.gravar_auto(d),
-                    "/api/local_foto": lambda: self._pasta().definir_local_foto(d),
+                    "/api/classificar": lambda: app.classificar(d),
+                    "/api/local_foto": lambda: (app.lembrar_local(d.get("texto"), so_recentes=True),
+                                                self._pasta().definir_local_foto(d))[1],
                     "/api/local": lambda: app.definir_local(d),
+                    "/api/reconectar_disco": lambda: app.reconectar_disco(d),
+                    "/api/subpastas_a_identificar": lambda: {"ok": True, "subpastas": app.subpastas_a_identificar(
+                        catalogo.normalizar(d.get("caminho") or ""))},
                     "/api/estrelas": lambda: self._pasta().definir_estrelas(d),
                     "/api/ave_manual": lambda: self._pasta().ave_manual(d),
                     "/api/conferir": lambda: self._pasta().marcar_conferir(d),
+                    "/api/info_fotos": lambda: app.info_fotos(d),
+                    "/api/info_definir": lambda: app.definir_info(d),
+                    "/api/info_padrao": lambda: app.info_padrao(d),
+                    "/api/manter_modelos": lambda: app.manter_modelos(d),
                     "/api/separar_midias": lambda: app.separar_midias(d),
                     "/api/explorer": lambda: app.abrir_explorer(d),
                     "/api/buscar_fotos": lambda: app.buscar(d),
@@ -2383,6 +2960,10 @@ def iniciar_servidor(porta: int):
     """Cria o servidor da tela em 127.0.0.1:porta (sem começar a atender). None se a porta estiver
     ocupada por outro programa. O Catalogo fica em srv.app."""
     app = Catalogo()
+    import bioclip_grupos
+
+    if bioclip_grupos.instalados():  # nomes dos outros grupos para a busca "Outra espécie" (uns segundos, em segundo plano)
+        threading.Thread(target=bioclip_grupos._indice, daemon=True).start()
     # No Windows, "reuse address" deixa duas janelas ocuparem a mesma porta e a tela
     # passa a falar com a antiga. Se já houver um aberto (ex.: janela esquecida),
     # pede para ele fechar e assume. No Linux é o contrário: sem "reuse address" a porta fica presa
