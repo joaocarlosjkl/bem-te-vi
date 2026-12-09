@@ -25,9 +25,13 @@ GRUPOS = {
                                  "Cephalopoda", "Anthozoa", "Asteroidea", "Echinoidea", "Scyphozoa", "Hydrozoa"]},
     "plantas":      {"nome": "Plantas",       "icone": "🌿", "aba": "plantas", "reino": "Plantae", "reinos": ["Plantae"]},
     "fungos":       {"nome": "Fungos",        "icone": "🍄", "aba": "fungos", "reino": "Fungi", "reinos": ["Fungi"]},
+    # Não são seres vivos (coisas.py): detector + SigLIP 2; tags em português (Coisas|Categoria|Objeto)
+    "objetos":      {"nome": "Objetos",       "icone": "🏷", "aba": "coisas", "reino": "Coisas", "coisa": True},
+    "cenas":        {"nome": "Cenas",         "icone": "🏞", "aba": "coisas", "reino": "Cenas", "coisa": True},
 }
+COISAS = {k for k, g in GRUPOS.items() if g.get("coisa")}
 
-ABAS = {"animais": "Animais", "plantas": "Plantas", "fungos": "Fungos"}
+ABAS = {"animais": "Animais", "plantas": "Plantas", "fungos": "Fungos", "coisas": "Coisas"}
 
 # O BioCLIP põe alguns grupos sob "Metazoa" em vez de "Animalia" (ex.: peixes): vale como Animalia.
 REINO_IGUAL = {"Metazoa": "Animalia", "Archaeplastida": "Plantae"}

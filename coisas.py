@@ -1,15 +1,13 @@
 """
-Bem-te-vi: objetos e cenas (módulo Coisas, VERSÃO DE TESTE).
+Bem-te-vi: objetos e cenas (módulos "Objetos" e "Cenas", ao lado dos grupos de seres vivos).
 
 - Objetos: o detector YOLOE "sem texto" (o mesmo dos outros grupos, ~4.500 tipos) marca cada coisa com um
-  quadrado. Os seres vivos ficam com os grupos (grupos.ROTULOS_DETECTOR); aqui só o resto.
+  quadrado; os seres vivos ficam com os grupos (grupos.ROTULOS_DETECTOR). As 3 sugestões: o que o detector
+  viu e, depois, o que o SigLIP 2 acha do recorte entre os objetos da lista (ROTULOS).
 - Cenas: SigLIP 2 (open_clip "ViT-B-16-SigLIP2-384", Apache-2.0) compara a foto inteira com a lista CENAS.
-  Os vetores dos textos ficam prontos em cenas_siglip2.npy (gerado por ferramentas/cenas_texto.py), para
-  o programa não precisar do tokenizador.
-
-Roda sobre as prévias (1600 px) de uma pasta já identificada e guarda em coisas.json da área da pasta:
-{caminho: {"objetos": [{rotulo, nome, tipo, cat, conf, caixa}], "cenas": [{cena, nome, p}]}}.
-Por enquanto nada vai para o .xmp: as decisões (✓ ✗) ficam em coisas_dec.json.
+  A cena vira uma marcação da foto inteira (como a planta que ocupa a foto).
+Os vetores dos textos ficam prontos em coisas_siglip2.npz (gerado por ferramentas/cenas_texto.py), para o
+programa não precisar do tokenizador. Tags: Coisas|Categoria|Objeto e Cenas|Grupo|Cena (em português).
 """
 from pathlib import Path
 
@@ -17,11 +15,14 @@ import numpy as np
 
 AQUI = Path(__file__).parent
 PASTA_DADOS = AQUI / "dados_coisas"
-ARQ_TEXTO = AQUI / "cenas_siglip2.npy"
+ARQ_TEXTO = AQUI / "coisas_siglip2.npz"
 MODELO_CENAS = ("ViT-B-16-SigLIP2-384", "webli")
-CONF_OBJ = 0.25
-MAX_OBJ = 12
-N_CENAS = 4
+CONF_OBJ = 0.30      # certeza mínima do detector
+AREA_OBJ = 0.005     # objeto menor que isso da foto fica de fora
+MAX_OBJ = 5
+MIN_CENA = 0.15      # cena mais provável abaixo disso: sem marcação de cena
+CAT_SEM_CAIXA = {"Cena", "Céu"}       # o detector viu uma cena: quem cuida é o módulo Cenas
+CENA_SEM_MARCA = {"Vida selvagem", "Objetos"}  # foto de um bicho/planta ou de um objeto: os outros módulos cuidam
 
 # (caminho na árvore em português, texto em inglês para o modelo)
 CENAS = [
@@ -101,91 +102,192 @@ bench|banco|Móvel; house|casa|Construção; building|prédio|Construção; brid
 door|porta|Construção; wall|parede|Construção; roof|telhado|Construção; road|estrada|Cena; street|rua|Cena; mountain|montanha|Cena; hill|morro|Cena;
 river|rio|Cena; lake|lago|Cena; sea|mar|Cena; sunset|pôr do sol|Céu; sunrise|nascer do sol|Céu; fire|fogo|Fogo; candle|vela|Objeto;
 guitar|violão|Instrumento musical; camera|câmera|Eletrônico; laptop|notebook|Eletrônico; motorcycle|moto|Veículo; truck|caminhão|Veículo; bus|ônibus|Veículo;
+quarry|pedreira|Cena; water ski|esqui aquático|Esporte; backpack|mochila|Roupa e acessório; bowl|tigela|Utensílio; plate|prato|Utensílio;
+glass|copo|Utensílio; wine glass|taça|Utensílio; knife|faca|Utensílio; spoon|colher|Utensílio; fork|garfo|Utensílio; pot|panela|Utensílio;
+television|televisão|Eletrônico; clock|relógio de parede|Objeto; lamp|luminária|Objeto; sofa|sofá|Móvel; bed|cama|Móvel; desk|escrivaninha|Móvel;
+cabinet|armário|Móvel; train|trem|Veículo; airplane|avião|Veículo; helicopter|helicóptero|Veículo; tractor|trator|Veículo; canoe|canoa|Veículo;
+kayak|caiaque|Veículo; horse cart|carroça|Veículo; ball|bola|Esporte; soccer ball|bola de futebol|Esporte; flag|bandeira|Objeto; sign|placa|Objeto;
+painting|pintura|Arte; sculpture|escultura|Arte; statue|estátua|Arte; mask|máscara|Arte; basket|cesto|Objeto; box|caixa|Objeto; rope|corda|Objeto;
+bag|sacola|Objeto; bucket|balde|Objeto; ladder|escada de mão|Objeto; stairs|escada|Construção; fountain|chafariz|Construção; tower|torre|Construção;
+lighthouse|farol|Construção; well|poço d'água|Construção; gate|portão|Construção; dress|vestido|Roupa e acessório; shirt|camisa|Roupa e acessório;
+shoe|sapato|Roupa e acessório; cap|boné|Roupa e acessório; binoculars|binóculo|Objeto; telescope|telescópio|Objeto; flashlight|lanterna|Objeto;
+firework|fogos de artifício|Festa; candle holder|castiçal|Objeto; rug|tapete|Objeto; pillow|travesseiro|Objeto; blanket|cobertor|Objeto;
+pizza|pizza|Comida; sandwich|sanduíche|Comida; coffee|café|Comida; beer|cerveja|Comida; wine|vinho|Comida; ice cream|sorvete|Comida;
+cheese|queijo|Comida; meat|carne|Comida; rice|arroz|Comida; corn|milho|Comida; banana|banana|Comida; orange|laranja|Comida; grape|uva|Comida;
 """
+# Nome da categoria na árvore das tags (Coisas|Veículos|Carro)
+_PLURAL = {"Veículo": "Veículos", "Móvel": "Móveis", "Utensílio": "Utensílios", "Brinquedo": "Brinquedos",
+           "Eletrônico": "Eletrônicos", "Eletrodoméstico": "Eletrodomésticos", "Ferramenta": "Ferramentas",
+           "Instrumento musical": "Instrumentos musicais", "Construção": "Construções", "Objeto": "Outros objetos",
+           "Festa": "Festas", "Roupa e acessório": "Roupas e acessórios"}
 ROTULOS = {}
 for _x in _R.replace("\n", " ").split(";"):
     _p = [s.strip() for s in _x.split("|")]
     if len(_p) == 3 and _p[0]:
-        ROTULOS[_p[0]] = (_p[1], _p[2])
+        ROTULOS[_p[0]] = (_p[1], _PLURAL.get(_p[2], _p[2]))
 
 _MOD = {}
 
 
-def _modelo_cenas():
-    if "cenas" not in _MOD:
+def _modelo_siglip():
+    """SigLIP 2 + vetores dos textos {"cenas", "objetos"} (uma vez por processo)."""
+    if "siglip" not in _MOD:
         import os
 
         import open_clip
         import torch
 
-        if any(PASTA_DADOS.glob("models--*/snapshots/*/*.safetensors")):
+        if modelo_baixado():
             os.environ.setdefault("HF_HUB_OFFLINE", "1")  # já baixado: não consulta o site
         m, _, prep = open_clip.create_model_and_transforms(MODELO_CENAS[0], pretrained=MODELO_CENAS[1],
                                                           cache_dir=str(PASTA_DADOS))
         m.eval()
-        txt = torch.from_numpy(np.load(ARQ_TEXTO))
-        _MOD["cenas"] = (m, prep, txt)
-    return _MOD["cenas"]
+        z = np.load(ARQ_TEXTO)
+        _MOD["siglip"] = (m, prep, torch.from_numpy(z["cenas"]), torch.from_numpy(z["objetos"]), [str(x) for x in z["objetos_rot"]])
+    return _MOD["siglip"]
 
 
-def _detector():
-    if "det" not in _MOD:
-        from ultralytics import YOLOE
-
-        from grupos import ROTULOS_DETECTOR
-
-        import os
-
-        antes = os.environ.pop("TORCH_FORCE_WEIGHTS_ONLY_LOAD", None)  # ver identificar._yolo
-        try:
-            det = YOLOE(str(AQUI / "yoloe-11l-seg-pf.pt"))
-        finally:
-            if antes is not None:
-                os.environ["TORCH_FORCE_WEIGHTS_ONLY_LOAD"] = antes
-        ids = [i for i, n in det.names.items() if n not in ROTULOS_DETECTOR]
-        _MOD["det"] = (det, ids)
-    return _MOD["det"]
+def modelo_baixado() -> bool:
+    return any(PASTA_DADOS.glob("models--*/snapshots/*/*.safetensors"))
 
 
-def cenas_instaladas() -> bool:
-    return ARQ_TEXTO.exists()
+def instalado(grupo: str) -> bool:
+    ok = modelo_baixado() and ARQ_TEXTO.exists()
+    return ok and (grupo != "objetos" or (AQUI / "yoloe-11l-seg-pf.pt").exists())
 
 
-def objetos(img) -> list[dict]:
-    """Coisas na foto (não seres vivos), da mais certa para a menos; uma por rótulo."""
-    det, ids = _detector()
-    r = det.predict(img, classes=ids, conf=CONF_OBJ, imgsz=640, verbose=False)[0]
+def preparar():
+    """Baixa o SigLIP 2 (módulos Objetos e Cenas; ~1,5 GB, uma vez só)."""
+    if not modelo_baixado():
+        import open_clip
+
+        print("Baixando o modelo de objetos e cenas (~1,5 GB, uma vez só)...")
+        open_clip.create_model_and_transforms(MODELO_CENAS[0], pretrained=MODELO_CENAS[1], cache_dir=str(PASTA_DADOS))
+
+
+def _probs(img, qual: str):
+    import torch
+
+    m, prep, tc, to, _ = _modelo_siglip()
+    with torch.no_grad():
+        v = m.encode_image(prep(img.convert("RGB")).unsqueeze(0))
+        v = v / v.norm(dim=-1, keepdim=True)
+        t = tc if qual == "cenas" else to
+        return torch.softmax((v @ t.T * m.logit_scale.exp() + m.logit_bias)[0], 0)
+
+
+def _item(grupo: str, nome: str, cat: str, score: float, rotulo: str = "") -> dict:
+    """Sugestão no mesmo formato das espécies dos outros grupos (a tela e a decisão tratam igual)."""
+    reino = "Coisas" if grupo == "objetos" else "Cenas"
+    return {"cientifico": nome, "nome": nome, "nome_pt": True, "nome_en": "", "score": round(float(score), 4),
+            "grupo": grupo, "reino": reino, "classe": cat, "ordem": "", "familia": "", "genero": "", "filo": "",
+            "rotulo": rotulo}
+
+
+def sugerir_objeto(rec, rotulo: str, conf: float, top: int = 3) -> list[dict]:
+    """1ª = o que o detector viu; depois as mais prováveis pelo SigLIP no recorte (sem repetir)."""
+    _, _, _, _, rots = _modelo_siglip()
+    p = _probs(rec, "objetos")
+    nome, cat = ROTULOS.get(rotulo, (rotulo, "Objetos"))
+    out = [_item("objetos", nome, cat if cat != "?" else "Objetos", conf, rotulo)]
+    for i in p.argsort(descending=True).tolist():
+        r = rots[i]
+        n, c = ROTULOS[r]
+        if n != nome and all(n != o["nome"] for o in out):
+            out.append(_item("objetos", n, c, p[i], r))
+        if len(out) >= top:
+            break
+    return out
+
+
+def sugerir_cena(img, top: int = 3) -> list[dict]:
+    p = _probs(img, "cenas")
+    out = []
+    for i in p.argsort(descending=True)[:top].tolist():
+        cat, nome = CENAS[i][0].split("|")
+        out.append(_item("cenas", nome, cat, p[i], CENAS[i][1]))
+    return out
+
+
+def _ids(det) -> list[int]:
+    from grupos import ROTULOS_DETECTOR
+
+    chave = ("ids", id(det))
+    if chave not in _MOD:
+        _MOD[chave] = [i for i, n in det.names.items() if n not in ROTULOS_DETECTOR
+                       and ROTULOS.get(n, ("", ""))[1] not in CAT_SEM_CAIXA]
+    return _MOD[chave]
+
+
+def achar_objetos(det, img, ocupadas: list) -> list[tuple]:
+    """Objetos na foto: [(recorte, conf, caixa em pixels, rótulo)], do mais certo para o menos; um por rótulo.
+    Fica de fora o que cai em cima de uma marcação já achada (`ocupadas`: caixas em pixels)."""
+    from PIL import Image
+
+    menor = img.copy()
+    menor.thumbnail((1600, 1600), Image.LANCZOS)
+    esc = img.width / menor.width
+    r = det.predict(menor, classes=_ids(det), conf=CONF_OBJ, imgsz=640, verbose=False)[0]
     if r.boxes is None or len(r.boxes) == 0:
         return []
-    w, h = img.size
+    area = lambda c: max(0.0, c[2] - c[0]) * max(0.0, c[3] - c[1])
+    inter = lambda a, b: area([max(a[0], b[0]), max(a[1], b[1]), min(a[2], b[2]), min(a[3], b[3])])
+    ocupadas = [o for o in ocupadas if area(o) < 0.8 * img.width * img.height]  # a foto inteira (planta, cena) não conta
     vistos, out = set(), []
     for cx, cf, k in sorted(zip(r.boxes.xyxy.tolist(), r.boxes.conf.tolist(), r.boxes.cls.tolist()), key=lambda x: -x[1]):
         rot = det.names[int(k)]
-        if rot in vistos:
+        cx = [v * esc for v in cx]
+        if rot in vistos or area(cx) < AREA_OBJ * img.width * img.height:
+            continue
+        if any(inter(cx, o) > 0.5 * min(area(cx), area(o)) for o in ocupadas):
             continue
         vistos.add(rot)
-        nome, cat = ROTULOS.get(rot, (rot, "?"))
-        tipo = "parte" if cat == "À parte" else "cena" if cat == "Cena" else "objeto"
-        out.append({"rotulo": rot, "nome": nome, "cat": cat, "tipo": tipo, "conf": round(cf, 3),
-                    "caixa": [round(cx[0] / w, 4), round(cx[1] / h, 4), round(cx[2] / w, 4), round(cx[3] / h, 4)]})
+        w, h = cx[2] - cx[0], cx[3] - cx[1]
+        caixa = (int(max(0, cx[0])), int(max(0, cx[1])), int(min(img.width, cx[2])), int(min(img.height, cx[3])))
+        corte = (int(max(0, cx[0] - .1 * w)), int(max(0, cx[1] - .1 * h)), int(min(img.width, cx[2] + .1 * w)), int(min(img.height, cx[3] + .1 * h)))
+        out.append((img.crop(corte), cf, caixa, rot))
         if len(out) >= MAX_OBJ:
             break
     return out
 
 
-def cenas(img) -> list[dict]:
-    """As N_CENAS cenas mais prováveis da foto inteira (p = parte de 100% entre as cenas da lista)."""
-    import torch
+def marcacoes(det, img, grupos: list[str], ocupadas: list, top: int = 3) -> list[dict]:
+    """Marcações de objetos e cena para identificar.py: {rec, conf, caixa (pixels), rot, grupo, sugestoes}."""
+    out = []
+    if "objetos" in grupos and det is not None:
+        for rec, cf, cx, rot in achar_objetos(det, img, ocupadas):
+            out.append({"rec": rec, "conf": cf, "caixa": cx, "rot": rot, "grupo": "objetos",
+                        "sugestoes": sugerir_objeto(rec, rot, cf, top)})
+    if "cenas" in grupos:
+        menor = img.copy()
+        menor.thumbnail((800, 800))
+        sug = sugerir_cena(menor, top)
+        if sug and sug[0]["score"] >= MIN_CENA and sug[0]["classe"] not in CENA_SEM_MARCA:
+            out.append({"rec": menor, "conf": None, "caixa": (0, 0, img.width, img.height), "rot": None,
+                        "grupo": "cenas", "sugestoes": sug})
+    return out
 
-    m, prep, txt = _modelo_cenas()
-    with torch.no_grad():
-        v = m.encode_image(prep(img).unsqueeze(0))
-        v = v / v.norm(dim=-1, keepdim=True)
-        lg = (v @ txt.T * m.logit_scale.exp() + m.logit_bias)[0]
-        p = torch.softmax(lg, 0)
-    o = p.argsort(descending=True)[:N_CENAS]
-    return [{"cena": CENAS[i][0], "nome": CENAS[i][0].split("|")[1], "p": round(float(p[i]), 3)} for i in o.tolist()]
+
+def buscar(texto: str, limite: int = 8) -> list[dict]:
+    """Objetos e cenas cujo nome em português começa (em alguma palavra) com o texto ("Outra espécie")."""
+    import unicodedata
+
+    sa = lambda x: "".join(c for c in unicodedata.normalize("NFD", x.lower()) if unicodedata.category(c) != "Mn")
+    q = sa(texto.strip())
+    if len(q) < 2:
+        return []
+    out, vistos = [], set()
+    for nome, cat, grupo in ([(n, c, "objetos") for n, c in ROTULOS.values() if c not in CAT_SEM_CAIXA | {"À parte"}]
+                             + [(c.split("|")[1], c.split("|")[0], "cenas") for c, _ in CENAS if c.split("|")[0] not in CENA_SEM_MARCA]):
+        if (grupo, nome) in vistos:
+            continue
+        palavras = sa(nome).replace("-", " ").split()
+        if sa(nome).startswith(q) or any(p.startswith(q) for p in palavras):
+            vistos.add((grupo, nome))
+            out.append(dict(_item(grupo, maiuscula_1(nome), cat, 0), score=None))
+    out.sort(key=lambda x: (not sa(x["nome"]).startswith(q), x["nome"]))
+    return out[:limite]
 
 
-def analisar(img) -> dict:
-    return {"objetos": objetos(img), "cenas": cenas(img) if cenas_instaladas() else []}
+def maiuscula_1(s: str) -> str:
+    return s[:1].upper() + s[1:]

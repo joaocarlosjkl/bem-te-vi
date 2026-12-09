@@ -362,5 +362,5 @@ if __name__ == "__main__":
     import sys
 
     todos = _nomes_todos()
-    for g in (sys.argv[1:] or [g for g in GRUPOS if g != "aves"]):
+    for g in (sys.argv[1:] or [g for g in GRUPOS if g != "aves" and not GRUPOS[g].get("coisa")]):
         preparar(g, todos)

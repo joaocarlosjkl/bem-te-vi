@@ -1,5 +1,6 @@
-"""Gera cenas_siglip2.npy: os vetores dos textos das cenas (coisas.CENAS) no SigLIP 2.
-Precisa do pacote transformers (tokenizador); o programa em si não precisa. Rodar de novo quando a lista mudar:
+"""Gera coisas_siglip2.npz: os vetores dos textos das cenas (coisas.CENAS) e dos objetos (coisas.ROTULOS)
+no SigLIP 2. Precisa do pacote transformers (tokenizador); o programa em si não precisa.
+Rodar de novo quando as listas mudarem:
     python ferramentas/cenas_texto.py"""
 import sys
 from pathlib import Path
@@ -15,8 +16,15 @@ m, _, _ = open_clip.create_model_and_transforms(coisas.MODELO_CENAS[0], pretrain
                                                 cache_dir=str(coisas.PASTA_DADOS))
 tok = open_clip.get_tokenizer(coisas.MODELO_CENAS[0])
 m.eval()
-with torch.no_grad():
-    t = m.encode_text(tok([f"a photo of {en}" for _, en in coisas.CENAS]))
-    t = t / t.norm(dim=-1, keepdim=True)
-np.save(coisas.ARQ_TEXTO, t.numpy().astype("float32"))
-print(f"{len(coisas.CENAS)} cenas -> {coisas.ARQ_TEXTO}")
+objs = sorted(r for r, (_, cat) in coisas.ROTULOS.items() if cat not in coisas.CAT_SEM_CAIXA | {"À parte"})
+
+
+def vetores(textos):
+    with torch.no_grad():
+        t = m.encode_text(tok(textos))
+        return (t / t.norm(dim=-1, keepdim=True)).numpy().astype("float32")
+
+
+np.savez(coisas.ARQ_TEXTO, cenas=vetores([f"a photo of {en}" for _, en in coisas.CENAS]),
+         objetos=vetores([f"a photo of a {r}" for r in objs]), objetos_rot=np.array(objs))
+print(f"{len(coisas.CENAS)} cenas, {len(objs)} objetos -> {coisas.ARQ_TEXTO}")

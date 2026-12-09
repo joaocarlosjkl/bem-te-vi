@@ -359,10 +359,6 @@ aside{flex:1 1 300px;min-width:0;max-width:400px;display:flex;flex-direction:col
 #caixas .caixa.outra.sob,#caixas .caixa.outra:hover{border-color:#fff;background:rgba(255,255,255,.06)}
 /* ✓ pequenino ao lado do nome, na etiqueta */
 .caixa span{display:inline-flex;align-items:center;gap:6px}
-.coisa{padding:3px 6px 3px 10px;font-size:12px;gap:5px} .coisa .rot{font-size:11px}
-.coisa.sim{border-color:var(--verde);background:var(--verde-bg)} .coisa.nao{opacity:.45;text-decoration:line-through}
-.coisa.sim [data-cdec="sim"],.coisa.nao [data-cdec="nao"]{outline:1px solid currentColor}
-.caixa-coisa{position:absolute;border:2px dashed #7aa7e0;border-radius:3px;pointer-events:none;z-index:60;box-shadow:0 0 0 1px rgba(0,0,0,.5)}
 .ok-cx{width:18px;height:18px;padding:0;border-radius:4px;border:0;background:var(--verde-esc);color:var(--verde);font-size:12px;font-weight:700;line-height:18px;cursor:pointer}
 .caixa.outra .ok-cx{background:#2a2e32;color:#e8eaec}
 .ok-cx.rej-cx{color:var(--vermelho);margin-left:2px} .ok-cx.ign-cx{color:#c9cdd1;margin-left:2px}
@@ -534,6 +530,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     <button type="button" data-aba="aves" data-reino="animais" title="Animais: revisar os animais (aves, mamíferos...) de todas as pastas"><span class="ic">🐾</span> Animais</button>
     <button type="button" data-aba="aves" data-reino="plantas" title="Plantas: revisar as plantas de todas as pastas" hidden><span class="ic">🌿</span> Plantas</button>
     <button type="button" data-aba="aves" data-reino="fungos" title="Fungos: revisar os fungos de todas as pastas" hidden><span class="ic">🍄</span> Fungos</button>
+    <button type="button" data-aba="aves" data-reino="coisas" title="Coisas: revisar os objetos e as cenas de todas as pastas" hidden><span class="ic">🏷</span> Coisas</button>
   </nav>
   <nav class="lateral" id="lateral" aria-label="Pastas">
     <div class="lat-aves" id="latAves">
@@ -553,7 +550,6 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     <div class="arvore" id="arvore"></div>
     <div class="lat-job" id="latJob" hidden></div>
     <div class="lat-job" id="latCl" hidden></div>
-    <div class="lat-job" id="latCo" hidden></div>
   </nav>
   <div class="conteudo">
   <div class="barra-busca" id="barraBusca">
@@ -611,7 +607,6 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
         <img id="previa" alt="Foto">
         <img id="previaGrande" alt="" hidden>
         <div id="caixas"></div>
-        <div class="caixa-coisa" id="caixaCoisa" hidden></div>
         <button type="button" class="bt-quadros" id="btQuadros" title="Esconder as marcações das aves (H)" hidden>▢</button>
         <div class="grupos-foto" id="gruposFoto" aria-label="Grupos nesta foto"></div>
         <button type="button" class="nav-foto esq" id="navAnt" title="Foto anterior (←)">‹</button>
@@ -683,15 +678,6 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <button id="btConfirmar" type="button" hidden></button>
       <div class="msg" id="msg" hidden></div>
       <div class="ajuda" id="ajuda" hidden></div>
-      <div class="col" id="blocoCoisas" style="gap:6px" hidden>
-        <span class="rot" title="Versão de teste: ✓ e ✗ ficam só no programa, nada vai para a foto">🏷 Cenas e objetos (teste)</span>
-        <div class="chips" id="cenasFoto"></div>
-        <div class="chips" id="objetosFoto"></div>
-        <div class="col" id="blocoOutrosCoisas" style="gap:4px" hidden>
-          <span class="rot">À parte (pessoas, ações, partes...)</span>
-          <div class="chips" id="outrosFoto"></div>
-        </div>
-      </div>
       <details class="tags-foto" id="blocoTags">
         <summary><b>🏷 Tags desta foto</b> <span id="tagsResumo"></span></summary>
         <div id="tagsLista"></div>
@@ -1047,6 +1033,7 @@ let OPS = [], REC = [], buscadas = [];  // buscadas: espécies achadas pela busc
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pct = x => x == null ? '' : Math.round(x * 100) + '%';
+const COISAS_G = new Set(['objetos', 'cenas']);  // módulos Objetos e Cenas (não são seres vivos)
 const maiusc = s => s ? s[0].toUpperCase() + s.slice(1) : s;
 const agora = () => { const d = new Date(), p = n => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`; };
@@ -1196,7 +1183,7 @@ function desenharTaxCab() {
     if (!t) taxFiltroE = null;
     else if (!e) e = taxFiltroE;  // sem foto selecionada: mostra o filtro ligado (dá para ver e desligar)
   }
-  taxMostrada = e && e.cientifico ? e : null;
+  taxMostrada = e && e.cientifico && !COISAS_G.has(e.grupo) ? e : null;  // objetos e cenas: sem classificação científica
   if (!taxMostrada) { el.innerHTML = ''; return; }
   const gen = e.cientifico.split(' ')[0];
   const cl_ = e.classe || (!e.grupo || e.grupo === 'aves' ? 'Aves' : '');
@@ -1515,7 +1502,6 @@ $('arvore').addEventListener('contextmenu', async e => {
     itens.push(['tudo', soSub ? '♻️ Refazer a identificação (abra a subpasta)' : `♻️ Refazer a identificação…${fila}`, ocupada || soSub]);
     const np = E.busca ? 0 : (E.fotos || []).filter(x => !x.decisao && !x.erro).length;
     itens.push(['todas', np ? `✅ Confirmar todas as ${np} pendentes…` : '✅ Confirmar todas as pendentes (nenhuma)', !np]);
-    if (!E.busca) itens.push(['coisas', CO && CO.rodando ? '🏷 Procurando objetos e cenas…' : '🏷 Procurar objetos e cenas (teste)', !!(CO && CO.rodando)]);
     if (!E.busca && moduloExtra('estrelas')) itens.push(['classificar', CL && CL.rodando ? '⭐ Classificando…' : '⭐ Classificar…', !!(CL && CL.rodando)]);
   }
   if (!E.busca && (nf || E.identificada || E.tem_sub)) itens.push(['local', `📍 Local: ${rotuloLocalPasta()}…`, false]);
@@ -1554,7 +1540,6 @@ $('menuPasta').addEventListener('click', async e => {
   else if (a === 'colar') colarNaPasta(c);
   else if (a === 'todas') confirmarTodas();
   else if (a === 'classificar') abrirClassificar();
-  else if (a === 'coisas') procurarCoisas();
   else if (a === 'tirar') {
     if (await perguntar('Remover esta pasta do Bem-te-vi?', `<b>${esc(c)}</b><br><br>Ela e as subpastas saem do menu. <b>Nenhuma foto é apagada</b>, nem o que o Bem-te-vi já sabe delas: dá para adicionar de novo depois com “+ Adicionar pasta”.`, 'Remover')) {
       Object.assign(C, await api('/api/raiz', { acao: 'remover', caminho: c }));
@@ -1631,77 +1616,6 @@ async function verCl() {
   const cont = [5, 4, 3, 2, 1, 0].map(n => [n, Object.values(por).filter(x => x === n).length]).filter(x => x[1]);
   msg(`⭐ ${j.classificadas} foto(s) classificada(s)` + (cont.length ? ': ' + cont.map(([n, q]) => n ? `${n}★ ${q}` : `sem estrela (descarte?) ${q}`).join(' · ') : '.'), 'ok');
 }
-
-/* ---------- 🏷 Objetos e cenas (coisas.py, TESTE): sugestões no painel; ✓ ✗ ficam só no programa ---------- */
-let CO = null, timerCo = null;
-function desenharCoisas() {
-  const bl = $('blocoCoisas'), f = E && E.fotos && E.fotos[atual], c = f && f.coisas;
-  $('caixaCoisa').hidden = true;
-  if (!c || (modo === 'uma' && vidAtual != null)) { bl.hidden = true; return; }
-  bl.hidden = false;
-  const dec = f.coisas_dec || {};
-  const chip = (chave, nome, p, extra) => {
-    const v = dec[chave];
-    return `<span class="chip coisa${v === 'sim' ? ' sim' : v === 'nao' ? ' nao' : ''}" data-coisa="${esc(chave)}" ${extra || ''}><span>${esc(nome)}</span><span class="rot">${pct(p)}</span><button type="button" class="ok-cx" data-cdec="sim" title="Confirmar">✓</button><button type="button" class="ok-cx rej-cx" data-cdec="nao" title="Rejeitar">✗</button></span>`;
-  };
-  const ob = o => chip('o:' + o.rotulo, o.nome, o.conf, `data-caixa="${o.caixa.join(',')}" title="${esc(o.cat === '?' ? o.rotulo + ' (sem tradução)' : o.cat)}${o.tipo === 'cena' ? ' · cena vista pelo detector' : ''}"`);
-  $('cenasFoto').innerHTML = (c.cenas || []).filter((x, i) => i === 0 || x.p >= 0.05).map(x => chip('c:' + x.cena, x.nome, x.p, `title="Cena da foto inteira: ${esc(x.cena.replace('|', ' › '))}"`)).join('') || '<span class="ajuda">Nenhuma cena</span>';
-  const objs = c.objetos || [];
-  $('objetosFoto').innerHTML = objs.filter(o => o.tipo !== 'parte').map(ob).join('') || '<span class="ajuda">Nenhum objeto</span>';
-  const outros = objs.filter(o => o.tipo === 'parte');
-  $('blocoOutrosCoisas').hidden = !outros.length;
-  $('outrosFoto').innerHTML = outros.map(ob).join('');
-}
-$('blocoCoisas').addEventListener('click', async e => {
-  const b = e.target.closest('[data-cdec]');
-  if (!b) return;
-  const ch = b.closest('[data-coisa]').dataset.coisa, f = E.fotos[atual];
-  const valor = (f.coisas_dec || {})[ch] === b.dataset.cdec ? null : b.dataset.cdec;  // clicar de novo tira
-  const r = await api('/api/coisa_decidir', { arquivo: f.arquivo, chave: ch, valor });
-  if (!r.ok) { msg(r.erro || 'Erro', 'erro'); return; }
-  f.coisas_dec = r.dec;
-  desenharCoisas();
-});
-// Passar o mouse num objeto mostra onde ele está na foto
-$('blocoCoisas').addEventListener('mouseover', e => {
-  const ch = e.target.closest('[data-caixa]'), cx = $('caixaCoisa');
-  if (!ch || modo !== 'uma' || !$('previa').naturalWidth) { cx.hidden = true; return; }
-  const [x1, y1, x2, y2] = ch.dataset.caixa.split(',').map(Number);
-  const q = $('quadro').getBoundingClientRect(), r = $('previa').getBoundingClientRect();
-  Object.assign(cx.style, { left: (r.left - q.left + x1 * r.width) + 'px', top: (r.top - q.top + y1 * r.height) + 'px',
-    width: ((x2 - x1) * r.width) + 'px', height: ((y2 - y1) * r.height) + 'px' });
-  cx.hidden = false;
-});
-$('blocoCoisas').addEventListener('mouseleave', () => { $('caixaCoisa').hidden = true; });
-async function procurarCoisas() {
-  const s = await api('/api/coisas', { acao: 'iniciar' });
-  if (!s.ok) { msg(s.erro || 'Erro', 'erro'); return; }
-  CO = s.job; verCo();
-}
-async function verCo() {
-  clearTimeout(timerCo);
-  let r;
-  try { r = await api('/api/coisas', { acao: 'estado' }); } catch { return; }
-  CO = r.job;
-  const el = $('latCo');
-  if (!CO) { el.hidden = true; return; }
-  if (CO.rodando) {
-    const p = CO.total ? Math.round(100 * CO.feitas / CO.total) : 2;
-    el.hidden = false;
-    el.innerHTML = `<div>🏷 Objetos e cenas: <b>${esc(nomeDe(CO.pasta))}</b>: ${CO.feitas ? `${CO.feitas}/${CO.total}` : 'carregando…'}</div><div class="barra-prog"><div style="width:${p}%"></div></div><div><button type="button" class="bt bt-peq" id="btPararCo"${CO.parar ? ' disabled' : ''}>${CO.parar ? 'Parando…' : 'Parar'}</button></div>`;
-    timerCo = setTimeout(verCo, 800);
-    return;
-  }
-  el.hidden = true;
-  if (CO.erro) { msg('Não deu para procurar objetos e cenas: ' + CO.erro, 'erro'); return; }
-  msg(`🏷 Objetos e cenas: ${CO.achadas} foto(s) olhada(s).`, 'ok');
-  if (E && mesma(E.pasta, CO.pasta)) atualizarTela();
-}
-document.addEventListener('click', async e => {
-  if (!e.target.closest('#btPararCo')) return;
-  await api('/api/coisas', { acao: 'parar' });
-  if (CO) CO.parar = true;
-});
 
 /* ---------- Colar: os arquivos copiados (Ctrl+C no Explorer ou "Copiar a foto") vão para a pasta ---------- */
 let colando = false;
@@ -1936,15 +1850,16 @@ const SUBDIV = {
     ['Bryopsida', 'Musgos', '🌱'], ['Pinopsida', 'Coníferas', '🌲'], ['', 'Outras plantas', '🪴']],
   fungos: [['Agaricomycetes', 'Cogumelos e orelhas-de-pau', '🍄'], ['Lecanoromycetes', 'Liquens', '🪨'], ['', 'Outros fungos', '🍄']],
 };
+const divPorGrupo = () => revReino === 'animais' || revReino === 'coisas';  // divisão pelos grupos (Aves, Mamíferos... / Objetos, Cenas)
 const revGrupoItem = it => (it.situacao === 'confirmada' && it.decisao && it.decisao.grupo) || it.g || 'aves';
 const revClasseItem = it => ((it.situacao === 'confirmada' && it.decisao) || (it.sugestoes || [])[0] || {}).classe || '';
 function revSubItem(it) {  // chave da divisão a que o item pertence
-  if (revReino === 'animais') return revGrupoItem(it);
+  if (divPorGrupo()) return revGrupoItem(it);
   const l = SUBDIV[revReino] || [], c = revClasseItem(it);
   return (l.find(x => x[0] && x[0] === c) || l[l.length - 1] || [''])[0] || 'outros';
 }
 function revSubInfo(k) {  // [nome, ícone] da divisão
-  if (revReino === 'animais') return [GRUPO_NOME[k] || k, iconeGrupo(k)];
+  if (divPorGrupo()) return [GRUPO_NOME[k] || k, iconeGrupo(k)];
   const l = SUBDIV[revReino] || [], x = l.find(y => (y[0] || 'outros') === k);
   return x ? [x[1], x[2]] : [k, ''];
 }
@@ -1952,7 +1867,7 @@ const revCasaClasse = it => !revClasse || it.naoid || revSubItem(it) === revClas
 function revClasses() {  // divisões presentes (fora os "Não identificados"), na ordem da lista
   const n = new Map();
   for (const it of (REV && REV.itens) || []) if (!it.naoid) { const g = revSubItem(it); n.set(g, (n.get(g) || 0) + 1); }
-  const ordem = revReino === 'animais' ? Object.keys(GRUPO_ICONE) : (SUBDIV[revReino] || []).map(x => x[0] || 'outros');
+  const ordem = divPorGrupo() ? Object.keys(GRUPO_ICONE) : (SUBDIV[revReino] || []).map(x => x[0] || 'outros');
   return [...n.entries()].sort((a, b) => ordem.indexOf(a[0]) - ordem.indexOf(b[0]));
 }
 let revReino = 'animais';  // aba de revisão aberta: Animais, Plantas ou Fungos (todas usam a mesma tela)
@@ -1992,7 +1907,7 @@ function trocarAba(a, reino) {
   const lat = $('lateral');
   if (a === aba && (a !== 'aves' || !reino || reino === revReino)) { recolherMenu(!lat.classList.contains('recolhida')); return; }  // clicar na aberta recolhe/abre
   if (a === 'aves' && reino && reino !== revReino) { revReino = reino; revVista = 'pend'; revSel.clear(); revTax = null; REV = null; }
-  $('latAvesTit').textContent = { animais: 'ANIMAIS', plantas: 'PLANTAS', fungos: 'FUNGOS' }[revReino];
+  $('latAvesTit').textContent = { animais: 'ANIMAIS', plantas: 'PLANTAS', fungos: 'FUNGOS', coisas: 'COISAS' }[revReino];
   aba = a;
   recolherMenu(false);
   lat.classList.toggle('aves', a === 'aves');
@@ -2060,11 +1975,11 @@ function desenharArvAves() {
   const dicaEsp = e => e.cientifico && e.cientifico !== e.nome ? `${e.nome} (${e.cientifico})` : e.nome;
   // Animais: "Não identificados" em cima; depois as abas das classes; embaixo, o que é da classe escolhida
   const abasCl = classes.length ? `<div class="abas-classe">${classes.map(([g, n]) =>
-    `<button type="button" class="${g === revClasse ? 'on' : ''}" data-cl="${g}" title="${esc(revSubInfo(g)[0])}${revReino !== 'animais' && g !== 'outros' ? ` (${esc(g)})` : ''}: ${n} marcação(ões)">${revSubInfo(g)[1]} ${esc(revSubInfo(g)[0])}<span class="cont">${n}</span></button>`).join('')}</div>` : '';
+    `<button type="button" class="${g === revClasse ? 'on' : ''}" data-cl="${g}" title="${esc(revSubInfo(g)[0])}${!divPorGrupo() && g !== 'outros' ? ` (${esc(g)})` : ''}: ${n} marcação(ões)">${revSubInfo(g)[1]} ${esc(revSubInfo(g)[0])}<span class="cont">${n}</span></button>`).join('')}</div>` : '';
   $('arvAves').innerHTML = vistas.filter(([k]) => k === 'naoid').map(([k, v]) => no(k, v.t, c[k], v.d)).join('') + abasCl
     + vistas.filter(([k]) => k !== 'naoid').map(([k, v]) => no(k, v.t, c[k], v.d)).join('')
     + `<div class="rot2">CONFIRMADAS (${esp.reduce((s, e) => s + e.n, 0)})</div>`
-    + (esp.length ? gruposEsp.map(([g, es]) => (revReino !== 'animais' && gruposEsp.length > 1 ? `<div class="rot3">${iconeGrupo(g)} ${esc(GRUPO_NOME[g] || g)}</div>` : '')
+    + (esp.length ? gruposEsp.map(([g, es]) => (!divPorGrupo() && gruposEsp.length > 1 ? `<div class="rot3">${iconeGrupo(g)} ${esc(GRUPO_NOME[g] || g)}</div>` : '')
         + es.map(e => no(e.k, e.nome, e.n, dicaEsp(e))).join('')).join('')
       : '<div class="sub" style="padding:4px 12px;font-size:12px">Nenhuma ainda.</div>');
   $('arvAves').querySelectorAll('.no').forEach(n => n.onclick = () => { revVista = n.dataset.v; revSel.clear(); revAncora = null; desenharArvAves(); desenharRevisao(); });
@@ -3324,7 +3239,7 @@ function desenharGravar() {
 function mostrar() {
   if (modo === 'uma' && vidAtual != null) { pintarFila(); return; }  // vendo um vídeo: fica nele
   msg('');
-  if (modo === 'grade') { atualizarGrade(); painel(); desenharCoisas(); pintarFila(); return; }
+  if (modo === 'grade') { atualizarGrade(); painel(); pintarFila(); return; }
   const f = E.fotos[atual];
   if (fotoDaAve !== atual) { aveAtual = 1; fotoDaAve = atual; }  // outra foto: começa pela ave principal
   if (zFoto !== f.caminho) zerarZoom(f.caminho);  // outra foto: sem zoom
@@ -3346,7 +3261,6 @@ function mostrar() {
   mostrarCamera(f);
   agendarTags();
   painel();
-  desenharCoisas();
   posicionarCaixa();
   pintarFila();
   // Centraliza a miniatura só na horizontal (sem rolar a tela)
@@ -3951,7 +3865,7 @@ function baseNiveis() {
   const op = OPS.find(o => !o.fora && !o.nivel) || OPS.find(o => !o.nivel);
   const esc_ = escolha && !escolha.especial ? escolha : null;
   const e = esc_ && esc_.base ? esc_.base : esc_ && !esc_.nivel ? esc_ : op || esc_;
-  return e && e.cientifico ? e : null;
+  return e && e.cientifico && !COISAS_G.has(e.grupo) ? e : null;  // objetos e cenas: sem gênero, família...
 }
 function nivelDe(o, n) {
   const ave = !o.grupo || o.grupo === 'aves';

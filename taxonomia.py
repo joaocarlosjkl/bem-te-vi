@@ -159,6 +159,10 @@ class Taxonomia:
         (nível vazio no modelo é pulado). `nivel` (só até um nível: "genero", "familia", "ordem", "classe"
         ou "filo"): a árvore termina nesse nível. O filo normalmente não entra na árvore; confirmado só até
         ele, vira Biota|Reino|Filo."""
+        if reino in ("Coisas", "Cenas"):  # objetos e cenas (coisas.py): Coisas|Categoria|Objeto, em português
+            limpa = lambda s: (s or "").replace("/", "-").replace("|", "-").strip()
+            niveis = [n for n in map(limpa, [reino, classe, maiuscula(nome_pt or cientifico)]) if n]
+            return ["|".join(niveis[:i]) for i in range(1, len(niveis) + 1)]
         if reino:
             limpa = lambda s: (s or "").replace("/", "-").replace("|", "-").strip()
             if nivel in NIVEIS_PARCIAIS:
