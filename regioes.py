@@ -232,7 +232,7 @@ def _chaves(grupo: str) -> list[int]:
 
         arq = PASTA_GRUPOS / "peixes.json"
         ordens = sorted({t[3] for t, _ in json.loads(arq.read_text(encoding="utf-8"))["nomes"]
-                         if len(t) > 3 and t[2] == "Actinopterygii" and t[3]}) if arq.exists() else []
+                         if len(t) > 3 and t[2] in ("Actinopterygii", "") and t[3]}) if arq.exists() else []
         for o in ordens:
             q = urllib.parse.urlencode({"name": o, "rank": "ORDER", "strict": "true"})
             d = _get_json(f"{API}/species/match?{q}")

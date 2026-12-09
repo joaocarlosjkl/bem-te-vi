@@ -40,6 +40,11 @@ def grupo_do_taxon(niveis: list[str]) -> str | None:
     for k, g in GRUPOS.items():
         if classe and classe in g.get("classes", ()) and reino == g["reino"]:
             return k
+    # Peixes com espinhas (lambari, tilápia, bagre...): o BioCLIP não preenche a classe (Actinopterygii)
+    # e põe a ordem direto ("Perciformes", "Siluriformes"...). Sem ordem são fósseis (dinossauros etc.): fora.
+    if reino == "Animalia" and len(niveis) > 3 and niveis[1] == "Chordata" and not classe \
+            and niveis[3].endswith("formes"):
+        return "peixes"
     for k, g in GRUPOS.items():
         if reino in g.get("reinos", ()):
             return k
