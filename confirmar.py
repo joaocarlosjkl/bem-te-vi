@@ -1767,20 +1767,16 @@ class Catalogo:
             out.setdefault(id(p), (p, []))[1].append(c)
         return out
 
-    def wikiaves(self, d: dict) -> dict:
-        """Prepara as fotos pedidas para enviar ao WikiAves (JPGs numa pasta por município) e abre
-        a pasta e a página de envio. Nada é enviado: a pessoa envia pelo site."""
+    def redes(self, d: dict) -> dict:
+        """Módulos das redes (WikiAves, iNaturalist, eBird, Bluesky): prepara as fotos pedidas (JPGs e,
+        conforme a rede, planilha ou texto) na pasta escolhida e abre a pasta. Nada é enviado: a pessoa
+        envia pelo site (o site só abre pelo botão da janela)."""
         import redes
 
-        if "wikiaves" not in redes.ligados():
-            return {"ok": False, "erro": "O módulo WikiAves não está instalado (⚙ Configurações → Módulos)."}
-        if d.get("abrir_site"):
-            webbrowser.open(redes.URL_WIKIAVES)
-            return {"ok": True}
         if d.get("ver_destino"):
             return {"ok": True, "destino": redes.destino()}
         if d.get("escolher_destino"):  # janela do Windows; a pasta fica guardada para as próximas vezes
-            pasta = catalogo.escolher_pasta_windows("Bem-te-vi: onde criar as fotos preparadas para o WikiAves")
+            pasta = catalogo.escolher_pasta_windows("Bem-te-vi: onde criar as fotos preparadas para as redes")
             if pasta:
                 redes.definir_destino(pasta)
             return {"ok": True, "destino": redes.destino()}
@@ -1791,6 +1787,17 @@ class Catalogo:
                 return {"ok": False, "erro": "Essa pasta não existe mais."}
             subprocess.Popen(f'explorer "{alvo}"')
             return {"ok": True}
+        if d.get("abrir_url"):  # site da rede ou o post do Bluesky com o texto
+            u = str(d["abrir_url"])
+            if not any(u.startswith(r["url"]) for r in redes.REDES.values()) and not u.startswith("https://bsky.app/intent/compose?"):
+                return {"ok": False, "erro": "endereço desconhecido"}
+            webbrowser.open(u)
+            return {"ok": True}
+        rede = d.get("rede") or "wikiaves"
+        if rede not in redes.REDES:
+            return {"ok": False, "erro": "rede desconhecida"}
+        if rede not in redes.ligados():
+            return {"ok": False, "erro": f"O módulo {redes.REDES[rede]['nome']} não está instalado (⚙ Configurações → Módulos)."}
         dest = redes.destino()
         if not dest and d.get("abrir", True):
             return {"ok": False, "sem_destino": True}
@@ -1801,15 +1808,17 @@ class Catalogo:
                 f = {"aves": p.aves_da_foto(c), "decisao": p.decisoes.get(c), "decisoes_extras": p.extras.get(c, {})}
                 esps, vistos = [], set()
                 for e in especies_da_foto(f, so_confirmadas=True):
-                    if e.get("grupo") not in (None, "aves") or e.get("cientifico") in vistos:
+                    if e.get("cientifico") in vistos:
                         continue
                     vistos.add(e.get("cientifico"))
-                    esps.append({"nome": e.get("nome") or "", "cientifico": e.get("cientifico") or ""})
+                    esps.append({"nome": e.get("nome") or "", "cientifico": e.get("cientifico") or "",
+                                 "grupo": e.get("grupo")})
+                r0 = p.por_caminho.get(c, {})
                 fotos.append({"caminho": c, "local": p.local_da_foto(c), "especies": esps,
-                              "data": p.por_caminho.get(c, {}).get("data")})
-        r = redes.preparar_wikiaves(fotos, dest or None)
+                              "data": r0.get("data"), "gps": r0.get("gps")})
+        r = redes.preparar(rede, fotos, dest or None)
         r["destino"] = dest
-        if d.get("abrir", True):  # abre a pasta para arrastar as fotos; o site só pelo botão da janela
+        if d.get("abrir", True):  # abre a pasta para arrastar as fotos
             subprocess.Popen(f'explorer "{r["pasta"]}"')
         return r
 
@@ -3011,7 +3020,7 @@ def criar_handler(app: Catalogo):
                     "/api/abrir": lambda: app.abrir(d),
                     "/api/identificar": lambda: app.identificar(d),
                     "/api/modulo": lambda: app.modulo(d),
-                    "/api/wikiaves": lambda: app.wikiaves(d),
+                    "/api/redes": lambda: app.redes(d),
                     "/api/pausar": lambda: app.pausar(d),
                     "/api/fila": lambda: app.tirar_da_fila(d),
                     "/api/abrir_midia": lambda: (os.startfile(arquivo_midia(self._pasta().pasta, d.get("nome") or "")),
