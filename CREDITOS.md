@@ -13,6 +13,8 @@ Ele usa os programas, modelos e dados abaixo, cada um com a sua licença.
 | TreeOfLife-200M, vetores de texto das espécies (só os blocos dos grupos escolhidos são baixados) | lista de espécies do BioCLIP | CC0-1.0 | https://huggingface.co/datasets/imageomics/TreeOfLife-200M |
 | YOLO11 (Ultralytics) | achar as aves na foto | AGPL-3.0 | https://github.com/ultralytics/ultralytics |
 | YOLOE (Ultralytics), `yoloe-11l-seg-pf.pt` | achar outros seres vivos (módulos de outros grupos) | AGPL-3.0 | https://github.com/ultralytics/ultralytics |
+| Aesthetic Predictor V2.5 (discus0434), cabeça `aesthetic_predictor_v2_5.pth` | estrelas automáticas: beleza da foto (módulo Estrelas automáticas) | AGPL-3.0 | https://github.com/discus0434/aesthetic-predictor-v2-5 |
+| SigLIP so400m (Google), versão do timm `vit_so400m_patch14_siglip_384.webli` | estrelas automáticas: base do modelo de beleza da foto | Apache-2.0 | https://huggingface.co/timm/vit_so400m_patch14_siglip_384.webli |
 
 BioCLIP 2: Gu, J. et al. *BioCLIP 2: Emergent Properties from Scaling Hierarchical Contrastive
 Learning*. NeurIPS 2025. https://arxiv.org/abs/2505.23883

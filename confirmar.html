@@ -862,7 +862,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
   </div>
   <div class="cfg-grupo" style="margin-top:12px">
     <b>Módulos: o que o programa sabe reconhecer</b>
-    <div class="ajuda" style="margin:4px 0 6px">Cada módulo é um grupo de seres vivos. Os instalados aparecem em “O que procurar”, ao identificar uma pasta.</div>
+    <div class="ajuda" style="margin:4px 0 6px">Os grupos de seres vivos instalados aparecem em “O que procurar”, ao identificar uma pasta. ⭐ Estrelas automáticas: “⭐ Classificar…” no botão direito da pasta dá estrelas pela beleza da foto.</div>
     <div id="cfgModulos" class="cfg-modulos"></div>
     <div class="ajuda" id="cfgModInfo" style="margin-top:6px"></div>
   </div>
@@ -1482,7 +1482,7 @@ $('arvore').addEventListener('contextmenu', async e => {
     itens.push(['tudo', soSub ? '♻️ Refazer a identificação (abra a subpasta)' : `♻️ Refazer a identificação…${fila}`, ocupada || soSub]);
     const np = E.busca ? 0 : (E.fotos || []).filter(x => !x.decisao && !x.erro).length;
     itens.push(['todas', np ? `✅ Confirmar todas as ${np} pendentes…` : '✅ Confirmar todas as pendentes (nenhuma)', !np]);
-    if (!E.busca) itens.push(['classificar', CL && CL.rodando ? '⭐ Classificando…' : '⭐ Classificar…', !!(CL && CL.rodando)]);
+    if (!E.busca && moduloExtra('estrelas')) itens.push(['classificar', CL && CL.rodando ? '⭐ Classificando…' : '⭐ Classificar…', !!(CL && CL.rodando)]);
   }
   if (!E.busca && (nf || E.identificada || E.tem_sub)) itens.push(['local', `📍 Local: ${rotuloLocalPasta()}…`, false]);
   if (nf && !(E.subpastas && !E.busca && !E.fotos_proprias)) itens.push(['renomear', '✏️ Renomear fotos…', rodando && jobAqui()]);  // renomeia as fotos soltas da pasta aberta
@@ -1528,7 +1528,7 @@ $('menuPasta').addEventListener('click', async e => {
   }
 });
 
-/* ---------- ⭐ Classificar: estrelas pela qualidade da ave (nitidez, luz, tamanho); classificar.py ---------- */
+/* ---------- ⭐ Classificar (módulo Estrelas automáticas): estrelas pela beleza da foto; classificar.py ---------- */
 let CL = null, timerCl = null;
 const rotEstrelas = n => n ? '★'.repeat(n) : 'Sem estrela';
 async function abrirClassificar() {
@@ -1539,7 +1539,7 @@ async function abrirClassificar() {
   const html = `<p style="margin:0 0 4px">Quais fotos classificar?</p>
     <label style="display:block;margin-bottom:2px"><input type="checkbox" id="clTodas"> <b>Todas</b></label>
     <div class="cfg-opcoes" id="clNiveis" style="flex-direction:column;gap:0;padding-left:20px">${r.niveis.map((q, n) => `<label><input type="checkbox" value="${n}" ${n === 0 && q ? 'checked' : ''} ${q ? '' : 'disabled'}> ${rotEstrelas(n)} (${q})</label>`).join('')}</div>
-    <p class="ajuda" style="margin:12px 0 0">A nota vem da nitidez, da luz e do tamanho da ave. Foto muito ruim fica sem estrela (provável descarte). Espécie rara no estado${lerLS('bemtevi.primeiroRegistro', false) ? ' ou 1º registro' : ''} fica com ★★★ ou mais.${gravarAuto ? ' As estrelas vão direto para as fotos.' : ''}</p>`;
+    <p class="ajuda" style="margin:12px 0 0">A nota vem da beleza da foto inteira (composição, nitidez, luz), por um modelo treinado com notas de pessoas. Cerca de 2 s por foto. Foto muito ruim fica sem estrela (provável descarte). Espécie rara no estado${lerLS('bemtevi.primeiroRegistro', false) ? ' ou 1º registro' : ''} fica com ★★★ ou mais.${gravarAuto ? ' As estrelas vão direto para as fotos.' : ''}</p>`;
   const resp = perguntar('⭐ Classificar', html, 'Classificar');
   const todas = $('clTodas'), caixas = [...document.querySelectorAll('#clNiveis input:not(:disabled)')];
   const marcarTodas = () => { const k = caixas.filter(i => i.checked).length; todas.checked = k === caixas.length && k > 0; todas.indeterminate = k > 0 && k < caixas.length; };
@@ -4358,10 +4358,12 @@ async function salvarPadraoInfo() {
 ['cfgAutor', 'cfgCopy', 'cfgAutorLigado'].forEach(id => $(id).addEventListener('change', salvarPadraoInfo));
 /* ⚙ Módulos: lista com os instalados (✓) e "Adicionar" nos outros (baixa os dados do grupo) */
 let timerMod = null;
+const moduloExtra = k => ((C && C.extras) || []).some(m => m.chave === k && m.instalado);  // ex.: 'estrelas'
 function desenharModulos(est) {
-  const mods = (est && est.modulos) || (C && C.modulos) || [];
+  if (est && est.extras && C) C.extras = est.extras;
+  const mods = [...((est && est.modulos) || (C && C.modulos) || []), ...((est && est.extras) || (C && C.extras) || [])];
   const rodando = est && est.rodando, fila = (est && est.fila) || [];
-  $('cfgModulos').innerHTML = mods.map(m => `<div class="cfg-mod"><span>${m.icone} ${esc(m.nome)}</span>` +
+  $('cfgModulos').innerHTML = mods.map(m => `<div class="cfg-mod"><span${m.dica ? ` title="${esc(m.dica)}"` : ''}>${m.icone} ${esc(m.nome)}${m.tamanho && !m.instalado ? ` <span class="sub">(${m.tamanho})</span>` : ''}</span>` +
     (m.instalado ? '<span class="ok-mod">✓ instalado</span>'
       : rodando === m.chave ? '<span class="sub">Baixando…</span>'
       : fila.includes(m.chave) ? `<span class="sub">Na fila (${fila.indexOf(m.chave) + 1}) <button class="bt bt-peq" type="button" data-tirar="${m.chave}" title="Tirar da fila">✕</button></span>`
@@ -4374,12 +4376,12 @@ function acompanharModulos() {
   if (timerMod) return;
   timerMod = setInterval(async () => {
     const st = await api('/api/modulo', { acao: 'estado' });
-    if (C) C.modulos = st.modulos;
+    if (C) { C.modulos = st.modulos; C.extras = st.extras; }
     if ($('dlgConfig').open) desenharModulos(st);
     if (st.feitos !== modFeitos) { modFeitos = st.feitos; lerModulos(); mostrarAbasReino(); }
     if (!st.rodando) {
       clearInterval(timerMod); timerMod = null;
-      if (!st.erro) msg('Módulos prontos. Eles já aparecem em “O que procurar”.', 'ok');
+      if (!st.erro) msg('Módulos prontos.', 'ok');
     }
   }, 1500);
 }

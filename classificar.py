@@ -1,7 +1,13 @@
 """
 Bem-te-vi: estrelas automáticas ("⭐ Classificar…" no botão direito da pasta).
 
-A nota de cada foto vem da QUALIDADE do assunto marcado (hoje, a ave principal; sem marcação, a foto
+MÓDULO "Estrelas automáticas" (⚙ → Adicionar módulo; ~1,7 GB): a nota vem de um modelo de "beleza da
+foto" (aesthetic-predictor-v2-5, AGPL-3.0: uma cabeça pequena sobre o SigLIP so400m do Google, Apache
+2.0), olhando a FOTO INTEIRA (a prévia do catálogo). Num teste cego com as notas do autor, bateu bem
+melhor que a conta antiga. A nota (cerca de 1 a 10) vira estrelas por LIMITES_BELEZA. Sem o módulo,
+"⭐ Classificar…" não aparece. A conta antiga (abaixo) fica no código, sem uso na tela.
+
+Conta antiga: a nota de cada foto vem da QUALIDADE do assunto marcado (hoje, a ave principal; sem marcação, a foto
 inteira), medida na imagem que o catálogo já tem (recorte da ave ou prévia), sem abrir o RAW:
 - nitidez: energia dos detalhes finos (Laplaciano) nos trechos mais nítidos do assunto, num tamanho
   padrão (assunto pequeno, ampliado, perde nitidez: conta também o tamanho);
@@ -26,6 +32,76 @@ from pathlib import Path
 import numpy as np
 
 import catalogo
+
+# ---------------------------------------------------------------- beleza da foto (módulo)
+PASTA_BELEZA = Path(__file__).parent / "dados_estrelas"
+REPO_SIGLIP = "timm/vit_so400m_patch14_siglip_384.webli"  # só a parte de imagem do SigLIP (1,7 GB)
+URL_CABECA = "https://github.com/discus0434/aesthetic-predictor-v2-5/raw/main/models/aesthetic_predictor_v2_5.pth"
+ARQ_SIGLIP = PASTA_BELEZA / "model.safetensors"
+ARQ_CABECA = PASTA_BELEZA / "aesthetic_predictor_v2_5.pth"
+# Nota do modelo -> 1 a 5 estrelas (abaixo do 1º = 0, provável descarte). Calibrado com 40 fotos que o
+# autor classificou às cegas: 20 iguais, 35 com no máximo 1 estrela de diferença.
+LIMITES_BELEZA = [3.5, 4.5, 4.7, 5.4, 6.1]
+_BELEZA: dict = {}
+
+
+def beleza_instalada() -> bool:
+    return ARQ_SIGLIP.exists() and ARQ_CABECA.exists()
+
+
+def preparar_beleza() -> None:
+    """Baixa o modelo (uma vez só): o SigLIP do Hugging Face e a cabeça de 2,5 MB do GitHub do autor."""
+    import urllib.request
+
+    from huggingface_hub import hf_hub_download
+
+    PASTA_BELEZA.mkdir(parents=True, exist_ok=True)
+    if not ARQ_SIGLIP.exists():
+        print("Baixando o modelo de beleza da foto (1,7 GB, uma vez só)...", flush=True)
+        hf_hub_download(REPO_SIGLIP, "model.safetensors", local_dir=PASTA_BELEZA,
+                        revision="b6a8abdb7fbca2e68e04e5aa9f814b136e7d6e49")  # versão fixa (a testada)
+    if not ARQ_CABECA.exists():
+        tmp = ARQ_CABECA.with_suffix(".parcial")
+        urllib.request.urlretrieve(URL_CABECA, tmp)
+        tmp.replace(ARQ_CABECA)
+
+
+def _modelo_beleza():
+    """(SigLIP, cabeça), carregados uma vez (cerca de 10 s)."""
+    if "m" not in _BELEZA:
+        import timm
+        import torch
+        from safetensors.torch import load_file
+
+        m = timm.create_model(REPO_SIGLIP.split("/")[1], pretrained=False, num_classes=0)
+        faltam = m.load_state_dict(load_file(str(ARQ_SIGLIP)), strict=False).missing_keys
+        if faltam:
+            raise RuntimeError(f"modelo de beleza incompleto ({len(faltam)} partes faltando)")
+        m.eval()
+        cab = torch.nn.Sequential(torch.nn.Linear(1152, 1024), torch.nn.Dropout(0.5), torch.nn.Linear(1024, 128),
+                                  torch.nn.Dropout(0.5), torch.nn.Linear(128, 64), torch.nn.Dropout(0.5),
+                                  torch.nn.Linear(64, 16), torch.nn.Dropout(0.2), torch.nn.Linear(16, 1))
+        sd = torch.load(ARQ_CABECA, map_location="cpu", weights_only=True)
+        cab.load_state_dict({k.replace("scoring_head.", ""): v for k, v in sd.items()})
+        cab.eval()
+        torch.set_num_threads(os.cpu_count() or 4)
+        _BELEZA["m"] = (m, cab)
+    return _BELEZA["m"]
+
+
+def nota_beleza(img) -> float:
+    """Nota de beleza da foto inteira (cerca de 1 a 10; ~1,8 s por foto no processador)."""
+    import torch
+    from PIL import Image
+
+    m, cab = _modelo_beleza()
+    im = img.convert("RGB").resize((384, 384), Image.BICUBIC)  # como o SiglipImageProcessor
+    x = torch.from_numpy(np.asarray(im, dtype=np.float32) / 255.0).permute(2, 0, 1)[None]
+    x = (x - 0.5) / 0.5
+    with torch.inference_mode():
+        e = m(x)
+        e = e / e.norm(dim=-1, keepdim=True)
+        return float(cab(e).squeeze())
 
 LADO = 512  # tamanho padrão do assunto para medir a nitidez
 MARGEM = 0.15  # folga que o recorte da ave tem de cada lado (identificar.recortar_aves)

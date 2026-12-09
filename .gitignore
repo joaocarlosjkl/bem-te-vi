@@ -5,6 +5,7 @@ __pycache__/
 *.tmp
 dados/
 dados_grupos/
+dados_estrelas/
 # Instalador montado e o que ele baixa/gera ao instalar
 build/
 python/

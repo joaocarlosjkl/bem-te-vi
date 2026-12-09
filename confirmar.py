@@ -355,6 +355,15 @@ def modulos() -> list[dict]:
              "instalado": k == "aves" or (k in inst and tem_detector)} for k, g in GRUPOS.items()]
 
 
+def modulos_extras() -> list[dict]:
+    """Módulos que não são grupos de seres vivos (não entram em "O que procurar")."""
+    import classificar
+
+    return [{"chave": "estrelas", "nome": "Estrelas automáticas", "icone": "⭐", "tamanho": "1,7 GB",
+             "dica": "⭐ Classificar… no botão direito da pasta: estrelas pela beleza da foto",
+             "instalado": classificar.beleza_instalada()}]
+
+
 def modulos_instalados() -> set[str]:
     return {m["chave"] for m in modulos() if m["instalado"]}
 
@@ -1103,7 +1112,8 @@ class Pasta:
             return [], {}
         atuais = self.niveis_de_estrelas()
         est = self.estado()
-        limites = cl.limites_aprendidos()
+        beleza = cl.beleza_instalada()  # módulo Estrelas automáticas: beleza da foto inteira
+        limites = cl.LIMITES_BELEZA if beleza else cl.limites_aprendidos()
         agora = datetime.now().isoformat(timespec="seconds")
         novas = {}
         for f in est["fotos"]:
@@ -1115,8 +1125,14 @@ class Pasta:
             aves = f.get("aves") or []
             ave = aves[0] if aves and aves[0].get("caixa") else None  # sem marcação: a foto inteira
             try:
-                r = cl.assunto(self.saida, f, ave)
-                q = cl.nota_qualidade(cl.medir(r[0], r[1]), r[2]) if r else None
+                if beleza:
+                    from PIL import Image
+
+                    prev = self.saida / (f.get("previa") or "")
+                    q = cl.nota_beleza(Image.open(prev)) if f.get("previa") and prev.exists() else None
+                else:
+                    r = cl.assunto(self.saida, f, ave)
+                    q = cl.nota_qualidade(cl.medir(r[0], r[1]), r[2]) if r else None
             except Exception:  # noqa: BLE001 — imagem estragada: fica sem nota
                 q = None
             if avancar:
@@ -1716,7 +1732,7 @@ class Catalogo:
     def info(self):
         return {"raizes": catalogo.raizes(self.config), "atual": self.atual.pasta if self.atual else None,
                 "job": self.estado_job(), "versao": VERSAO, "montagem": atualizar.data_legivel(atualizar.montagem()), "ultimo_local": self.config.get("ultimo_local"), "ultimos_locais": self.config.get("ultimos_locais", []),
-                "modulos": modulos(), "ultimos_grupos": self.config.get("ultimos_grupos") or ["aves"],
+                "modulos": modulos(), "extras": modulos_extras(), "ultimos_grupos": self.config.get("ultimos_grupos") or ["aves"],
                 "ultimo_texto_renomear": self.config.get("ultimo_texto_renomear", ""),
                 "desmembradas": self._desmembradas()}
 
@@ -2592,14 +2608,15 @@ class Catalogo:
         {"acao": "estado"} só devolve a situação."""
         M = self.MODULO
         estado = lambda: {"ok": True, "rodando": M["rodando"], "fila": list(M["fila"]), "erro": M["erro"],
-                          "feitos": len(M["feitos"]), "modulos": modulos()}
+                          "feitos": len(M["feitos"]), "modulos": modulos(), "extras": modulos_extras()}
         acao = d.get("acao")
         if acao not in ("adicionar", "tirar"):
             return estado()
         from grupos import GRUPOS
 
         g = d.get("chave")
-        if g not in GRUPOS or g == "aves":
+        extras = {m["chave"]: m for m in modulos_extras()}
+        if (g not in GRUPOS and g not in extras) or g == "aves":
             return {"ok": False, "erro": "módulo desconhecido"}
         with self.TRAVA_MODULO:
             if acao == "tirar":
@@ -2614,6 +2631,15 @@ class Catalogo:
             M.update(rodando=g, erro=None)
 
         def preparar(g):
+            if g in extras:  # Estrelas automáticas: o modelo de beleza da foto
+                try:
+                    import classificar
+
+                    classificar.preparar_beleza()
+                    M["feitos"].append(g)
+                except Exception as e:
+                    M["erro"] = f"{extras[g]['nome']}: {e}"
+                return
             try:
                 import bioclip_grupos
 

@@ -9,8 +9,8 @@ Você só confirma: um clique (ou `Enter`) por foto, ou uma sequência inteira d
 
 > **Versão 2 Beta (de teste).** Instala ao lado da versão 1, com catálogo próprio, e traz:
 > outros grupos além das aves (mamíferos, répteis, anfíbios, peixes, insetos, aracnídeos, plantas,
-> fungos), como módulos que você adiciona em ⚙ Configurações; estrelas automáticas pela qualidade
-> da foto (botão direito na pasta → Classificar); e a espécie gravada pelo Bem-te-vi volta
+> fungos), como módulos que você adiciona em ⚙ Configurações; estrelas automáticas pela beleza
+> da foto (módulo em ⚙; botão direito na pasta → Classificar); e a espécie gravada pelo Bem-te-vi volta
 > confirmada quando a pasta é aberta de novo. As duas versões gravam nos mesmos `.xmp`:
 > para testar, use pastas de teste ou uma cópia das fotos.
 > A versão estável continua sendo a 1.x: https://github.com/joaocarlosjkl/bem-te-vi/releases/latest
