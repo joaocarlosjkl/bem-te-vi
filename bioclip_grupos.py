@@ -163,7 +163,7 @@ _VETORES: dict = {}  # (arquivo, data) -> (vetores float16, nomes), carregados u
 
 
 # Grupos em que a lista do Brasil não serve de reserva para a do estado: a do Brasil dos peixes é quase toda
-# de peixes do mar (tubarão em Brumadinho, 3º teste do João). Com o estado escolhido, fica a lista dele.
+# de peixes do mar (tubarão sugerido para rio do interior). Com o estado escolhido, fica a lista dele.
 SO_DO_ESTADO = {"peixes"}
 
 

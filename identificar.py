@@ -163,8 +163,8 @@ YOLOE_MODELO = "yoloe-11l-seg-pf.pt"
 # esta certeza do grupo. Medido em 07/12: paisagens e pessoas com verde atrás ficam em 0,3–0,7;
 # planta/fungo/bicho que ocupa a foto, quase sempre acima de 0,8.
 FOTO_INTEIRA_MIN = 0.80
-# Marcação cuja 1ª sugestão tem chance abaixo disto não é mostrada (3º teste do João, 09/12: todas
-# as abaixo de 2% nos outros grupos e de ~20% nas aves eram céu, pedra, galho, teia...).
+# Marcação cuja 1ª sugestão tem chance abaixo disto não é mostrada (nos testes, as
+# abaixo de 2% nos outros grupos e de ~20% nas aves eram céu, pedra, galho, teia...).
 MIN_MARCA_OUTROS = 0.02
 MIN_MARCA_AVE = 0.12
 
@@ -677,8 +677,8 @@ def main(argv=None, checar=None):
             previa.save(pasta_previas / f"{foto.stem}.jpg", quality=85)
             aves = []
             s = {"eh_ave": None, "lista": None, "massa_lista": 0.0, "alerta_fora": None}
-            # Primeiro as sugestões de cada marcação; marcação com certeza muito baixa sai (o João rejeitou
-            # todas no 3º teste: céu, pedra, galho...). Se nada sobrar, a foto fica sem marcação.
+            # Primeiro as sugestões de cada marcação; marcação com certeza muito baixa sai (nos testes eram
+            # céu, pedra, galho...). Se nada sobrar, a foto fica sem marcação.
             calc = []
             for m in marcas:
                 if "p" in m:  # ave: listas do local + memória das confirmações, como sempre

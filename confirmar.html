@@ -297,7 +297,7 @@ main{display:flex;flex-wrap:wrap;gap:24px;padding:24px;flex:1}
 /* Outras aves da foto (não selecionadas): tracejadas, clique na etiqueta para escolher */
 .caixa.outra{border:2px dashed rgba(232,234,236,.7)}
 .caixa.outra span{background:rgba(232,234,236,.85);color:#16181a;font-weight:500}
-/* rejeitada: vermelho bem clarinho (pedido do João, 09/12) */
+/* rejeitada: vermelho bem clarinho */
 .niveis{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin:6px 0 2px}
 .niveis .sub{margin-right:2px}
 .niveis .chip{padding:3px 10px;font-size:12px;gap:4px}
@@ -4021,7 +4021,7 @@ function seguir(texto) {
 }
 
 /* Botão "Confirmar as N aves desta foto": cada ave pendente com a resposta que aparece escolhida para ela
-   (a da ave que está no painel é a escolha atual, se o João clicou noutra sugestão) */
+   (a da ave que está no painel é a escolha atual, se a pessoa clicou noutra sugestão) */
 async function confirmarAvesDaFoto() {
   const f = E.fotos[atual];
   if (!f || modo !== 'uma') return;
