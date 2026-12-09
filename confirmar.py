@@ -1715,7 +1715,7 @@ class Catalogo:
 
     def info(self):
         return {"raizes": catalogo.raizes(self.config), "atual": self.atual.pasta if self.atual else None,
-                "job": self.estado_job(), "versao": VERSAO, "montagem": atualizar.data_legivel(atualizar.montagem()), "ultimo_local": self.config.get("ultimo_local"),
+                "job": self.estado_job(), "versao": VERSAO, "montagem": atualizar.data_legivel(atualizar.montagem()), "ultimo_local": self.config.get("ultimo_local"), "ultimos_locais": self.config.get("ultimos_locais", []),
                 "modulos": modulos(), "ultimos_grupos": self.config.get("ultimos_grupos") or ["aves"],
                 "ultimo_texto_renomear": self.config.get("ultimo_texto_renomear", ""),
                 "desmembradas": self._desmembradas()}
@@ -1976,10 +1976,20 @@ class Catalogo:
                 pastas += bool(novas)
         return caminhos, pastas, proprias
 
-    def lembrar_local(self, texto: str):
-        """O último local escolhido vem preenchido na próxima pasta."""
-        if texto and texto != self.config.get("ultimo_local"):
+    def lembrar_local(self, texto: str, so_recentes: bool = False):
+        """O último local escolhido vem preenchido na próxima pasta; os 5 últimos aparecem como atalhos
+        no seletor de local (como as espécies recentes). `so_recentes`: local de uma foto só (não muda
+        o que vem preenchido)."""
+        texto = (texto or "").strip()
+        if not texto:
+            return
+        rec = [texto] + [x for x in self.config.get("ultimos_locais", []) if x.lower() != texto.lower()]
+        mudou = rec[:5] != self.config.get("ultimos_locais")
+        self.config["ultimos_locais"] = rec[:5]
+        if not so_recentes and texto != self.config.get("ultimo_local"):
             self.config["ultimo_local"] = texto
+            mudou = True
+        if mudou:
             self._salvar()
 
     def raiz(self, d: dict):
@@ -2007,7 +2017,7 @@ class Catalogo:
             return {"ok": False, "erro": "Nenhuma pasta indicada."}
         caminho = catalogo.normalizar(d.get("caminho"))
         if not os.path.isdir(caminho):
-            return {"ok": False, "erro": f"Pasta não encontrada: {caminho}"}
+            return {"ok": False, "erro": catalogo.erro_pasta(caminho), "desconectado": catalogo.disco_desconectado(caminho)}
         self.atual = self._carregar(caminho, bool(d.get("subpastas")))
         self.config["ultima"] = caminho
         self._salvar()
@@ -2183,6 +2193,27 @@ class Catalogo:
                     out[k] += v
         pend = a._pendentes() if isinstance(a, Visao) else len(a._a_gravar())
         return {"ok": True, **out, "pendentes_gravar": pend}
+
+    def reconectar_disco(self, d: dict):
+        """Disco religado com outra letra: a pasta {"velho"} (que não está mais lá) agora está em {"novo"}
+        (mesmo caminho, outra letra). Leva junto tudo o que o Bem-te-vi sabe dela (catalogo.migrar_dados)."""
+        velho = catalogo.normalizar(d.get("velho") or "")
+        novo = catalogo.normalizar(d.get("novo") or "")
+        if not d.get("velho") or not d.get("novo") or not os.path.isdir(novo):
+            return {"ok": False, "erro": "Pasta não encontrada. Aperte F5 para atualizar."}
+        if os.path.isdir(velho):
+            return {"ok": False, "erro": "A pasta continua no disco de antes; nada a reconectar."}
+        if os.path.splitdrive(velho)[1].lower() != os.path.splitdrive(novo)[1].lower():
+            return {"ok": False, "erro": "Só dá para reconectar a mesma pasta em outro disco."}
+        with TRAVA:
+            ocupada = lambda x: catalogo.trocar_prefixo(x, velho, novo) != x
+            if (self.job and self.job["rodando"] and ocupada(self.job["pasta"])) or any(ocupada(x["pasta"]) for x in self.fila):
+                return {"ok": False, "erro": "Esta pasta está na fila de identificação. Tire da fila antes."}
+        catalogo.migrar_dados(velho, novo)
+        self.config = catalogo.ler_config()
+        if self.atual and catalogo.trocar_prefixo(self.atual.pasta, velho, novo) != self.atual.pasta:
+            self.atual = None
+        return {"ok": True, "velho": velho, "novo": novo}
 
     def mudar_pasta(self, d: dict):
         """Renomeia ({"caminho", "nome"}) ou move ({"caminho", "para": pasta de destino}) uma pasta de fotos.
@@ -2383,11 +2414,41 @@ class Catalogo:
 
     # ---- Identificação (roda o identificar.py em segundo plano) ----
 
+    @staticmethod
+    def subpastas_a_identificar(pasta: str) -> list[dict]:
+        """Subpastas (em qualquer nível) com fotos soltas e ainda não identificadas, na ordem do nome.
+        Ficam de fora as Descartadas, as ocultas e as de sistema."""
+        out, base = [], os.path.normcase(os.path.abspath(pasta))
+        for raiz, dirs, arqs in os.walk(pasta):
+            dirs[:] = sorted((x for x in dirs if not x.startswith(".") and x.lower() not in catalogo.NAO_JUNTAR),
+                             key=str.lower)
+            if os.path.normcase(os.path.abspath(raiz)) == base:
+                continue
+            n = sum(1 for a in arqs if catalogo.eh_foto(a))
+            if n and not (catalogo.pasta_dados(raiz) / "resultados.json").exists():
+                out.append({"caminho": catalogo.normalizar(raiz), "nome": os.path.relpath(raiz, pasta), "fotos": n})
+        return out
+
     def identificar(self, d: dict):
-        """Identifica uma pasta; se já houver uma rodando, entra na FILA (uma de cada vez, na ordem)."""
+        """Identifica uma pasta; se já houver uma rodando, entra na FILA (uma de cada vez, na ordem).
+        Com "subpastas": também cada subpasta ainda não identificada (cada uma entra na fila, com o
+        local dela ou o herdado da pasta de cima)."""
         pasta = catalogo.normalizar(d.get("caminho") or "")
         if not os.path.isdir(pasta):
-            return {"ok": False, "erro": f"Pasta não encontrada: {pasta}"}
+            return {"ok": False, "erro": catalogo.erro_pasta(pasta)}
+        if d.get("subpastas") and not d.get("so") and not d.get("novas") and not d.get("acrescentar"):
+            subs = self.subpastas_a_identificar(pasta)
+            r = {"ok": True}
+            if catalogo.fotos_da_pasta(pasta) and not (catalogo.pasta_dados(pasta) / "resultados.json").exists():
+                r = self.identificar({**d, "subpastas": False})
+                if not r.get("ok"):
+                    return r
+            elif not subs:
+                return {"ok": False, "erro": "Nenhuma subpasta com fotos para identificar."}
+            n = 0
+            for x in subs:
+                n += bool(self.identificar({"caminho": x["caminho"], "grupos": d.get("grupos")}).get("ok"))
+            return {**r, "ok": True, "subpastas": n, "na_fila": len(self.fila), "job": self.estado_job()}
         local = (d.get("local") or "").strip()
         if not local and not d.get("so") and not d.get("novas"):  # local escolhido no botão direito (pasta ainda sem identificar)
             local = (Pasta(pasta, self.tax).local_manual or {}).get("rotulo") or ""
@@ -2812,8 +2873,12 @@ def criar_handler(app: Catalogo):
                     "/api/gravar": lambda: self._pasta().gravar(d),
                     "/api/gravar_auto": lambda: app.gravar_auto(d),
                     "/api/classificar": lambda: app.classificar(d),
-                    "/api/local_foto": lambda: self._pasta().definir_local_foto(d),
+                    "/api/local_foto": lambda: (app.lembrar_local(d.get("texto"), so_recentes=True),
+                                                self._pasta().definir_local_foto(d))[1],
                     "/api/local": lambda: app.definir_local(d),
+                    "/api/reconectar_disco": lambda: app.reconectar_disco(d),
+                    "/api/subpastas_a_identificar": lambda: {"ok": True, "subpastas": app.subpastas_a_identificar(
+                        catalogo.normalizar(d.get("caminho") or ""))},
                     "/api/estrelas": lambda: self._pasta().definir_estrelas(d),
                     "/api/ave_manual": lambda: self._pasta().ave_manual(d),
                     "/api/conferir": lambda: self._pasta().marcar_conferir(d),
