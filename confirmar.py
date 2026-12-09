@@ -2528,17 +2528,61 @@ class Catalogo:
             self.fila = [p for p in self.fila if not (p["pasta"].lower() == alvo and p["so"] == d.get("so"))]
         return {"ok": True, "job": self.estado_job()}
 
+    # O reconhecimento roda num processo à parte que fica aberto enquanto houver pastas na fila
+    # (os modelos carregam uma vez só). Com "Manter o reconhecimento na memória" (⚙), ele continua
+    # aberto depois da fila, até fechar o programa; desligado, fecha no fim da fila e libera a memória.
+    res_proc = None
+
+    def manter_modelos(self, d: dict) -> dict:
+        if "ligado" in d:
+            self.config["manter_modelos"] = bool(d["ligado"])
+            with TRAVA:
+                catalogo.salvar_config(self.config)
+                if not d["ligado"] and not (self.job and self.job["rodando"]):
+                    self._fechar_residente()
+        p = self.res_proc
+        return {"ok": True, "ligado": bool(self.config.get("manter_modelos")),
+                "carregado": bool(p and p.poll() is None)}
+
+    def _fechar_residente(self):
+        p, self.res_proc = self.res_proc, None
+        if p and p.poll() is None:
+            try:
+                p.stdin.write("sair\n")
+                p.stdin.flush()
+            except OSError:
+                pass
+
+    def _residente(self):
+        p = self.res_proc
+        if p and p.poll() is None:
+            return p
+        env = dict(os.environ, PYTHONIOENCODING="utf-8", HF_HUB_DISABLE_SYMLINKS_WARNING="1")
+        # stdin = pastas pedidas + pausar/continuar; se esta tela fechar, ele acaba e o processo também
+        p = subprocess.Popen([sys.executable, "-u", "-W", "ignore", str(AQUI / "identificar.py"), "--residente"],
+                             cwd=AQUI, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        self.res_proc = p
+        threading.Thread(target=self._acompanhar, args=(p,), daemon=True).start()
+        return p
+
     def _iniciar(self, pedido: dict):
         pasta, so, cmd = pedido["pasta"], pedido["so"], pedido["cmd"]
-        env = dict(os.environ, PYTHONIOENCODING="utf-8", HF_HUB_DISABLE_SYMLINKS_WARNING="1")
-        # stdin é o canal de pausar/continuar; se esta tela fechar, ele acaba e a identificação para
-        proc = subprocess.Popen(cmd, cwd=AQUI, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
-                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        self.job = {"pasta": pasta, "rodando": True, "feitas": 0, "total": 0, "fase": "Começando...",
+        linha = json.dumps({"args": cmd[5:]}, ensure_ascii=False) + "\n"  # [python, -u, -W, ignore, identificar.py, ...]
+        carregado = bool(self.res_proc and self.res_proc.poll() is None)
+        for _ in range(2):  # processo que morreu sem avisar: abre outro e tenta de novo
+            proc = self._residente()
+            try:
+                proc.stdin.write(linha)
+                proc.stdin.flush()
+                break
+            except OSError:
+                self.res_proc, carregado = None, False
+        self.job = {"pasta": pasta, "rodando": True, "feitas": 0, "total": 0,
+                    "fase": "Começando..." if carregado else "Carregando o reconhecimento na memória...",
                     "ultimas": [], "ok": None, "inicio": time.time(), "proc": proc, "so": so,
                     "pausado": False, "pausa_desde": None, "pausa_total": 0.0}
-        threading.Thread(target=self._acompanhar, args=(proc, self.job), daemon=True).start()
 
     def pausar(self, d: dict):
         """Pausa (d["pausar"]=True) ou continua a identificação em andamento.
@@ -2562,10 +2606,15 @@ class Catalogo:
             j["pausado"] = quer
         return {"ok": True, "job": self.estado_job()}
 
-    def _acompanhar(self, proc, job):
+    def _acompanhar(self, proc):
+        """Lê o processo do reconhecimento: progresso da pasta atual e o fim de cada uma."""
         for linha in proc.stdout:
             linha = linha.rstrip()
-            if not linha:
+            job = self.job if self.job and self.job["rodando"] and self.job["proc"] is proc else None
+            if not linha or not job:
+                continue
+            if linha.startswith("@@FIM"):
+                self._terminar(job, linha.split()[-1] == "0")
                 continue
             job["ultimas"] = (job["ultimas"] + [linha])[-30:]
             m = re.match(r"^\[(\d+)/(\d+)\]", linha)
@@ -2574,7 +2623,15 @@ class Catalogo:
                 job["fase"] = "Identificando as fotos"
             elif not job["total"]:
                 job["fase"] = linha[:200]
-        job["ok"] = proc.wait() == 0
+        proc.wait()
+        if self.res_proc is proc:
+            self.res_proc = None
+        job = self.job
+        if job and job["rodando"] and job["proc"] is proc:  # fechou no meio de uma pasta
+            self._terminar(job, False)
+
+    def _terminar(self, job, ok: bool):
+        job["ok"] = ok
         job["rodando"] = False
         if job["pausado"]:
             job["pausa_total"] += time.time() - job["pausa_desde"]
@@ -2597,6 +2654,9 @@ class Catalogo:
                 if os.path.isdir(pedido["pasta"]):
                     self._iniciar(pedido)
                     break
+            else:  # fila acabou: sem "Manter na memória", fecha o reconhecimento e libera a memória
+                if not self.config.get("manter_modelos"):
+                    self._fechar_residente()
 
     # ---- Módulos (grupos de seres vivos): ⚙ Configurações > Adicionar módulo ----
     MODULO = {"rodando": None, "erro": None, "feitos": [], "fila": []}
@@ -2911,6 +2971,7 @@ def criar_handler(app: Catalogo):
                     "/api/info_fotos": lambda: app.info_fotos(d),
                     "/api/info_definir": lambda: app.definir_info(d),
                     "/api/info_padrao": lambda: app.info_padrao(d),
+                    "/api/manter_modelos": lambda: app.manter_modelos(d),
                     "/api/separar_midias": lambda: app.separar_midias(d),
                     "/api/explorer": lambda: app.abrir_explorer(d),
                     "/api/buscar_fotos": lambda: app.buscar(d),

@@ -867,6 +867,12 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     <div class="ajuda" id="cfgModInfo" style="margin-top:6px"></div>
   </div>
   <div class="cfg-grupo" style="margin-top:12px">
+    <b>Memória do computador</b>
+    <div class="cfg-opcoes"><label><input type="checkbox" id="cfgManter"> Manter o reconhecimento na memória</label></div>
+    <div class="ajuda" style="margin-top:6px">A identificação começa mais rápido, a partir da 2ª pasta. Ocupa de 2,5 GB (só aves) a 4,5 GB (todos os grupos) enquanto o programa estiver aberto. Desligado: a memória é liberada quando terminam as pastas da fila.</div>
+    <div class="ajuda" id="cfgManterInfo" style="margin-top:4px"></div>
+  </div>
+  <div class="cfg-grupo" style="margin-top:12px">
     <b>Ao abrir o programa</b>
     <div class="cfg-opcoes"><label><input type="checkbox" id="cfgBoasVindas"> Mostrar a tela de boas-vindas</label></div>
   </div>
@@ -4349,6 +4355,7 @@ $('btConfig').onclick = () => {
   desenharCopia();
   api('/api/info_padrao', {}).then(r => { $('cfgAutor').value = r.autor || ''; $('cfgCopy').value = r.copyright || ''; $('cfgAutorLigado').checked = r.ligado !== false; });
   desenharModulos();
+  api('/api/manter_modelos', {}).then(desenharManter);
   api('/api/modulo', { acao: 'estado' }).then(st => { desenharModulos(st); if (st.rodando) acompanharModulos(); });
 };
 async function salvarPadraoInfo() {
@@ -4356,6 +4363,11 @@ async function salvarPadraoInfo() {
   if (ladoAtual === 'info') mostrarInfo();
 }
 ['cfgAutor', 'cfgCopy', 'cfgAutorLigado'].forEach(id => $(id).addEventListener('change', salvarPadraoInfo));
+function desenharManter(r) {
+  $('cfgManter').checked = !!r.ligado;
+  $('cfgManterInfo').textContent = r.carregado ? 'Agora: carregado na memória.' : '';
+}
+$('cfgManter').addEventListener('change', e => api('/api/manter_modelos', { ligado: e.target.checked }).then(desenharManter));
 /* ⚙ Módulos: lista com os instalados (✓) e "Adicionar" nos outros (baixa os dados do grupo) */
 let timerMod = null;
 const moduloExtra = k => ((C && C.extras) || []).some(m => m.chave === k && m.instalado);  // ex.: 'estrelas'

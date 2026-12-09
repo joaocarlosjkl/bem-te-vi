@@ -159,6 +159,9 @@ def buscar(q: str, limite: int = 10) -> list[dict]:
     return out
 
 
+_VETORES: dict = {}  # (arquivo, data) -> (vetores float16, nomes), carregados uma vez por processo
+
+
 class Classificador:
     """Sugere a espécie entre os grupos escolhidos, com o mesmo modelo BioCLIP das aves.
 
@@ -186,8 +189,12 @@ class Classificador:
             if not (arq_emb.exists() and arq_nomes.exists()):
                 continue
             self.grupos.append(g)
-            self.mats.append(torch.from_numpy(np.load(arq_emb).astype(np.float16)))
-            n = json.loads(arq_nomes.read_text(encoding="utf-8"))["nomes"]
+            chave = (str(arq_emb), arq_emb.stat().st_mtime)  # guardado: o processo residente reaproveita
+            if chave not in _VETORES:
+                _VETORES[chave] = (torch.from_numpy(np.load(arq_emb).astype(np.float16)),
+                                   json.loads(arq_nomes.read_text(encoding="utf-8"))["nomes"])
+            mat, n = _VETORES[chave]
+            self.mats.append(mat)
             self.nomes += n
             self.grupo_de += [g] * len(n)
         self.escala = float(clf.model.logit_scale.detach().exp())

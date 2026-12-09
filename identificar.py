@@ -34,6 +34,19 @@ import os
 if (Path(__file__).parent / "python").is_dir():
     os.environ.setdefault("HF_HOME", str(Path(__file__).parent / "modelos"))
 
+
+def _modelo_ja_baixado() -> bool:
+    """O BioCLIP já está no cache do huggingface (então não precisa perguntar nada à internet)."""
+    hub = os.environ.get("HF_HUB_CACHE") or os.path.join(
+        os.environ.get("HF_HOME") or os.path.join(Path.home(), ".cache", "huggingface"), "hub")
+    return any((Path(hub) / "models--imageomics--bioclip-2" / "snapshots").glob("*/*"))
+
+
+# Modelo já baixado: funciona sem internet e não perde tempo conferindo versão no site do modelo.
+# Tem que vir antes de qualquer import do huggingface (ele lê isso ao ser importado).
+if _modelo_ja_baixado():
+    os.environ.setdefault("HF_HUB_OFFLINE", "1")
+
 from PIL import Image
 
 # O ultralytics instala pacotes sozinho quando acha que falta algum: aqui nunca (o ambiente é o do programa)
@@ -150,6 +163,36 @@ YOLOE_MODELO = "yoloe-11l-seg-pf.pt"
 # esta certeza do grupo. Medido em 07/12: paisagens e pessoas com verde atrás ficam em 0,3–0,7;
 # planta/fungo/bicho que ocupa a foto, quase sempre acima de 0,8.
 FOTO_INTEIRA_MIN = 0.80
+
+# Modelos já carregados neste processo. No modo residente (--residente) o processo fica aberto entre
+# uma pasta e outra, e as pastas seguintes não carregam tudo de novo.
+_MODELOS: dict = {}
+
+
+def _modelo(chave, fazer):
+    if chave not in _MODELOS:
+        _MODELOS[chave] = fazer()
+    return _MODELOS[chave]
+
+
+def _yolo(classe, arq: str):
+    """YOLO/YOLOE já carregado ou carregado agora. O pybioclip liga TORCH_FORCE_WEIGHTS_ONLY_LOAD ao ser
+    importado, e isso impede o torch de abrir o arquivo do Ultralytics: no modo residente o bioclip pode
+    já estar importado (pasta anterior), então a variável sai enquanto o detector carrega."""
+    def fazer():
+        antes = os.environ.pop("TORCH_FORCE_WEIGHTS_ONLY_LOAD", None)
+        try:
+            return classe(arq)
+        finally:
+            if antes is not None:
+                os.environ["TORCH_FORCE_WEIGHTS_ONLY_LOAD"] = antes
+    return _modelo((classe.__name__, arq), fazer)
+
+
+def _bioclip():
+    from bioclip_aves import classificador
+
+    return _modelo("bioclip", classificador)
 
 
 def detectar_outros(detector, img: Image.Image, ids: list[int], aves: list, conf_min: float = 0.25,
@@ -303,8 +346,9 @@ def escolher_local(args, fotos: list[Path], locais_gps: list[dict]) -> dict | No
     return None
 
 
-def controle_pela_tela():
+def controle_pela_tela(trabalhos=None):
     """Pausar/continuar pedidos pela tela do Bem-te-vi (linhas "pausar"/"continuar" no stdin).
+    `trabalhos` (modo residente): fila que recebe cada pasta pedida (linha JSON) e None quando o stdin acaba.
 
     Devolve uma função para chamar antes de cada foto: espera enquanto estiver pausado.
     Se a tela fechar, o stdin acaba e a identificação para (não fica um processo perdido).
@@ -336,8 +380,17 @@ def controle_pela_tela():
                 rodar.clear()
             elif c == "continuar":
                 rodar.set()
+            elif trabalhos is not None and c.startswith("{"):
+                try:
+                    trabalhos.put(json.loads(c))
+                except ValueError:
+                    print(f"Pedido inválido: {c[:80]}", flush=True)
+            elif trabalhos is not None and c == "sair":
+                break
         fim.set()
         rodar.set()
+        if trabalhos is not None:
+            trabalhos.put(None)
 
     threading.Thread(target=ler, daemon=True).start()
 
@@ -350,10 +403,45 @@ def controle_pela_tela():
         if fim.is_set():
             sys.exit("A tela do Bem-te-vi foi fechada: identificação interrompida.")
 
+    checar.rodar, checar.fim = rodar, fim
     return checar
 
 
-def main():
+FIM_RESIDENTE = "@@FIM"  # linha que o modo residente escreve ao terminar cada pasta: "@@FIM 0" (ok) ou "@@FIM 1"
+
+
+def residente():
+    """Fica aberto esperando pastas pelo stdin (uma linha JSON por pasta: {"args": [...]}, os mesmos
+    argumentos da linha de comando). Os modelos carregam na 1ª pasta e ficam na memória para as próximas.
+    "sair" ou o fim do stdin (a tela fechou) encerram o processo e liberam a memória."""
+    import gc
+    import queue
+    import traceback
+
+    trabalhos = queue.Queue()
+    checar = controle_pela_tela(trabalhos)
+    while True:
+        pedido = trabalhos.get()
+        if pedido is None:
+            break
+        checar.rodar.set()  # pausa não passa de uma pasta para a outra
+        erro = 0
+        try:
+            main(pedido["args"], checar)
+        except SystemExit as e:
+            if e.code not in (None, 0):
+                print(e.code if isinstance(e.code, str) else f"Erro {e.code}", flush=True)
+                erro = 1
+        except Exception:
+            traceback.print_exc(file=sys.stdout)
+            erro = 1
+        print(f"{FIM_RESIDENTE} {erro}", flush=True)
+        gc.collect()
+        if checar.fim.is_set():
+            break
+
+
+def main(argv=None, checar=None):
     ap = argparse.ArgumentParser(description="Sugere a espécie de ave em cada foto de uma pasta.")
     ap.add_argument("pasta", type=Path, nargs="?", help="pasta com as fotos (se faltar, pergunta)")
     ap.add_argument("--saida", type=Path, default=None,
@@ -399,8 +487,8 @@ def main():
                     help="o que procurar, separado por vírgula (ex.: aves,mamiferos,plantas); padrão: aves")
     ap.add_argument("--controle", action="store_true",
                     help="aceitar pausar/continuar pelo stdin (usado pela tela do Bem-te-vi)")
-    args = ap.parse_args()
-    checar_pausa = controle_pela_tela() if args.controle else (lambda: None)
+    args = ap.parse_args(argv)
+    checar_pausa = checar or (controle_pela_tela() if args.controle else (lambda: None))
     import metadados
 
     args.seg_seq = metadados.SEG_MAX if args.seg_seq is None else args.seg_seq
@@ -465,7 +553,7 @@ def main():
     from localidade import carregar_lista
     from taxonomia import Taxonomia
 
-    tax = Taxonomia()
+    tax = _modelo("taxonomia", Taxonomia)
     listas = []
     if local:
         listas.append((local["uf"], carregar_lista(local["uf"], args.min_registros)))
@@ -477,7 +565,7 @@ def main():
     # O YOLO tem que carregar ANTES de importar o bioclip: o pybioclip liga
     # TORCH_FORCE_WEIGHTS_ONLY_LOAD=true ao ser importado, e isso impede o torch
     # de abrir o checkpoint do Ultralytics.
-    detector = YOLO(args.yolo)
+    detector = _yolo(YOLO, args.yolo)
     from grupos import GRUPOS, ROTULOS_DETECTOR
 
     grupos_pedidos = [g.strip() for g in args.grupos.split(",") if g.strip() in GRUPOS] or ["aves"]
@@ -489,11 +577,9 @@ def main():
     if outros:
         from ultralytics import YOLOE
 
-        detector_outros = YOLOE(str(Path(__file__).parent / YOLOE_MODELO))
+        detector_outros = _yolo(YOLOE, str(Path(__file__).parent / YOLOE_MODELO))
         ids_outros = [i for i, n in detector_outros.names.items() if ROTULOS_DETECTOR.get(n) in outros + ["aves"]]
-    from bioclip_aves import classificador
-
-    sugestor = Sugestor(classificador(),  # BioCLIP 2 só com as aves (ver bioclip_aves.py)
+    sugestor = Sugestor(_bioclip(),  # BioCLIP 2 só com as aves (ver bioclip_aves.py)
                         listas, args.limiar_lista, args.conf_fora)
     geral = bioclip_grupos.Classificador(sugestor.clf, (["aves"] if com_aves else []) + outros,
                                          local["uf"] if local else None, args.limiar_lista,
@@ -794,12 +880,10 @@ def acrescentar_grupos(args, checar_pausa):
     print("Preparando o reconhecimento (pode demorar um pouco, aguarde)...")
     from ultralytics import YOLOE
 
-    detector = YOLOE(str(Path(__file__).parent / YOLOE_MODELO))  # antes do bioclip (ver main)
+    detector = _yolo(YOLOE, str(Path(__file__).parent / YOLOE_MODELO))  # antes do bioclip (ver main)
     ids = [i for i, n in detector.names.items() if ROTULOS_DETECTOR.get(n) in novos]
-    from bioclip_aves import classificador
-
     uf = (res.get("local") or {}).get("uf")
-    geral = bioclip_grupos.Classificador(classificador(), novos, uf, args.limiar_lista, args.conf_fora)
+    geral = bioclip_grupos.Classificador(_bioclip(), novos, uf, args.limiar_lista, args.conf_fora)
     pasta_recortes = args.saida / "recortes"
     pasta_recortes.mkdir(parents=True, exist_ok=True)
     fotos = [f for f in res["fotos"] if "erro" not in f and Path(f["caminho"]).is_file()]
@@ -878,4 +962,4 @@ def gerar_relatorio(linhas, destino: Path, top: int):
 
 
 if __name__ == "__main__":
-    main()
+    residente() if sys.argv[1:] == ["--residente"] else main()
