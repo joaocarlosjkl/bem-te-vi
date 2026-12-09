@@ -667,7 +667,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
           <div class="chips" id="recentes"></div>
         </div>
         <label class="col busca" style="gap:6px;margin-top:4px">
-          <span class="rot">Outra espécie (4)</span>
+          <span class="rot" id="rotBusca">Outra espécie (4)</span>
           <input type="text" id="busca" placeholder="Digite o nome comum ou científico" autocomplete="off">
           <div class="lista-busca" id="listaBusca" hidden></div>
         </label>
@@ -2443,7 +2443,12 @@ const iconeGrupo = g => GRUPO_ICONE[g || 'aves'] || '🪶';
 const ICONE_ORDEM = {Lepidoptera: '🦋', Coleoptera: '🪲', Hymenoptera: '🐝', Orthoptera: '🦗', Diptera: '🪰', Blattodea: '🪳'};
 const iconeTax = o => !o ? iconeGrupo() : o.grupo === 'insetos'
   ? (o.familia === 'Formicidae' ? '🐜' : ICONE_ORDEM[o.ordem] || iconeGrupo(o.grupo)) : iconeGrupo(o.grupo);
-const soAves = f => avesDe(f).every(a => !a.grupo || a.grupo === 'aves');  // só aves: os textos continuam falando de "aves"
+const soAves = f => avesDe(f).every(a => !a.grupo || a.grupo === 'aves');
+/* A marcação escolhida é um rosto (módulo Pessoas)? Uma foto: a marcação atual; grade: a principal de cada */
+const marcaPessoa = () => {
+  const al = alvos(), k = modo === 'uma' ? aveAtual : 1;
+  return al.length > 0 && al.every(i => ((avesDe(E.fotos[i]) || [])[k - 1] || {}).grupo === 'pessoas');
+};  // só aves: os textos continuam falando de "aves"
 function seletorGrupos(pre, marcados) {
   lerModulos();
   const mods = (C && C.modulos || []).filter(m => m.instalado);
@@ -3060,8 +3065,10 @@ const deDecisao = d => OPS.find(o => o.cientifico === d.cientifico) ||
 function recentes() {
   const vistos = new Set(OPS.map(o => o.cientifico)), r = [];
   const decs = E.fotos.map(f => f.decisao).filter(d => d && d.status === 'confirmada')
-    .map(d => ({ cientifico: d.cientifico, nome: d.nome, ordem: d.ordem, familia: d.familia, nome_pt: true, em: d.em }));
-  [...buscadas, ...decs].sort(porHora).forEach(o => { if (!vistos.has(o.cientifico)) { vistos.add(o.cientifico); r.push(o); } });
+    .map(d => ({ cientifico: d.cientifico, nome: d.nome, ordem: d.ordem, familia: d.familia, grupo: d.grupo, nome_pt: true, em: d.em }));
+  const pes = marcaPessoa();  // rosto: só nomes de pessoas; espécie: só espécies
+  [...buscadas, ...decs].filter(o => (o.grupo === 'pessoas') === pes).sort(porHora)
+    .forEach(o => { if (!vistos.has(o.cientifico)) { vistos.add(o.cientifico); r.push(o); } });
   return r.slice(0, 3);  // só as 3 últimas, numa linha (teclas 5–7)
 }
 
@@ -3350,7 +3357,7 @@ function rotuloAve(f, k) {
   const d = decAve(f, k);
   if (d) return pre + (d.status === 'confirmada' ? maiusc(d.nome) + nomeGrupo(d) : rotuloStatus(d.status, k));
   const a = avesDe(f)[k - 1], s = (a.sugestoes || [])[0];
-  return pre + (s ? maiusc(s.nome) + nomeGrupo(s) + '?' : a.manual ? 'marcada à mão' : 'ave ' + pct(a.conf));
+  return pre + (s ? maiusc(s.nome) + nomeGrupo(s) + '?' : a.manual ? 'marcada à mão' : a.grupo === 'pessoas' ? 'sem nome' : 'ave ' + pct(a.conf));
 }
 const rotuloCaixa = posicionarCaixa;
 /* Ave marcada "não é ave"/"sem ave" não mostra o quadrado (a não ser que esteja selecionada) */
@@ -3373,6 +3380,7 @@ function aveNoPonto(e) {
 }
 /* Pesquisa na internet: o nome que aparece na marcação (confirmado, escolhido ou a 1ª sugestão) */
 function textoPesquisa(f, k) {
+  if ((avesDe(f)[k - 1] || {}).grupo === 'pessoas') return '';  // rostos: nunca pesquisar fora (dado pessoal)
   const d = decAve(f, k);
   const o = d && d.status === 'confirmada' ? d : k === aveAtual && escolha && !escolha.especial ? escolha
     : (k === 1 && f.xmp_especie) || ((avesDe(f)[k - 1] || {}).sugestoes || [])[0];
@@ -3761,6 +3769,9 @@ function painel() {
   }
 
   OPS = opcoes();
+  const pes = marcaPessoa();
+  $('rotBusca').textContent = pes ? 'Nome da pessoa (4)' : 'Outra espécie (4)';
+  $('busca').placeholder = pes ? 'Digite o nome' : 'Digite o nome comum ou científico';
   const s = mesmaSeq(al) && !outraAve() ? seqDe(al[0]) : null;  // sequência vale só para a ave principal
   const daSeq = s && (al.length > 1 || usarSeq);
   const ave_ = soAves(E.fotos[atual] || {}) ? 'ave' : 'marcação';
@@ -3836,13 +3847,14 @@ function desenharSugestoes() {
   const especies = (extra ? linha(extra, -1, '•') : '') + OPS.map((o, i) => linha(o, i, o.fora ? 'F' : i + 1)).join('');
   const temAlvo = alvos().length > 0;
   // Só até um nível: gênero, família ou ordem da espécie escolhida (sem certeza da espécie)
-  const bn = baseNiveis();
+  const bn = marcaPessoa() ? null : baseNiveis();  // pessoas: sem níveis
   const niveis = bn ? NIVEIS.filter(n => NIVEIS.indexOf(n) < NIVEIS.indexOf(bn.nivel || 'especie')).reverse()
     .map(n => [n, nivelDe(bn, n)]).filter(x => x[1]) : [];
   const htmlNiveis = niveis.length ? `<div class="niveis">${niveis.map(([n, x]) =>
     `<button type="button" class="chip nv${escolha && escolha.nivel === n && escolha.cientifico === x.cientifico ? ' sel' : ''}" data-nv="${n}" title="Sem certeza da espécie: confirmar só até ${NIVEL_TAX[n].toLowerCase()} (${esc(x.cientifico)})">${NIVEL_TAX[n]}: <i>${esc(x.cientifico)}</i></button>`).join('')}</div>` : '';
   const html = semDeteccao(E.fotos[atual]) && modo === 'uma' && !outraAve() ? ''
-    : (especies || '<div class="sub">Sem sugestões. Digite o nome em “Outra espécie”.</div>')
+    : (especies || (marcaPessoa() ? '<div class="sub">Rosto ainda sem nome: digite o nome em “Nome da pessoa” (tecla 4).</div>'
+      : '<div class="sub">Sem sugestões. Digite o nome em “Outra espécie”.</div>'))
       + (temAlvo ? htmlNiveis + linhaEspecial() : '');
   $('sugestoes').innerHTML = html;
   const deI = b => b.dataset.e ? especial(b.dataset.e) : (+b.dataset.i === -1 ? extra : OPS[+b.dataset.i]);
@@ -4374,6 +4386,13 @@ $('busca').addEventListener('input', () => {
   const q = $('busca').value.trim();
   if (q.length < 2) { fecharBusca(); return; }
   timerBusca = setTimeout(async () => {
+    if (marcaPessoa()) {  // rosto: pessoas já no catálogo + "Nova pessoa" com o texto digitado
+      const nome = q.replace(/\s+/g, ' ');
+      resultadosBusca = await api('/api/buscar?grupo=pessoas&q=' + encodeURIComponent(nome));
+      if (!resultadosBusca.some(t => t.nome.toLowerCase() === nome.toLowerCase()))
+        resultadosBusca.push({ cientifico: nome, nome, grupo: 'pessoas', nome_pt: true, score: null, nova: true });
+      ativoBusca = 0; desenharBusca(); return;
+    }
     resultadosBusca = await api('/api/buscar?q=' + encodeURIComponent(q));
     ativoBusca = resultadosBusca.length ? 0 : -1;
     desenharBusca();
@@ -4382,7 +4401,9 @@ $('busca').addEventListener('input', () => {
 function desenharBusca() {
   const L = $('listaBusca');
   if (!resultadosBusca.length) { L.innerHTML = '<button type="button" disabled>Nada encontrado</button>'; L.hidden = false; return; }
-  L.innerHTML = resultadosBusca.map((t, i) => `<button type="button" data-i="${i}" class="${i === ativoBusca ? 'ativo' : ''}">${t.grupo && t.grupo !== 'aves' ? iconeTax(t) + ' ' : ''}${esc(maiusc(t.nome))}${rotNivel(t)}<i>${esc(t.nome !== t.cientifico ? t.cientifico : t.nome_en || '')}</i></button>`).join('');
+  L.innerHTML = resultadosBusca.map((t, i) => t.grupo === 'pessoas'
+    ? `<button type="button" data-i="${i}" class="${i === ativoBusca ? 'ativo' : ''}">${t.nova ? '➕ Nova pessoa: ' : '👤 '}${esc(t.nome)}</button>`
+    : `<button type="button" data-i="${i}" class="${i === ativoBusca ? 'ativo' : ''}">${t.grupo && t.grupo !== 'aves' ? iconeTax(t) + ' ' : ''}${esc(maiusc(t.nome))}${rotNivel(t)}<i>${esc(t.nome !== t.cientifico ? t.cientifico : t.nome_en || '')}</i></button>`).join('');
   L.querySelectorAll('button').forEach(b => b.onmousedown = e => { e.preventDefault(); escolherBusca(+b.dataset.i); });
   L.hidden = false;
 }
@@ -4393,7 +4414,7 @@ function escolherBusca(i) {
   const o = { ...t, nome_pt: !t.grupo || t.grupo === 'aves' || !!t.nome_pt };
   buscadas = [{ ...o, em: agora() }, ...buscadas.filter(b => b.cientifico !== o.cientifico)].slice(0, 10);
   escolher(o);
-  $('busca').value = `${maiusc(t.nome)} (${t.cientifico})`;
+  $('busca').value = t.grupo === 'pessoas' ? t.nome : `${maiusc(t.nome)} (${t.cientifico})`;
   fecharBusca();
   $('btConfirmar').focus();
 }

@@ -575,6 +575,13 @@ def main(argv=None, checar=None):
     grupos_pedidos = [g.strip() for g in args.grupos.split(",") if g.strip() in GRUPOS] or ["aves"]
     com_aves = "aves" in grupos_pedidos
     import bioclip_grupos
+    import rostos
+
+    # Pessoas (rostos): modelos próprios, pequenos; o nome sugerido vem dos rostos já confirmados no catálogo
+    com_pessoas = "pessoas" in grupos_pedidos and rostos.instalado()
+    achar_rostos = _modelo("rostos", rostos.Rostos) if com_pessoas else None
+    memoria_rostos = rostos.Memoria() if com_pessoas else None
+    vetores_rostos = {}  # {caminho: {id da marcação: vetor}} -> rostos.json (só no catálogo)
 
     outros = [g for g in grupos_pedidos if g != "aves" and g in bioclip_grupos.instalados()]
     detector_outros, ids_outros = None, []
@@ -588,7 +595,8 @@ def main(argv=None, checar=None):
     geral = bioclip_grupos.Classificador(sugestor.clf, (["aves"] if com_aves else []) + outros,
                                          local["uf"] if local else None, args.limiar_lista,
                                          args.conf_fora) if outros else None
-    print(f"Procurando: {', '.join(GRUPOS[g]['nome'] for g in ([g for g in grupos_pedidos if g == 'aves'] + outros))}.")
+    procurados = [g for g in grupos_pedidos if g == "aves"] + outros + (["pessoas"] if com_pessoas else [])
+    print(f"Procurando: {', '.join(GRUPOS[g]['nome'] for g in procurados)}.")
 
     # Memória: as fotos que o usuário já confirmou ajudam a sugerir (ver memoria.py)
     from memoria import Memoria, misturar
@@ -668,7 +676,7 @@ def main(argv=None, checar=None):
                     m_outros.append({"rec": img, "conf": None, "caixa": (0, 0, img.width, img.height), "rot": None, "vetor": v_a})
                 elif com_aves:  # paisagem, pessoa com verde atrás...: fica sem marcação (como "nenhuma ave")
                     m_aves.append({"rec": img, "conf": None, "caixa": None, "p": p_a, "eh": eh, "vetor": v_a})
-                else:  # sem aves pedidas: idem, sem quadrado (a tela mostra a foto sem marcação)
+                elif geral:  # sem aves pedidas: idem, sem quadrado (a tela mostra a foto sem marcação)
                     m_outros.append({"rec": img, "conf": None, "caixa": None, "rot": None, "vetor": v_a})
             marcas = m_aves + m_outros
 
@@ -695,10 +703,28 @@ def main(argv=None, checar=None):
                 fraca = m["caixa"] is not None and (not top_k or top_k[0].get("score", 0) < minimo)
                 calc.append((m, s_k, top_k, extra, fraca))
             fortes = [c for c in calc if not c[4]]
-            if not fortes:  # tudo fraco: sem marcação (a 1ª fica, sem quadrado, como "nenhuma ave")
-                m, s_k, top_k, extra, _ = calc[0]
-                fortes = [(dict(m, caixa=None, rec=img, conf=None), s_k, top_k, extra, False)]
+            # Rostos: entram depois dos seres vivos, como marcações do grupo "pessoas"
+            achados_rostos = achar_rostos.achar(img) if achar_rostos else []
+            if achados_rostos:  # com rosto, a "foto inteira sem quadrado" não fica
+                fortes = [c for c in fortes if c[0]["caixa"] is not None]
+            elif not fortes:  # tudo fraco: sem marcação (a 1ª fica, sem quadrado, como "nenhuma ave")
+                if calc:
+                    m, s_k, top_k, extra, _ = calc[0]
+                    fortes = [(dict(m, caixa=None, rec=img, conf=None), s_k, top_k, extra, False)]
+                else:  # só pessoas pedidas e nenhum rosto
+                    fortes = [({"rec": img, "conf": None, "caixa": None, "vetor": None},
+                               {"eh_ave": None, "lista": None, "massa_lista": 0.0, "alerta_fora": None}, [],
+                               {"lista": None, "alerta_fora": None}, False)]
+            vazio = {"eh_ave": None, "lista": None, "massa_lista": 0.0, "alerta_fora": None}
+            caminho_foto = str(foto.resolve())
+            for r in achados_rostos:
+                sug = memoria_rostos.sugerir(r["vetor"], args.top, ignorar=caminho_foto)
+                fortes.append(({"rec": rostos.Rostos.recorte(img, r["caixa"]), "conf": r["conf"], "caixa": r["caixa"],
+                                "vetor": None, "vetor_rosto": r["vetor"]}, vazio, sug,
+                               {"grupo": "pessoas", "lista": None, "alerta_fora": None}, False))
             for k, (m, s_k, top_k, extra, _) in enumerate(fortes, 1):
+                if m.get("vetor_rosto"):
+                    vetores_rostos.setdefault(caminho_foto, {})[str(k)] = m["vetor_rosto"]
                 rec = m["rec"].copy() if m["rec"] is img else m["rec"]
                 rec.thumbnail((1024, 1024))
                 arq_k = pasta_recortes / (f"{foto.stem}.jpg" if k == 1 else f"{foto.stem}_ave{k}.jpg")
@@ -773,6 +799,7 @@ def main(argv=None, checar=None):
                     np.save(arq_v, v)
         anterior["gerado_em"] = datetime.now().isoformat(timespec="seconds")  # imagens novas na tela
         (args.saida / "resultados.json").write_text(json.dumps(anterior, ensure_ascii=False, indent=1), encoding="utf-8")
+        salvar_vetores_rostos(args.saida, vetores_rostos, trocar=[novo["caminho"]])
         # Marcações apagadas antes valiam para os quadrados antigos: com a busca nova, os quadrados
         # novos aparecem todos (senão a ave achada de novo ficava escondida pelo mesmo número)
         arq_ap = args.saida / "aves_apagadas.json"
@@ -838,6 +865,7 @@ def main(argv=None, checar=None):
         np.save(arq_v, np.stack([v for _, v in todos]))
         anterior["gerado_em"] = datetime.now().isoformat(timespec="seconds")
         (args.saida / "resultados.json").write_text(json.dumps(anterior, ensure_ascii=False, indent=1), encoding="utf-8")
+        salvar_vetores_rostos(args.saida, vetores_rostos, trocar=[r["caminho"] for r in registros])
         from metadados import ler_dentro_das_fotos
 
         ler_dentro_das_fotos(fotos, args.saida / "dentro_das_fotos.json")
@@ -857,11 +885,12 @@ def main(argv=None, checar=None):
     (args.saida / "resultados.json").write_text(json.dumps({
         "pasta": str(args.pasta.resolve()),
         "local": local,
-        "grupos": [g for g in grupos_pedidos if g == "aves"] + outros,
+        "grupos": procurados,
         "gerado_em": datetime.now().isoformat(timespec="seconds"),
         "fotos": registros,
         "sequencias": seqs,
     }, ensure_ascii=False, indent=1), encoding="utf-8")
+    salvar_vetores_rostos(args.saida, vetores_rostos, tudo=True)
 
     # Estrelas e tags que já estão dentro das fotos (outros programas/câmera): lidas agora para a tela abrir rápido
     from metadados import ler_dentro_das_fotos
@@ -875,6 +904,22 @@ def main(argv=None, checar=None):
     print("Para confirmar as espécies, abra o Bem-te-vi.bat.")
 
 
+def salvar_vetores_rostos(saida: Path, novos: dict, trocar: list | None = None, tudo: bool = False):
+    """Vetores dos rostos em <área da pasta>/rostos.json (dado pessoal: só no catálogo, nunca no .xmp).
+    `tudo`: a pasta foi identificada de novo (troca o arquivo); `trocar`: só estas fotos mudaram."""
+    import rostos
+
+    arq = saida / rostos.ARQ_VETORES
+    dados = {} if tudo else rostos._ler(arq, {})
+    for c in trocar or []:
+        dados.pop(c, None)
+    dados.update(novos)
+    if dados or arq.exists():
+        tmp = arq.with_suffix(".tmp")
+        tmp.write_text(json.dumps(dados), encoding="utf-8")
+        tmp.replace(arq)
+
+
 def acrescentar_grupos(args, checar_pausa):
     """Módulo novo numa pasta já identificada: procura só os grupos pedidos e ACRESCENTA as marcações
     no fim de cada foto. As aves e as outras marcações (e as decisões, que seguem o número de cada uma)
@@ -886,19 +931,28 @@ def acrescentar_grupos(args, checar_pausa):
     arq = args.saida / "resultados.json"
     res = json.loads(arq.read_text(encoding="utf-8"))
     ja = set(res.get("grupos") or ["aves"])
+    import rostos
+
     novos = [g for g in args.grupos.split(",") if g in GRUPOS and g != "aves" and g not in ja
              and g in bioclip_grupos.instalados()]
-    if not novos:
+    com_pessoas = "pessoas" in args.grupos.split(",") and "pessoas" not in ja and rostos.instalado()
+    if not novos and not com_pessoas:
         print("Nenhum grupo novo para procurar.")
         return
-    print(f"Procurando só: {', '.join(GRUPOS[g]['nome'] for g in novos)} (o que já foi feito fica).")
+    nomes = [GRUPOS[g]["nome"] for g in novos] + (["Pessoas"] if com_pessoas else [])
+    print(f"Procurando só: {', '.join(nomes)} (o que já foi feito fica).")
     print("Preparando o reconhecimento (pode demorar um pouco, aguarde)...")
-    from ultralytics import YOLOE
+    detector = geral = None
+    if novos:
+        from ultralytics import YOLOE
 
-    detector = _yolo(YOLOE, str(Path(__file__).parent / YOLOE_MODELO))  # antes do bioclip (ver main)
-    ids = [i for i, n in detector.names.items() if ROTULOS_DETECTOR.get(n) in novos]
-    uf = (res.get("local") or {}).get("uf")
-    geral = bioclip_grupos.Classificador(_bioclip(), novos, uf, args.limiar_lista, args.conf_fora)
+        detector = _yolo(YOLOE, str(Path(__file__).parent / YOLOE_MODELO))  # antes do bioclip (ver main)
+        ids = [i for i, n in detector.names.items() if ROTULOS_DETECTOR.get(n) in novos]
+        uf = (res.get("local") or {}).get("uf")
+        geral = bioclip_grupos.Classificador(_bioclip(), novos, uf, args.limiar_lista, args.conf_fora)
+    achar_rostos = _modelo("rostos", rostos.Rostos) if com_pessoas else None
+    memoria_rostos = rostos.Memoria() if com_pessoas else None
+    vetores_rostos = {}
     pasta_recortes = args.saida / "recortes"
     pasta_recortes.mkdir(parents=True, exist_ok=True)
     fotos = [f for f in res["fotos"] if "erro" not in f and Path(f["caminho"]).is_file()]
@@ -911,13 +965,17 @@ def acrescentar_grupos(args, checar_pausa):
             vazia = len(aves) == 1 and not aves[0].get("caixa")  # nenhuma marcação: a "ave" era a foto inteira
             existentes = [[c[0] * img.width, c[1] * img.height, c[2] * img.width, c[3] * img.height]
                           for c in (a.get("caixa") for a in aves) if c]
-            achados = detectar_outros(detector, img, ids, existentes, min(args.conf_ave, 0.25))
+            achados = detectar_outros(detector, img, ids, existentes, min(args.conf_ave, 0.25)) if detector else []
             novas = []
             for rec, cf, cx, rot in achados:
                 v = geral.vetor(rec)
                 top = geral.sugerir(v, args.top, ROTULOS_DETECTOR.get(rot))
                 if top and top[0]["grupo"] in novos and top[0].get("score", 0) >= MIN_MARCA_OUTROS:
                     novas.append((rec, cf, cx, rot, top, dict(geral.ultimo)))
+            for r in (achar_rostos.achar(img) if achar_rostos else []):
+                top = memoria_rostos.sugerir(r["vetor"], args.top, ignorar=f["caminho"])
+                novas.append((rostos.Rostos.recorte(img, r["caixa"]), r["conf"], r["caixa"], None, top,
+                              {"lista": None, "alerta_fora": None, "grupo": "pessoas", "vetor_rosto": r["vetor"]}))
             if not novas:
                 print(f"[{n}/{len(fotos)}] {f['arquivo']}: nada novo {time.time() - t0:.1f}s")
                 continue
@@ -928,19 +986,23 @@ def acrescentar_grupos(args, checar_pausa):
                 rec.save(pasta_recortes / nome, quality=90)
                 caixa = [round(cx[0] / img.width, 4), round(cx[1] / img.height, 4),
                          round(cx[2] / img.width, 4), round(cx[3] / img.height, 4)]
-                base.append({"caixa": caixa, "recorte": f"recortes/{nome}", "conf": cf, **ult,
-                             "sugestoes": top, "grupo": top[0]["grupo"], "detector": rot})
+                v_rosto = ult.pop("vetor_rosto", None)
+                if v_rosto:
+                    vetores_rostos.setdefault(f["caminho"], {})[str(k)] = v_rosto
+                base.append({"caixa": caixa, "recorte": f"recortes/{nome}", "conf": cf, **ult, "sugestoes": top,
+                             "grupo": "pessoas" if v_rosto else top[0]["grupo"], "detector": rot})
             f["aves"] = base
             if vazia:  # os campos de cima repetem a 1ª marcação
                 f.update(caixa=base[0]["caixa"], recorte=base[0]["recorte"], conf_deteccao=base[0]["conf"],
                          sugestoes=base[0]["sugestoes"], alerta_fora=base[0]["alerta_fora"], lista=base[0]["lista"])
-            print(f"[{n}/{len(fotos)}] {f['arquivo']}: + " + ", ".join(t[4][0]["nome"] for t in novas)
+            print(f"[{n}/{len(fotos)}] {f['arquivo']}: + " + ", ".join(t[4][0]["nome"] if t[4] else "rosto" for t in novas)
                   + f" {time.time() - t0:.1f}s")
         except Exception as e:  # uma foto com problema não derruba o lote
             print(f"[{n}/{len(fotos)}] {f['arquivo']}: ERRO {e}")
-    res["grupos"] = sorted(ja) + novos
+    res["grupos"] = sorted(ja) + novos + (["pessoas"] if com_pessoas else [])
     res["gerado_em"] = datetime.now().isoformat(timespec="seconds")  # imagens novas na tela
     arq.write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
+    salvar_vetores_rostos(args.saida, vetores_rostos)
     print("")
     print(f"Pronto: {len(fotos)} fotos.")
 

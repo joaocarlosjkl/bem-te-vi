@@ -349,10 +349,13 @@ def modulos() -> list[dict]:
     import bioclip_grupos
     from grupos import ABAS, GRUPOS
 
+    import rostos
+
     inst = set(bioclip_grupos.instalados()) | {"aves"}
     tem_detector = (AQUI / "yoloe-11l-seg-pf.pt").exists()
     return [{"chave": k, "nome": g["nome"], "icone": g["icone"], "aba": g["aba"], "nome_aba": ABAS[g["aba"]],
-             "instalado": k == "aves" or (k in inst and tem_detector)} for k, g in GRUPOS.items()]
+             "instalado": k == "aves" or (rostos.instalado() if g.get("pessoa") else (k in inst and tem_detector))}
+            for k, g in GRUPOS.items()]
 
 
 def modulos_extras() -> list[dict]:
@@ -1220,7 +1223,12 @@ class Pasta:
         reg = None
         if status in ("confirmada", "sem_ave", "nao_identificado", "precisa_confirmar", "rejeitada", "ignorada"):
             reg = {"status": status, "em": datetime.now().isoformat(timespec="seconds")}
-            if status == "confirmada":
+            if status == "confirmada" and d.get("grupo") == "pessoas":  # rosto: só o nome da pessoa
+                nome = " ".join((d.get("nome") or d.get("cientifico") or "").split())
+                if not nome:
+                    raise ValueError("falta o nome da pessoa")
+                reg.update(cientifico=nome, nome=nome, grupo="pessoas")
+            elif status == "confirmada":
                 if not d.get("cientifico"):
                     raise ValueError("falta a espécie")
                 nivel = d.get("nivel") if d.get("nivel") in NIVEIS_PARCIAIS else None
@@ -1284,7 +1292,7 @@ class Pasta:
         confirmadas = [dec] + [ex[a["id"]] for a in self.aves_da_foto(caminho)[1:] if a["id"] in ex]
         tags = []
         for x in confirmadas:
-            if x and x.get("status") == "confirmada":
+            if x and x.get("status") == "confirmada" and x.get("grupo") != "pessoas":  # pessoas: .xmp na etapa 4
                 for t in self.tax.caminho_tags(x["cientifico"], x.get("nome", ""), x.get("ordem", ""), x.get("familia", ""),
                                                x.get("reino"), x.get("classe"), x.get("genero"), x.get("nivel"),
                                                x.get("filo")):
@@ -2710,6 +2718,15 @@ class Catalogo:
                 except Exception as e:
                     M["erro"] = f"{extras[g]['nome']}: {e}"
                 return
+            if GRUPOS[g].get("pessoa"):  # Pessoas: só os dois modelos de rosto (~37 MB)
+                try:
+                    import rostos
+
+                    rostos.preparar()
+                    M["feitos"].append(g)
+                except Exception as e:
+                    M["erro"] = f"{GRUPOS[g]['nome']}: {e}"
+                return
             try:
                 import bioclip_grupos
 
@@ -2876,6 +2893,9 @@ def criar_handler(app: Catalogo):
                     return self._json(app.gravacao(int(q.get("desde", ["0"])[0])))
                 if u.path == "/api/verificar":
                     return self._json(self._pasta().verificar())
+                if u.path == "/api/buscar" and q.get("grupo", [""])[0] == "pessoas":  # nomes das pessoas do catálogo
+                    import rostos
+                    return self._json(rostos.buscar(q.get("q", [""])[0]))
                 if u.path == "/api/buscar":  # aves (eBird) e, com módulos, os outros grupos (espécie, gênero, família, ordem)
                     p, texto = app.atual, q.get("q", [""])[0]
                     aves = [dict(t, nome=app.tax.nome_pt(t["cientifico"]) or t["nome"])

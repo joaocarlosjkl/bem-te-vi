@@ -25,9 +25,11 @@ GRUPOS = {
                                  "Cephalopoda", "Anthozoa", "Asteroidea", "Echinoidea", "Scyphozoa", "Hydrozoa"]},
     "plantas":      {"nome": "Plantas",       "icone": "🌿", "aba": "plantas", "reino": "Plantae", "reinos": ["Plantae"]},
     "fungos":       {"nome": "Fungos",        "icone": "🍄", "aba": "fungos", "reino": "Fungi", "reinos": ["Fungi"]},
+    # Rostos de pessoas: não é ser vivo do BioCLIP (sem reino/classes); modelos próprios em rostos.py
+    "pessoas":      {"nome": "Pessoas",       "icone": "👤", "aba": "pessoas", "pessoa": True},
 }
 
-ABAS = {"animais": "Animais", "plantas": "Plantas", "fungos": "Fungos"}
+ABAS = {"animais": "Animais", "plantas": "Plantas", "fungos": "Fungos", "pessoas": "Pessoas"}
 
 # O BioCLIP põe alguns grupos sob "Metazoa" em vez de "Animalia" (ex.: peixes): vale como Animalia.
 REINO_IGUAL = {"Metazoa": "Animalia", "Archaeplastida": "Plantae"}

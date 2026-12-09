@@ -6,6 +6,7 @@ __pycache__/
 dados/
 dados_grupos/
 dados_estrelas/
+dados_rostos/
 # Instalador montado e o que ele baixa/gera ao instalar
 build/
 python/
