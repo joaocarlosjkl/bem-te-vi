@@ -207,7 +207,8 @@ class Classificador:
         for g, m in zip(self.grupos, self.mats):
             n = m.shape[1]
             if g != "aves" and regioes.tem_lista(g):
-                binomios = [f"{t[5]} {t[6]}" if len(t) > 6 else "" for t, _ in self.nomes[ini:ini + n]]
+                from grupos import cientifico as _cient
+                binomios = [_cient(t[5], t[6]) if len(t) > 6 else "" for t, _ in self.nomes[ini:ini + n]]
                 for rotulo, u in ([(uf.upper(), uf)] if uf else []) + [("Brasil", None)]:
                     conj = regioes.lista(g, u)
                     pos = [ini + i for i, b in enumerate(binomios) if b in conj]
@@ -334,8 +335,9 @@ class Classificador:
     def item(self, j: int, score: float) -> dict:
         t, comum = self.nomes[j]
         reino, filo, classe, ordem, familia, genero, epiteto = (t + [""] * 7)[:7]
-        cientifico = f"{genero} {epiteto}".strip()
-        from grupos import REINO_IGUAL
+        from grupos import REINO_IGUAL, cientifico as _cientifico
+
+        cientifico = _cientifico(genero, epiteto)
 
         pt = nome_popular(cientifico)
         return {"cientifico": cientifico, "nome": pt or cientifico, "nome_en": comum, "nome_pt": bool(pt), "score": score,

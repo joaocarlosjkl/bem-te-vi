@@ -360,9 +360,10 @@ def _baixar_nomes(grupo: str) -> None:
     if not tem_lista(grupo):
         return
     from bioclip_grupos import PASTA as PASTA_GRUPOS
+    from grupos import cientifico
 
     arq = PASTA_GRUPOS / f"{grupo}.json"
-    modelo = {binomio(f"{t[5]} {t[6]}") for t, _ in json.loads(arq.read_text(encoding="utf-8"))["nomes"]
+    modelo = {binomio(cientifico(t[5], t[6])) for t, _ in json.loads(arq.read_text(encoding="utf-8"))["nomes"]
               if len(t) > 6} - {None} if arq.exists() else set()
     # grupos pequenos: todas as espécies do modelo; os grandes: só as do modelo com registro no Brasil
     binomios = modelo if grupo in POUCOS_NO_MUNDO else modelo & lista(grupo, None)
