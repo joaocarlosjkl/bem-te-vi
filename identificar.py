@@ -34,6 +34,19 @@ import os
 if (Path(__file__).parent / "python").is_dir():
     os.environ.setdefault("HF_HOME", str(Path(__file__).parent / "modelos"))
 
+
+def _modelo_ja_baixado() -> bool:
+    """O BioCLIP já está no cache do huggingface (então não precisa perguntar nada à internet)."""
+    hub = os.environ.get("HF_HUB_CACHE") or os.path.join(
+        os.environ.get("HF_HOME") or os.path.join(Path.home(), ".cache", "huggingface"), "hub")
+    return any((Path(hub) / "models--imageomics--bioclip-2" / "snapshots").glob("*/*"))
+
+
+# Modelo já baixado: funciona sem internet e não perde tempo conferindo versão no site do modelo.
+# Tem que vir antes de qualquer import do huggingface (ele lê isso ao ser importado).
+if _modelo_ja_baixado():
+    os.environ.setdefault("HF_HUB_OFFLINE", "1")
+
 from PIL import Image
 
 from catalogo import EXT_JPG, EXT_RAW, pasta_dados
