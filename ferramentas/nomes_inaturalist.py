@@ -19,6 +19,7 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
 from regioes import binomio, lista, tem_lista  # noqa: E402
+from grupos import cientifico  # noqa: E402
 
 SAIDA = RAIZ / "nomes_inaturalist.json"
 GRUPOS_DADOS = RAIZ / "dados_grupos"
@@ -33,7 +34,7 @@ def especies_do_modelo() -> set[str]:
             brasil |= lista(arq.stem, None)
         for t, _ in json.loads(arq.read_text(encoding="utf-8")).get("nomes", []):
             if len(t) > 6:
-                b = binomio(f"{t[5]} {t[6]}")
+                b = binomio(cientifico(t[5], t[6]))
                 if b and b in brasil:
                     out.add(b)
     return out

@@ -297,6 +297,9 @@ main{display:flex;flex-wrap:wrap;gap:24px;padding:24px;flex:1}
 /* Outras aves da foto (não selecionadas): tracejadas, clique na etiqueta para escolher */
 .caixa.outra{border:2px dashed rgba(232,234,236,.7)}
 .caixa.outra span{background:rgba(232,234,236,.85);color:#16181a;font-weight:500}
+/* rejeitada: vermelho bem clarinho (pedido do João, 09/12) */
+.caixa.rej,.caixa.outra.rej{border-color:#f6b8b8}
+.caixa.rej span,.caixa.outra.rej span{background:#fbd5d5;color:#5c1b1b}
 .info{color:var(--sub);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .info span.sep{margin:0 6px}
 .bt.alerta{color:var(--ambar-txt);background:var(--ambar-bg)}
@@ -3266,7 +3269,7 @@ function posicionarCaixa() {
     // ✓ na etiqueta: confirma esta ave com o nome mostrado (se ainda não está confirmada assim)
     const d = decAve(f, k), nomeMostrado = k === aveAtual ? escolha : (k === 1 && f.xmp_especie) || (a.sugestoes || [])[0];
     const ok = nomeMostrado && !d;  // decidida: só o nome (para mudar: Ctrl+Z)
-    return `<div class="caixa${k === aveAtual ? '' : ' outra'}" data-ave="${k}" title="${k === aveAtual ? '' : 'Clique para escolher esta ave'}" style="left:${r.left - q.left + x1 * r.width}px;top:${r.top - q.top + y1 * r.height}px;width:${(x2 - x1) * r.width}px;height:${(y2 - y1) * r.height}px">
+    return `<div class="caixa${k === aveAtual ? '' : ' outra'}${d && d.status === 'rejeitada' ? ' rej' : ''}" data-ave="${k}" title="${k === aveAtual ? '' : 'Clique para escolher esta ave'}" style="left:${r.left - q.left + x1 * r.width}px;top:${r.top - q.top + y1 * r.height}px;width:${(x2 - x1) * r.width}px;height:${(y2 - y1) * r.height}px">
       <span data-ave="${k}">${esc(rotuloAve(f, k))}${ok ? `<button type="button" class="ok-cx" data-okave="${k}" title="Confirmar (Enter)">✓</button>` : ''}${d ? '' : `<button type="button" class="ok-cx rej-cx" data-rejave="${k}" title="Rejeitar (R): Não identificado">✗</button><button type="button" class="ok-cx ign-cx" data-ignave="${k}" title="Ignorar (I): tira a marcação">⊘</button>`}</span></div>`;
   }).join('');
   ajustarEtiquetas(q);

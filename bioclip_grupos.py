@@ -162,6 +162,11 @@ def buscar(q: str, limite: int = 10) -> list[dict]:
 _VETORES: dict = {}  # (arquivo, data) -> (vetores float16, nomes), carregados uma vez por processo
 
 
+# Grupos em que a lista do Brasil não serve de reserva para a do estado: a do Brasil dos peixes é quase toda
+# de peixes do mar (tubarão em Brumadinho, 3º teste do João). Com o estado escolhido, fica a lista dele.
+SO_DO_ESTADO = {"peixes"}
+
+
 class Classificador:
     """Sugere a espécie entre os grupos escolhidos, com o mesmo modelo BioCLIP das aves.
 
@@ -287,7 +292,7 @@ class Classificador:
         tot = float(p[a:b].sum()) or 1e-12
         rotulo, pos = "fora do esperado", None
         for r, idx in listas:
-            if float(p[idx].sum()) >= self.limiar * tot:
+            if float(p[idx].sum()) >= self.limiar * tot or (g in SO_DO_ESTADO and r != "Brasil"):
                 rotulo, pos = r, idx
                 break
         if pos is None:
