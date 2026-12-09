@@ -301,6 +301,23 @@ def marcacoes(det, img, grupos: list[str], ocupadas: list, top: int = 3) -> list
     return out
 
 
+def registros(marcas: list[dict], largura: int, altura: int) -> list[dict]:
+    """Objetos e cena achados, como vão para o resultados.json (campo "coisas" da foto; não são marcações:
+    a tela só informa e a pessoa confirma ou rejeita). id: "o1", "o2"... objetos; "c1" a cena."""
+    out, n = [], 0
+    for m in marcas:
+        cx = m["caixa"]
+        if m["grupo"] == "cenas":
+            id_, caixa = "c1", None
+        else:
+            n += 1
+            id_ = f"o{n}"
+            caixa = [round(cx[0] / largura, 4), round(cx[1] / altura, 4), round(cx[2] / largura, 4), round(cx[3] / altura, 4)]
+        out.append({"id": id_, "grupo": m["grupo"], "caixa": caixa, "conf": m["conf"], "detector": m["rot"],
+                    "sugestoes": m["sugestoes"]})
+    return out
+
+
 def buscar(texto: str, limite: int = 8) -> list[dict]:
     """Objetos e cenas cujo nome em português começa (em alguma palavra) com o texto ("Outra espécie")."""
     import unicodedata

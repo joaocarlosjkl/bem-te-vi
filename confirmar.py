@@ -250,6 +250,20 @@ def nome_popular_da_foto(f: dict) -> str:
     return e.get("nome") or e.get("cientifico") or ""
 
 
+def coisas_da_foto(f: dict, so_confirmadas: bool = False) -> list[dict]:
+    """Objetos e cena da foto para a busca: os confirmados (com o nome escolhido) e, sem decisão, a 1ª
+    sugestão; os rejeitados não entram."""
+    decs, out = f.get("coisas_dec") or {}, []
+    for x in f.get("coisas") or []:
+        d = decs.get(x["id"]) or {}
+        if d.get("status") == "confirmada":
+            out.append({"nome": d.get("nome") or "", "classe": d.get("classe"), "grupo": x["grupo"]})
+        elif not d and not so_confirmadas and x.get("sugestoes"):
+            s = x["sugestoes"][0]
+            out.append({"nome": s.get("nome") or "", "classe": s.get("classe"), "grupo": x["grupo"]})
+    return out
+
+
 def casa_busca(f: dict, c: dict, primeiras: list | None = None) -> bool:
     """A foto (como sai de Pasta.estado) passa pelos critérios da busca?
     `primeiras`: a 1ª opção da lista nas aves sem decisão (primeiras_opcoes), para o filtro pela classificação."""
@@ -258,7 +272,10 @@ def casa_busca(f: dict, c: dict, primeiras: list | None = None) -> bool:
         ext = os.path.splitext(f.get("caminho") or "")[1].lower()
         if ext not in (catalogo.EXT_RAW if tipo == "raw" else catalogo.EXT_JPG):
             return False
-    if c.get("grupo"):  # só fotos com uma marcação deste grupo (o da decisão, se houver; senão o da identificação)
+    if c.get("grupo") in ("objetos", "cenas"):  # objetos e cenas: o que foi achado (menos o rejeitado)
+        if not any(x["grupo"] == c["grupo"] for x in coisas_da_foto(f, c["situacao"] == "confirmadas")):
+            return False
+    elif c.get("grupo"):  # só fotos com uma marcação deste grupo (o da decisão, se houver; senão o da identificação)
         aves = f.get("aves") or []
         if not any(a.get("caixa") and ((_decisao_da_ave(f, k, a) or {}).get("grupo") or a.get("grupo") or "aves") == c["grupo"]
                    for k, a in enumerate(aves)):
@@ -295,6 +312,7 @@ def casa_busca(f: dict, c: dict, primeiras: list | None = None) -> bool:
             return False
     esps = especies_da_foto(f, c["situacao"] == "confirmadas")
     nomes = [_norm(" ".join(str(e.get(k) or "") for k in ("nome", "cientifico", "familia", "ordem"))) for e in esps]
+    nomes += [_norm(f"{x['nome']} {x.get('classe') or ''}") for x in coisas_da_foto(f, c["situacao"] == "confirmadas")]
     return all(any(t in nm for nm in nomes) or t in onde for t in c["termos"])
 
 
@@ -588,6 +606,13 @@ class Pasta:
         # A ave principal (a maior) continua em confirmacoes.json.
         self.arq_extras = self.saida / "aves_extras.json"
         self.extras = ler_json(self.arq_extras, {})
+        # Objetos e cena da foto (campo "coisas" do resultados.json): {caminho: {id: decisão}}
+        self.arq_coisas_dec = self.saida / "coisas_dec.json"
+        self.coisas_dec = ler_json(self.arq_coisas_dec, {})
+        if any(not isinstance(v, dict) for x in self.coisas_dec.values() for v in x.values()):
+            # formato da 1ª versão de teste ({"c:Grupo|Cena": "sim"}): guardado de lado, começa de novo
+            self.arq_coisas_dec.replace(self.saida / "coisas_dec_teste.json")
+            self.coisas_dec = {}
         # Aves marcadas à mão (quadrado desenhado na tela): {caminho: [{"id": "m1", "caixa": [...]}]}
         self.arq_manuais = self.saida / "aves_manuais.json"
         self.manuais = ler_json(self.arq_manuais, {})
@@ -621,6 +646,7 @@ class Pasta:
         self.xmp_vistas = ler_json(self.arq_xmp_vistas, {})
         self.por_caminho = {f["caminho"]: f for f in (self.resultados or {}).get("fotos", [])}
         self.arq_fora = self.saida / "descartadas.json"
+        self.coisas_sem_marcacao()  # antes do tirar(): grava o resultados.json inteiro
         self.tirar(catalogo.fotos_fora(self.saida))
         self.ignoradas_sem_marcacao()
         self.prioridade = set()
@@ -638,6 +664,69 @@ class Pasta:
     @property
     def identificada(self) -> bool:
         return bool(self.resultados)
+
+    def coisas_sem_marcacao(self):
+        """Objetos e cenas eram marcações (como os bichos) na 1ª versão: passam para o campo "coisas" da foto
+        (só informados), levando as decisões (confirmada/rejeitada; marcação tirada = rejeitada)."""
+        from grupos import COISAS
+
+        if not self.resultados or not any(a.get("grupo") in COISAS for f in self.resultados["fotos"] for a in f.get("aves") or []):
+            return
+        copia = self.saida / "resultados_antes_coisas.json"
+        if not copia.exists():
+            copia.write_bytes((self.saida / "resultados.json").read_bytes())
+        mudou_dec = mudou_ex = mudou_ap = False
+        for f in self.resultados["fotos"]:
+            aves, c = f.get("aves") or [], f["caminho"]
+            if not any(a.get("grupo") in COISAS for a in aves):
+                continue
+            ex, ap = self.extras.get(c) or {}, set(self.apagadas.get(c) or [])
+            vivas, lista, n = [], [], 0
+            for k, a in enumerate(aves):
+                id_velho = str(k + 1)
+                if a.get("grupo") not in COISAS:
+                    vivas.append(a)
+                    continue
+                if a["grupo"] == "cenas":
+                    id_, caixa = "c1", None
+                else:
+                    n += 1
+                    id_, caixa = f"o{n}", a.get("caixa")
+                lista.append({"id": id_, "grupo": a["grupo"], "caixa": caixa, "conf": a.get("conf"),
+                              "detector": a.get("detector"), "sugestoes": a.get("sugestoes") or []})
+                dec = self.decisoes.pop(c, None) if k == 0 else ex.pop(id_velho, None)
+                mudou_dec, mudou_ex = mudou_dec or (k == 0 and dec is not None), mudou_ex or (k > 0 and dec is not None)
+                st = (dec or {}).get("status")
+                if id_velho in ap:
+                    st, mudou_ap = "rejeitada", True
+                    ap.discard(id_velho)
+                if st in ("confirmada", "rejeitada"):
+                    d = dec if st == "confirmada" else {}
+                    self.coisas_dec.setdefault(c, {})[id_] = {
+                        "status": st, "em": (dec or {}).get("em") or datetime.now().isoformat(timespec="seconds"),
+                        "nome": d.get("nome") or (a.get("sugestoes") or [{}])[0].get("nome"),
+                        "cientifico": d.get("cientifico") or (a.get("sugestoes") or [{}])[0].get("cientifico"),
+                        "classe": d.get("classe") or (a.get("sugestoes") or [{}])[0].get("classe"),
+                        "reino": d.get("reino") or (a.get("sugestoes") or [{}])[0].get("reino"), "grupo": a["grupo"]}
+            if c in self.extras:
+                self.extras[c] = ex
+            if c in self.apagadas:
+                self.apagadas[c] = sorted(ap)
+            f["coisas"] = lista
+            if not vivas:  # só havia objetos/cena: a foto fica sem marcação
+                vivas = [{"caixa": None, "recorte": f.get("recorte"), "conf": None, "sugestoes": [], "lista": None,
+                          "alerta_fora": None}]
+                f.update(caixa=None, conf_deteccao=None, sugestoes=[], alerta_fora=None, lista=None)
+            f["aves"] = vivas
+        with TRAVA:
+            salvar_json(self.saida / "resultados.json", self.resultados)
+            salvar_json(self.arq_coisas_dec, self.coisas_dec)
+            if mudou_dec:
+                salvar_json(self.arq_dec, self.decisoes)
+            if mudou_ex:
+                salvar_json(self.arq_extras, self.extras)
+            if mudou_ap:
+                salvar_json(self.arq_apagadas, self.apagadas)
 
     def ignoradas_sem_marcacao(self):
         """Desde a 1.0.1, "Ignorar" tira a marcação (o quadrado some; dá para trazer de volta).
@@ -760,6 +849,7 @@ class Pasta:
             f["conferir"] = bool(self.conferir.get(f["caminho"]))
             f["decisao"] = self.decisoes.get(f["caminho"])
             f["decisoes_extras"] = self.extras.get(f["caminho"], {})
+            f["coisas_dec"] = self.coisas_dec.get(f["caminho"], {})
             f["aves"] = self.aves_da_foto(f["caminho"])
             if self.apagadas.get(f["caminho"]):  # a foto passa a valer pelo que sobrou
                 p = f["aves"][0]
@@ -1279,6 +1369,44 @@ class Pasta:
         return {"ok": True, "decisao": reg, "decisoes": {a: self.decisoes.get(caminhos[a]) for a in arquivos},
                 "pendentes_gravar": len(self._a_gravar())}
 
+    def decidir_coisa(self, d: dict):
+        """Objeto ou cena da foto: {"arquivo", "id", "status": confirmada | rejeitada | limpar}; com
+        "nome" (escolhido na aba Coisas), confirma com esse nome."""
+        f = next((x for x in self.resultados["fotos"] if x["arquivo"] == d.get("arquivo")), None)
+        if not f:
+            raise ValueError("foto desconhecida")
+        item = next((x for x in f.get("coisas") or [] if x["id"] == d.get("id")), None)
+        if not item:
+            raise ValueError("objeto desconhecido")
+        c, st = f["caminho"], d.get("status")
+        decs = self.coisas_dec.setdefault(c, {})
+        if st == "limpar":
+            decs.pop(item["id"], None)
+        elif st in ("confirmada", "rejeitada"):
+            s = item["sugestoes"][0] if item.get("sugestoes") else {}
+            if d.get("nome"):
+                s = {k: d.get(k) for k in ("nome", "cientifico", "classe", "reino", "grupo")}
+            decs[item["id"]] = {"status": st, "em": datetime.now().isoformat(timespec="seconds"),
+                                "nome": s.get("nome"), "cientifico": s.get("cientifico") or s.get("nome"),
+                                "classe": s.get("classe"), "reino": s.get("reino"), "grupo": s.get("grupo") or item["grupo"]}
+        else:
+            raise ValueError("ação desconhecida")
+        if not decs:
+            self.coisas_dec.pop(c, None)
+        with TRAVA:
+            salvar_json(self.arq_coisas_dec, self.coisas_dec)
+        return {"ok": True, "coisas_dec": self.coisas_dec.get(c, {}), "pendentes_gravar": len(self._a_gravar())}
+
+    def _tags_coisas(self, caminho: str) -> list[str]:
+        """Tags dos objetos e da cena confirmados (Coisas|Veículos|Carro, Cenas|Água|Cachoeira)."""
+        tags = []
+        for x in (self.coisas_dec.get(caminho) or {}).values():
+            if x.get("status") == "confirmada":
+                for t in self.tax.caminho_tags(x["cientifico"], x.get("nome", ""), "", "", x.get("reino"), x.get("classe")):
+                    if t not in tags:
+                        tags.append(t)
+        return tags
+
     def _tags(self, dec: dict, caminho: str) -> list[str]:
         """Tags de cada espécie confirmada na foto (a principal e as outras aves; nenhuma se
         "sem ave") + tags de local (Brasil > Estado > Cidade)."""
@@ -1294,7 +1422,7 @@ class Pasta:
                                                x.get("filo")):
                     if t not in tags:  # duas aves da mesma ordem/família: os níveis de cima não repetem
                         tags.append(t)
-        return tags + tags_local(self.local_da_foto(caminho))
+        return tags + [t for t in self._tags_coisas(caminho) if t not in tags] + tags_local(self.local_da_foto(caminho))
 
     def _decidida(self, caminho: str) -> bool:
         """Tem o que gravar: a 1ª ave confirmada (ou "sem ave", das versões antigas) ou QUALQUER outra
@@ -1328,8 +1456,11 @@ class Pasta:
             cams = sorted(set(self.decisoes) | {c for c, ex in self.extras.items() if ex})
             self.decisoes.clear()
             self.extras.clear()
+            cams = sorted(set(cams) | set(self.coisas_dec))
+            self.coisas_dec.clear()
             salvar_json(self.arq_dec, self.decisoes)
             salvar_json(self.arq_extras, self.extras)
+            salvar_json(self.arq_coisas_dec, self.coisas_dec)
         return cams
 
     def _info_pendente(self, caminho: str, grav: dict) -> dict:
@@ -1354,7 +1485,7 @@ class Pasta:
             # JPG gravado antes só no sidecar (antes de 29/11): grava de novo, agora também por dentro
             refazer = bool(grav) and not grav.get("dentro") and grava_dentro(Path(caminho))
             devolver = self._devolver(caminho)
-            if self._decidida(caminho):
+            if self._decidida(caminho) or self._tags_coisas(caminho):  # ave/bicho/planta e/ou objeto, cena
                 tags = self._tags(dec, caminho)
                 tags += self._local_de_antes(caminho, grav)
             elif self.local_marcado(caminho):
@@ -1559,6 +1690,10 @@ class Visao:
                 "reconhecidas": reconhecidas}
 
     # ---- ações: repassadas à subpasta dona de cada foto ----
+    def decidir_coisa(self, d: dict):
+        (p, rel, nomes), = self._dividir([d.get("arquivo")]).values()
+        return dict(p.decidir_coisa(dict(d, arquivo=nomes[0])), pendentes_gravar=self._pendentes())
+
     def decidir(self, d: dict):
         arquivos = d.get("arquivos") or [d.get("arquivo")]
         out = {"ok": True, "decisoes": {}}
@@ -2143,12 +2278,22 @@ class Catalogo:
             if self.job and self.job["rodando"] and self.job["pasta"].lower() == pasta.lower():
                 return {"ok": False, "erro": f"A pasta “{os.path.basename(pasta)}” está sendo identificada. Espere terminar."}
             P = self._pasta_viva(pasta)
+            for it in [x for x in its if x.get("coisa")] if status in ("apagar", "ignorada") else []:
+                P.decidir_coisa({"arquivo": it["arquivo"], "id": it["ave"], "status": "rejeitada"})
             if status in ("apagar", "ignorada"):  # Ignorar = apagar a marcação: o quadrado some, dá para trazer de volta
-                for it in its:
+                for it in [x for x in its if not x.get("coisa")]:
                     P.ave_manual({"arquivo": it["arquivo"], "apagar": it["ave"]})
                 feitas += [{"caminho": it["caminho"], "ave": it["ave"]} for it in its]
                 caminhos += [it["caminho"] for it in its]
                 continue
+            for it in [x for x in its if x.get("coisa")]:  # objeto ou cena: confirmar com o nome / rejeitar
+                st = {"confirmada": "confirmada", "limpar": "limpar"}.get(status, "rejeitada")
+                P.decidir_coisa({"arquivo": it["arquivo"], "id": it["ave"], "status": st,
+                                 **({"nome": esp.get("nome"), "cientifico": esp.get("cientifico"), "classe": esp.get("classe"),
+                                     "reino": esp.get("reino"), "grupo": esp.get("grupo")} if st == "confirmada" else {})})
+            feitas += [{"caminho": it["caminho"], "ave": it["ave"]} for it in its if it.get("coisa")]
+            caminhos += [it["caminho"] for it in its if it.get("coisa")]
+            its = [x for x in its if not x.get("coisa")]
             principais = [it["arquivo"] for it in its if it.get("principal")]
             if principais:
                 P.decidir({"arquivos": principais, "status": status, **esp})
@@ -2984,6 +3129,7 @@ def criar_handler(app: Catalogo):
                     "/api/abrir_midia": lambda: (os.startfile(arquivo_midia(self._pasta().pasta, d.get("nome") or "")),
                                                  {"ok": True})[1],
                     "/api/decidir": lambda: self._pasta().decidir(d),
+                    "/api/coisa_decidir": lambda: self._pasta().decidir_coisa(d),
                     "/api/apagar_confirmacoes": lambda: app.apagar_confirmacoes(d),
                     "/api/copia": lambda: app.copia(d),
                     # links da Ajuda: abrem no navegador do Windows (só os da lista, nunca um endereço vindo da tela)

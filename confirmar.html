@@ -33,6 +33,16 @@ input::placeholder{color:var(--fraco)}
 .lateral.recolhida .bt-lat{display:block}
 .campo-peq{padding:7px 10px;font-size:13px}
 /* Foto sem nenhuma marcação: nada a decidir (sem sugestões nem busca) */
+/* Objetos e cena da foto: só informados (sem quadrado); ✓ vai para as tags, ✗ descarta */
+#coisasFoto{display:flex;flex-wrap:wrap;gap:4px}
+.coisa-it{display:inline-flex;align-items:center;gap:3px;border:1px solid var(--borda2);border-radius:12px;padding:1px 3px 1px 8px;font-size:12px;cursor:default}
+.coisa-it.conf{border-color:var(--verde);color:var(--verde);background:var(--verde-bg2)}
+.coisa-it.rej{opacity:.45}.coisa-it.rej .nm{text-decoration:line-through}
+.coisa-it .cena{color:var(--sub)}
+.coisa-it button{border:0;background:transparent;color:var(--sub);cursor:pointer;font-size:12px;padding:0 3px;border-radius:8px}
+.coisa-it button:hover{background:var(--btn);color:var(--txt)}
+.coisa-it.conf button.c-ok{color:var(--verde)}.coisa-it.rej button.c-rej{color:var(--vermelho)}
+#caixaCoisa{position:absolute;border:2px dashed var(--azul);border-radius:3px;pointer-events:none;z-index:60}
 aside.sem-marc #rotSug,aside.sem-marc #sugestoes,aside.sem-marc #blocoRecentes,aside.sem-marc label.busca,aside.sem-marc #btSeq{display:none !important}
 /* Abas na borda esquerda: cada uma troca o painel da esquerda (clicar na aberta recolhe) */
 .abas{width:34px;flex-shrink:0;border-right:1px solid var(--borda);display:flex;flex-direction:column;gap:2px;padding-top:6px;background:var(--fundo)}
@@ -645,6 +655,10 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
         <span class="rot" id="rotAvesFoto">Aves nesta foto (clique ou tecla A para trocar)</span>
         <div class="chips" id="avesFoto"></div>
         <button type="button" class="bt bt-peq bt-verde" id="btTodasAves" hidden title="Cada ave com a espécie que aparece escolhida para ela">✓ Confirmar todas as aves desta foto</button>
+      </div>
+      <div class="col" id="blocoCoisas" style="gap:4px" hidden>
+        <span class="rot">Nesta foto</span>
+        <div id="coisasFoto"></div>
       </div>
       <div class="seq" id="seqInfo" hidden></div>
       <div class="estado-foto" id="estadoFoto" hidden></div>
@@ -3739,6 +3753,7 @@ function painel() {
     }).join('');
     $('avesFoto').querySelectorAll('[data-ave]').forEach(b => b.onclick = () => trocarAve(+b.dataset.ave));
   }
+  desenharCoisas(modo === 'uma' ? f0 : null);
   const nPend = nAves > 1 && !f0.erro ? avesDe(f0).filter((_, i) => !decAve(f0, i + 1)).length : 0;
   $('btTodasAves').hidden = nPend < 2;
   if (nPend > 1) $('btTodasAves').textContent = `✓ Confirmar as ${nPend} ${soAves(f0) ? 'aves' : 'marcações'} desta foto`;
@@ -4110,6 +4125,53 @@ async function decidirOutraAve(status) {
   autoGravar([f.arquivo]);
   if (status === 'limpar') { mostrar(); msg(`Decisão da ave ${aveAtual} desfeita.`, 'ok'); return; }
   seguir(`Ave ${aveAtual}: ` + (status === 'confirmada' ? maiusc(corpo.nome) : rotuloStatus(status, aveAtual).toLowerCase()) + '.');
+}
+
+/* Objetos e cena da foto (módulos Objetos e Cenas): não são marcações; a tela só informa o que existe na
+   foto. ✓ = vai para as tags (Coisas|…, Cenas|…); ✗ = descartado; clicar de novo desfaz. */
+function desenharCoisas(f) {
+  const its = (f && f.coisas) || [];
+  $('blocoCoisas').hidden = !its.length;
+  if (!its.length) { $('coisasFoto').innerHTML = ''; return; }
+  const decs = f.coisas_dec || {};
+  const ord = [...its.filter(x => x.grupo !== 'cenas'), ...its.filter(x => x.grupo === 'cenas')];
+  $('coisasFoto').innerHTML = ord.map(x => {
+    const d = decs[x.id], s = (x.sugestoes || [])[0] || {};
+    const nome = d && d.status === 'confirmada' ? d.nome : s.nome || '?';
+    const cls = d ? (d.status === 'confirmada' ? ' conf' : ' rej') : '';
+    const dica = `${x.grupo === 'cenas' ? 'Cena' : 'Objeto'}: ${maiusc(nome)}${s.classe ? ` (${s.classe})` : ''}${s.score != null && !d ? ` · ${pct(s.score)}` : ''}`;
+    return `<span class="coisa-it${cls}" data-coisa="${esc(x.id)}" title="${esc(dica)}">${x.grupo === 'cenas' ? '<span class="cena">Cena:</span>' : ''}<span class="nm">${esc(maiusc(nome))}</span>`
+      + `<button type="button" class="c-ok" data-st="confirmada" title="${d && d.status === 'confirmada' ? 'Desfazer' : 'Confirmar: vai para as tags'}">✓</button>`
+      + `<button type="button" class="c-rej" data-st="rejeitada" title="${d && d.status === 'rejeitada' ? 'Desfazer' : 'Não está na foto'}">✗</button></span>`;
+  }).join('');
+  $('coisasFoto').querySelectorAll('.coisa-it').forEach(el => {
+    const x = its.find(y => y.id === el.dataset.coisa);
+    el.onmouseenter = () => mostrarCaixaCoisa(x);
+    el.onmouseleave = () => mostrarCaixaCoisa(null);
+    el.querySelectorAll('button').forEach(b => b.onclick = () => {
+      const d = (f.coisas_dec || {})[x.id];
+      decidirCoisa(f, x.id, d && d.status === b.dataset.st ? 'limpar' : b.dataset.st);
+    });
+  });
+}
+function mostrarCaixaCoisa(x) {
+  const velho = $('caixaCoisa');
+  if (velho) velho.remove();
+  if (!x || !x.caixa || modo !== 'uma' || !$('previa').naturalWidth) return;
+  const q = $('quadro').getBoundingClientRect(), r = $('previa').getBoundingClientRect(), [x1, y1, x2, y2] = x.caixa;
+  const el = document.createElement('div');
+  el.id = 'caixaCoisa';
+  el.style.cssText = `left:${r.left - q.left + x1 * r.width}px;top:${r.top - q.top + y1 * r.height}px;width:${(x2 - x1) * r.width}px;height:${(y2 - y1) * r.height}px`;
+  $('quadro').appendChild(el);
+}
+async function decidirCoisa(f, id, status) {
+  const r = await api('/api/coisa_decidir', { arquivo: f.arquivo, id, status });
+  if (!r.ok) { msg(r.erro || 'Erro', 'erro'); return; }
+  f.coisas_dec = r.coisas_dec;
+  E.pendentes_gravar = r.pendentes_gravar;
+  autoGravar([f.arquivo]);
+  if (E.fotos[atual] === f) desenharCoisas(f);
+  agendarTags();
 }
 
 /* Ignorar = tirar a marcação (o quadrado some; botão direito na foto traz de volta).

@@ -88,6 +88,19 @@ def itens_da_pasta(P, est: dict) -> list[dict]:
                 "naoid": bool(a.get("grupo")) and sit == "pendente" and (not sugs or sugs[0].get("certeza_grupo", 1.0) < NAOID),
                 "sugestoes": [_sug(x) for x in sugs[:3]],
             })
+        for x in f.get("coisas") or []:  # objetos e cena (sem marcação na foto; aqui dá para revisar)
+            dec = (f.get("coisas_dec") or {}).get(x["id"])
+            lf = f.get("local_usado") or {}
+            out.append({
+                "pasta": P.pasta, "caminho": f["caminho"], "arquivo": f["arquivo"], "coisa": True,
+                "ave": x["id"], "principal": False, "n_aves": len(aves),
+                "recorte": None, "previa": f"{area}/{f['previa']}" if f.get("previa") else None,
+                "caixa": x.get("caixa") or [0, 0, 1, 1], "manual": False,
+                "data": f.get("data"), "local": lf.get("rotulo"), "uf": lf.get("uf"),
+                "grupo": None, "situacao": situacao(dec), "decisao": dec,
+                "g": x["grupo"], "aba": aba_do_grupo(x["grupo"]), "naoid": False,
+                "sugestoes": [_sug(s) for s in (x.get("sugestoes") or [])[:3]],
+            })
     return out
 
 
