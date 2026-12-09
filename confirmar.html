@@ -3809,7 +3809,7 @@ function desenharSugestoes() {
   // Só até um nível: gênero, família ou ordem da espécie escolhida (sem certeza da espécie)
   const bn = baseNiveis();
   const niveis = bn ? ['genero', 'familia', 'ordem'].map(n => [n, nivelDe(bn, n)]).filter(x => x[1]) : [];
-  const htmlNiveis = niveis.length ? `<div class="niveis"><span class="sub">Só até:</span>${niveis.map(([n, x]) =>
+  const htmlNiveis = niveis.length ? `<div class="niveis">${niveis.map(([n, x]) =>
     `<button type="button" class="chip nv${escolha && escolha.nivel === n && escolha.base === bn ? ' sel' : ''}" data-nv="${n}" title="Sem certeza da espécie: confirmar só até ${NIVEL_TAX[n].toLowerCase()} (${esc(x.cientifico)})">${NIVEL_TAX[n]}: <i>${esc(x.cientifico)}</i></button>`).join('')}</div>` : '';
   const html = semDeteccao(E.fotos[atual]) && modo === 'uma' && !outraAve() ? ''
     : (especies || '<div class="sub">Sem sugestões. Digite o nome em “Outra espécie”.</div>')
