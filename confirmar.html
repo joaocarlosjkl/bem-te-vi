@@ -498,6 +498,14 @@ dialog.ajuda-dlg{max-width:1100px;width:calc(100% - 48px);max-height:calc(100vh 
 .link-ajuda b{color:var(--verde)}
 .link-ajuda small{color:var(--sub)}
 dialog label{display:flex;gap:8px;align-items:center;margin:10px 0}
+dialog.wiki-dlg{max-width:760px;max-height:calc(100vh - 48px)}
+#wkCorpo{overflow:auto;max-height:calc(100vh - 230px);margin:10px 0}
+.wk-local{margin:12px 0 4px;font-weight:600;display:flex;gap:8px;align-items:center}
+.wk-foto{display:flex;gap:10px;align-items:center;padding:5px 0;border-bottom:1px solid var(--borda2);font-size:13px}
+.wk-foto .wk-arq{flex:0 0 190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--txt2)}
+.wk-foto .wk-esp{flex:1}
+.wk-foto .wk-data{flex:0 0 92px;color:var(--txt2)}
+.wk-copiar{cursor:pointer;border:1px solid var(--borda2);background:none;color:var(--txt2);border-radius:5px;padding:0 5px;font-size:12px}
 dialog label.cfg-campo{margin:2px 0}
 dialog label.cfg-campo .rot{width:74px;flex-shrink:0}
 dialog label.cfg-campo .campo{flex:1}
@@ -749,12 +757,13 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
   <button type="button" data-acao="local">📍 Local desta foto…</button>
   <button type="button" data-acao="copiar" id="menuCopiar">📋 Copiar a foto (arquivo original)</button>
   <button type="button" data-acao="copiar_jpg" id="menuCopiarJpg">🖼 Copiar como JPG</button>
+  <button type="button" data-acao="wikiaves" id="menuWikiaves" hidden title="Gera o JPG para enviar e abre a página de envio do WikiAves (você envia pelo site)">🐦 Preparar para o WikiAves…</button>
   <button type="button" data-acao="explorer">📂 Abrir no Explorer</button>
   <hr class="sep-menu">
   <button type="button" data-acao="restaurar_foto" id="menuRestFoto" hidden>↩ Restaurar (volta para a pasta de cima)</button>
   <button type="button" data-acao="deletar">🗑 Deletar foto</button>
 </div>
-<div class="menu-ctx" id="menuDel" hidden><button type="button" id="menuRestBt" hidden></button><button type="button" id="menuDelBt"></button></div>
+<div class="menu-ctx" id="menuDel" hidden><button type="button" id="menuWikiBt" hidden title="Gera os JPGs para enviar e abre a página de envio do WikiAves (você envia pelo site)"></button><button type="button" id="menuRestBt" hidden></button><button type="button" id="menuDelBt"></button></div>
 
 <dialog id="dlgFoto" class="fg">
   <div class="linha">
@@ -780,6 +789,17 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
   <div class="linha-bts">
     <button class="bt" type="button" id="rnCancelar">Cancelar</button>
     <button class="bt bt-verde" type="button" id="rnOk" disabled>Renomear</button>
+  </div>
+</dialog>
+
+<dialog id="dlgWiki" class="wiki-dlg">
+  <h2>🐦 Pronto para o WikiAves</h2>
+  <div class="ajuda" id="wkInfo"></div>
+  <div id="wkCorpo"></div>
+  <div class="linha-bts">
+    <button class="bt" type="button" id="wkPasta">📂 Abrir a pasta</button>
+    <button class="bt" type="button" id="wkSite">🌐 Abrir o WikiAves</button>
+    <button class="bt bt-verde" type="button" id="wkFechar">Fechar</button>
   </div>
 </dialog>
 
@@ -872,7 +892,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
   </div>
   <div class="cfg-grupo" style="margin-top:12px">
     <b>Módulos: o que o programa sabe reconhecer</b>
-    <div class="ajuda" style="margin:4px 0 6px">Os grupos de seres vivos instalados aparecem em “O que procurar”, ao identificar uma pasta. ⭐ Estrelas automáticas: “⭐ Classificar…” no botão direito da pasta dá estrelas pela beleza da foto.</div>
+    <div class="ajuda" style="margin:4px 0 6px">Os grupos de seres vivos instalados aparecem em “O que procurar”, ao identificar uma pasta. ⭐ Estrelas automáticas: “⭐ Classificar…” no botão direito da pasta dá estrelas pela beleza da foto. 🐦 WikiAves: “Preparar para o WikiAves…” no botão direito da foto deixa os JPGs prontos para você enviar pelo site.</div>
     <div id="cfgModulos" class="cfg-modulos"></div>
     <div class="ajuda" id="cfgModInfo" style="margin-top:6px"></div>
   </div>
@@ -3395,6 +3415,7 @@ $('quadro').addEventListener('contextmenu', e => {
   const ehJpg = /\.jpe?g$/i.test(f.arquivo || '');
   $('menuCopiar').textContent = ehJpg ? '📋 Copiar a foto' : '📋 Copiar a foto (arquivo original)';
   $('menuCopiarJpg').hidden = ehJpg;  // JPG: a cópia já é o JPG
+  $('menuWikiaves').hidden = !moduloExtra('wikiaves');
   $('menuRestFoto').hidden = !naDescartadas(f.caminho || '');
   const m = $('menuCtx');
   m.hidden = false;
@@ -3419,6 +3440,7 @@ $('menuCtx').addEventListener('click', async e => {
   if (b.dataset.acao === 'local') { abrirLocal(E.fotos[atual]); return; }
   if (b.dataset.acao === 'deletar') { deletarFotos([E.fotos[atual]]); return; }
   if (b.dataset.acao === 'restaurar_foto') { restaurarFotos([E.fotos[atual]]); return; }
+  if (b.dataset.acao === 'wikiaves') { prepararWikiaves([E.fotos[atual]]); return; }
   if (b.dataset.acao === 'copiar_jpg') {
     msg('Preparando o JPG…');
     const r = await api('/api/copiar_jpg', { caminho: E.fotos[atual].caminho });
@@ -3543,6 +3565,9 @@ function abrirMenuDel(e, fotos) {
   $('menuDelBt').textContent = fotos.length > 1 ? `🗑 Deletar ${fotos.length} fotos` : '🗑 Deletar foto';
   const rest = fotos.every(f => naDescartadas(f.caminho || ''));
   $('menuRestBt').hidden = !rest;
+  const fw = fotos.filter(f => f.aves);  // só fotos de pasta identificada
+  $('menuWikiBt').hidden = !moduloExtra('wikiaves') || !fw.length;
+  $('menuWikiBt').textContent = fw.length > 1 ? `🐦 Preparar ${fw.length} fotos para o WikiAves…` : '🐦 Preparar para o WikiAves…';
   $('menuRestBt').textContent = fotos.length > 1 ? `↩ Restaurar ${fotos.length} fotos` : '↩ Restaurar (volta para a pasta de cima)';
   const m = $('menuDel');
   m.hidden = false;
@@ -3561,6 +3586,40 @@ $('vazio').addEventListener('contextmenu', e => {
   if (g) { const a = E.arquivos[+g.dataset.i]; abrirMenuDel(e, [{ arquivo: a, caminho: caminhoGaleria(a) }]); }
 });
 $('menuDelBt').onclick = () => { $('menuDel').hidden = true; deletarFotos(delAlvos); };
+$('menuWikiBt').onclick = () => { $('menuDel').hidden = true; prepararWikiaves(delAlvos.filter(f => f.aves)); };
+/* Módulo WikiAves: o programa gera os JPGs (uma pasta por município) e abre a página de envio;
+   a pessoa envia pelo site. A janela mostra o que preencher lá: município, espécie e data. */
+let wkPasta = '';
+async function prepararWikiaves(fotos) {
+  if (!fotos.length) return;
+  msg(`Preparando ${fotos.length > 1 ? fotos.length + ' fotos' : 'a foto'} para o WikiAves…`);
+  const r = await api('/api/wikiaves', { caminhos: fotos.map(f => f.caminho) });
+  if (!r.ok) { msg(r.erro || 'Erro', 'erro'); return; }
+  msg('');
+  wkPasta = r.pasta;
+  const dataBr = d => d ? d.slice(0, 10).split('-').reverse().join('/') : '';
+  const copiar = t => t ? ` <button class="wk-copiar" type="button" data-copiar="${esc(t)}" title="Copiar">⧉</button>` : '';
+  const nG = r.grupos.length;
+  $('wkInfo').innerHTML = `Os JPGs estão na pasta que abriu${nG > 1 ? `, <b>uma subpasta por município</b> (no WikiAves cada envio começa pelo local)` : ''}. No site: indique o local, arraste as fotos e preencha a espécie. Nada foi enviado.`;
+  $('wkCorpo').innerHTML = r.grupos.map(g => `<div class="wk-local">📍 ${esc(g.local)}${copiar(g.municipio)}${g.municipio ? '' : ' <span class="sub">(sem cidade: escolha o município no site)</span>'}` +
+    (nG > 1 ? ` <button class="bt bt-peq" type="button" data-wkpasta="${esc(g.pasta)}">📂</button>` : '') + '</div>' +
+    g.fotos.map(f => `<div class="wk-foto"><span class="wk-arq" title="${esc(f.original)}">${esc(f.arquivo)}</span><span class="wk-esp">` +
+      (f.erro ? `<span style="color:var(--erro,#e66)">⚠ ${esc(f.erro)}</span>`
+        : f.especies.length ? f.especies.map(e => `${esc(maiusc(e.nome || e.cientifico))}${e.nome && e.nome !== e.cientifico ? ` <i class="sub">${esc(e.cientifico)}</i>` : ''}${copiar(e.nome || e.cientifico)}`).join('<br>')
+        : '<span class="sub">sem espécie confirmada</span>') +
+      (f.pequena ? ' <span class="sub">⚠ menor que 400 px</span>' : '') +
+      `</span><span class="wk-data">${dataBr(f.data)}</span></div>`).join('')).join('');
+  $('dlgWiki').showModal();
+}
+$('wkCorpo').addEventListener('click', async e => {
+  const c = e.target.closest('[data-copiar]');
+  if (c) { await navigator.clipboard.writeText(c.dataset.copiar); c.textContent = '✓'; setTimeout(() => c.textContent = '⧉', 1200); return; }
+  const p = e.target.closest('[data-wkpasta]');
+  if (p) api('/api/wikiaves', { abrir_pasta: p.dataset.wkpasta });
+});
+$('wkPasta').onclick = async () => { const r = await api('/api/wikiaves', { abrir_pasta: wkPasta }); if (!r.ok) msg(r.erro, 'erro'); };
+$('wkSite').onclick = () => api('/api/wikiaves', { abrir_site: true });
+$('wkFechar').onclick = () => $('dlgWiki').close();
 $('menuRestBt').onclick = () => { $('menuDel').hidden = true; restaurarFotos(delAlvos); };
 document.addEventListener('click', e => { if (!e.target.closest('#menuDel')) $('menuDel').hidden = true; });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('menuDel').hidden = true; $('menuCtx').hidden = true; } });

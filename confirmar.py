@@ -358,10 +358,12 @@ def modulos() -> list[dict]:
 def modulos_extras() -> list[dict]:
     """Módulos que não são grupos de seres vivos (não entram em "O que procurar")."""
     import classificar
+    import redes
 
     return [{"chave": "estrelas", "nome": "Estrelas automáticas", "icone": "⭐", "tamanho": "1,7 GB",
              "dica": "⭐ Classificar… no botão direito da pasta: estrelas pela beleza da foto",
-             "instalado": classificar.beleza_instalada()}]
+             "instalado": classificar.beleza_instalada()}] + [
+        dict(r, chave=k, instalado=k in redes.ligados(), sem_download=True) for k, r in redes.REDES.items()]
 
 
 def modulos_instalados() -> set[str]:
@@ -1765,6 +1767,41 @@ class Catalogo:
             out.setdefault(id(p), (p, []))[1].append(c)
         return out
 
+    def wikiaves(self, d: dict) -> dict:
+        """Prepara as fotos pedidas para enviar ao WikiAves (JPGs numa pasta por município) e abre
+        a pasta e a página de envio. Nada é enviado: a pessoa envia pelo site."""
+        import redes
+
+        if "wikiaves" not in redes.ligados():
+            return {"ok": False, "erro": "O módulo WikiAves não está instalado (⚙ Configurações → Módulos)."}
+        if d.get("abrir_site"):
+            webbrowser.open(redes.URL_WIKIAVES)
+            return {"ok": True}
+        if d.get("abrir_pasta"):  # só pastas preparadas pelo próprio módulo
+            alvo = Path(os.path.abspath(d["abrir_pasta"]))
+            if redes.pasta_base().resolve() not in alvo.resolve().parents or not alvo.is_dir():
+                return {"ok": False, "erro": "Essa pasta não existe mais (as preparações duram uma semana)."}
+            os.startfile(str(alvo))
+            return {"ok": True}
+        caminhos = (d.get("caminhos") or [])[:200]
+        fotos = []
+        for p, cs in self._donos(caminhos).values():
+            for c in cs:
+                f = {"aves": p.aves_da_foto(c), "decisao": p.decisoes.get(c), "decisoes_extras": p.extras.get(c, {})}
+                esps, vistos = [], set()
+                for e in especies_da_foto(f, so_confirmadas=True):
+                    if e.get("grupo") not in (None, "aves") or e.get("cientifico") in vistos:
+                        continue
+                    vistos.add(e.get("cientifico"))
+                    esps.append({"nome": e.get("nome") or "", "cientifico": e.get("cientifico") or ""})
+                fotos.append({"caminho": c, "local": p.local_da_foto(c), "especies": esps,
+                              "data": p.por_caminho.get(c, {}).get("data")})
+        r = redes.preparar_wikiaves(fotos)
+        if d.get("abrir", True):
+            os.startfile(r["pasta"])
+            webbrowser.open(r["url"])
+        return r
+
     def info_fotos(self, d: dict) -> dict:
         """Valores de cada campo nas fotos pedidas: o texto, se todas têm o mesmo; None se diferem."""
         from taxonomia import CAMPOS_INFO
@@ -2695,6 +2732,12 @@ class Catalogo:
                 return estado()
             if g == M["rodando"] or g in M["fila"]:
                 return estado()
+            if extras.get(g, {}).get("sem_download"):  # redes (WikiAves...): nada a baixar, só liga
+                import redes
+
+                redes.ligar(g)
+                M["feitos"].append(g)
+                return estado()
             if M["rodando"]:
                 M["fila"].append(g)
                 return estado()
@@ -2957,6 +3000,7 @@ def criar_handler(app: Catalogo):
                     "/api/abrir": lambda: app.abrir(d),
                     "/api/identificar": lambda: app.identificar(d),
                     "/api/modulo": lambda: app.modulo(d),
+                    "/api/wikiaves": lambda: app.wikiaves(d),
                     "/api/pausar": lambda: app.pausar(d),
                     "/api/fila": lambda: app.tirar_da_fila(d),
                     "/api/abrir_midia": lambda: (os.startfile(arquivo_midia(self._pasta().pasta, d.get("nome") or "")),
