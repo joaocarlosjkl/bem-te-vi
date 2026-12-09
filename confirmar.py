@@ -608,6 +608,12 @@ class Pasta:
         # "" = apagar o campo do .xmp. Vão para o .xmp na gravação (como as estrelas).
         self.arq_info = self.saida / "info.json"
         self.info_fotos = ler_json(self.arq_info, {})
+        # Objetos e cenas (coisas.py, TESTE): o que o modelo achou {caminho: {"objetos", "cenas"}} e as
+        # decisões da pessoa {caminho: {"o:<rótulo>" ou "c:<cena>": "sim"|"nao"}}. Ainda não vão para o .xmp.
+        self.arq_coisas = self.saida / "coisas.json"
+        self.coisas = ler_json(self.arq_coisas, {})
+        self.arq_coisas_dec = self.saida / "coisas_dec.json"
+        self.coisas_dec = ler_json(self.arq_coisas_dec, {})
         # Tags de ave que a foto já tinha e saíram ao gravar a confirmação (voltam se ela for desfeita)
         self.arq_antes = self.saida / "aves_antes.json"
         self.aves_antes = ler_json(self.arq_antes, {})
@@ -754,6 +760,8 @@ class Pasta:
             f["estrelas_xmp"] = ix.get("estrelas")
             f["estrelas"] = self.estrelas.get(f["caminho"])
             f["conferir"] = bool(self.conferir.get(f["caminho"]))
+            f["coisas"] = self.coisas.get(f["caminho"])
+            f["coisas_dec"] = self.coisas_dec.get(f["caminho"], {})
             f["decisao"] = self.decisoes.get(f["caminho"])
             f["decisoes_extras"] = self.extras.get(f["caminho"], {})
             f["aves"] = self.aves_da_foto(f["caminho"])
@@ -1089,6 +1097,41 @@ class Pasta:
             if mexeu:
                 salvar_json(self.arq_auto, auto)
         return {"ok": True, "estrelas": {a: n for a in arquivos}, "pendentes_gravar": len(self._a_gravar())}
+
+    def procurar_coisas(self, parar=None, avancar=None) -> int:
+        """Objetos e cenas (coisas.py) em todas as fotos da pasta, pelas prévias. Refaz as que já tinham."""
+        import coisas
+        from PIL import Image
+
+        n = 0
+        for c, f in self.por_caminho.items():
+            if parar and parar():
+                break
+            prev = self.saida / f["previa"] if f.get("previa") else None
+            if not f.get("erro") and prev and prev.exists():
+                with Image.open(prev) as im:
+                    self.coisas[c] = coisas.analisar(im.convert("RGB"))
+                n += 1
+                if n % 10 == 0:
+                    salvar_json(self.arq_coisas, self.coisas)
+            if avancar:
+                avancar()
+        salvar_json(self.arq_coisas, self.coisas)
+        return n
+
+    def decidir_coisa(self, caminho: str, chave: str, valor: str | None) -> dict:
+        """✓ (sim) / ✗ (nao) num objeto ("o:<rótulo>") ou cena ("c:<cena>"); None = tira a decisão."""
+        if caminho not in self.por_caminho:
+            return {"ok": False, "erro": "foto desconhecida"}
+        d = self.coisas_dec.setdefault(caminho, {})
+        if valor in ("sim", "nao"):
+            d[chave] = valor
+        else:
+            d.pop(chave, None)
+        if not d:
+            self.coisas_dec.pop(caminho, None)
+        salvar_json(self.arq_coisas_dec, self.coisas_dec)
+        return {"ok": True, "dec": self.coisas_dec.get(caminho, {})}
 
     def niveis_de_estrelas(self) -> dict:
         """Estrelas de cada foto agora: as dadas no programa ou, sem elas, as que já estavam na foto (0 = sem)."""
@@ -1666,6 +1709,7 @@ class Catalogo:
         self.grav_feitas = []  # {"n", "caminho", "gravada"}: a tela busca as novas
         self.grav_n = 0
         self.grav_erro = None  # {"n", "texto"}
+        self.co_job = None  # "🏷 Procurar objetos e cenas" rodando ou o último (TESTE)
         self.cl_job = None  # "⭐ Classificar…" rodando ou o último: {"pasta", "rodando", "feitas", "total", ...}
         if self.config.get("ultima") and os.path.isdir(self.config["ultima"]):
             self.atual = Pasta(self.config["ultima"], self.tax)
@@ -1822,6 +1866,58 @@ class Catalogo:
         with self.grav_trava:
             chaves = list(self.grav_fila) + list(self.grav_agora)
         return len(chaves) if pasta is None else sum(1 for p, _ in chaves if p.lower() == pasta.lower())
+
+    # ---- 🏷 Objetos e cenas (coisas.py, TESTE) ----
+    def procurar_coisas(self, d: dict):
+        """acao "iniciar" (pasta aberta, com as subpastas se ⧉) / "estado" / "parar"."""
+        acao = d.get("acao")
+        if acao == "estado":
+            return {"ok": True, "job": self.co_job}
+        if acao == "parar":
+            if self.co_job and self.co_job.get("rodando"):
+                self.co_job["parar"] = True
+            return {"ok": True}
+        itens = self._itens_abertos()
+        if not itens:
+            return {"ok": False, "erro": "Abra uma pasta já identificada."}
+        if self.co_job and self.co_job.get("rodando"):
+            return {"ok": False, "erro": "Já estou procurando objetos e cenas numa pasta. Espere terminar."}
+        job = {"n": (self.co_job or {}).get("n", 0) + 1, "pasta": self.atual.pasta, "rodando": True,
+               "feitas": 0, "total": sum(len(p.por_caminho) for _, p in itens), "achadas": 0, "erro": None, "parar": False}
+        self.co_job = job
+
+        def rodar():
+            try:
+                for _, p in itens:
+                    if job["parar"]:
+                        break
+                    job["achadas"] += p.procurar_coisas(parar=lambda: job["parar"],
+                                                        avancar=lambda: job.__setitem__("feitas", job["feitas"] + 1))
+                    viva = self._pasta_viva(p.pasta)
+                    if viva is not p:
+                        viva.coisas = ler_json(viva.arq_coisas, {})
+            except Exception as e:  # noqa: BLE001
+                job["erro"] = str(e)
+            finally:
+                job["rodando"] = False
+        threading.Thread(target=rodar, daemon=True).start()
+        return {"ok": True, "job": job}
+
+    def decidir_coisa(self, d: dict):
+        a = self.atual
+        if not a:
+            return {"ok": False, "erro": "Abra uma pasta antes."}
+        try:
+            if isinstance(a, Visao):
+                p, _, nomes = next(iter(a._dividir([d["arquivo"]]).values()))
+                nome = nomes[0]
+                caminho = next(c for c, f in p.por_caminho.items() if f["arquivo"] == nome)
+            else:
+                caminho = next(c for c, f in a.por_caminho.items() if f["arquivo"] == d["arquivo"])
+                p = a
+        except (StopIteration, KeyError, ValueError):
+            return {"ok": False, "erro": "foto desconhecida"}
+        return p.decidir_coisa(caminho, str(d.get("chave") or ""), d.get("valor"))
 
     def _pasta_viva(self, pasta: str):
         """A Pasta aberta na tela (decisões mais novas) ou uma lida agora do disco."""
@@ -2972,6 +3068,8 @@ def criar_handler(app: Catalogo):
                     "/api/gravar": lambda: self._pasta().gravar(d),
                     "/api/gravar_auto": lambda: app.gravar_auto(d),
                     "/api/classificar": lambda: app.classificar(d),
+                    "/api/coisas": lambda: app.procurar_coisas(d),
+                    "/api/coisa_decidir": lambda: app.decidir_coisa(d),
                     "/api/local_foto": lambda: (app.lembrar_local(d.get("texto"), so_recentes=True),
                                                 self._pasta().definir_local_foto(d))[1],
                     "/api/local": lambda: app.definir_local(d),
