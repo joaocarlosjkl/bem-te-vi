@@ -135,8 +135,14 @@ for _x in _R.replace("\n", " ").split(";"):
 # Pessoas, bichos e plantas têm módulos próprios: o módulo Objetos não marca nada disso. Ficam de fora
 # a categoria "À parte" (pessoas, partes do corpo...), as partes de bicho/planta abaixo e os rótulos sem
 # tradução que são pessoa, bicho, planta ou corpo (coisas_fora.json, tirado do WordNet).
-SERES_VIVOS = {"person", "feather", "footprint", "spider web", "autumn leave", "limb", "stump", "tree root", "hedge",
-               "plume", "rosemary", "seashell"}
+SERES_VIVOS = {"person", "rosemary"}
+# Vestígios e pedaços de bicho/planta SÃO marcados (o bicho/planta inteiro não): categoria própria
+VESTIGIOS = {"feather": "pena", "footprint": "pegada", "spider web": "teia de aranha", "autumn leave": "folha seca",
+             "limb": "galho", "stump": "toco", "tree root": "raiz", "hedge": "cerca viva", "plume": "penacho",
+             "seashell": "concha", "nest": "ninho", "bird nest": "ninho de passarinho", "bone": "osso", "skull": "crânio",
+             "egg": "ovo", "fossil": "fóssil", "skeleton": "esqueleto", "antler": "chifre"}
+for _r, _pt in VESTIGIOS.items():
+    ROTULOS[_r] = (_pt, "Vestígios de bichos e plantas")
 _FORA = None
 
 
