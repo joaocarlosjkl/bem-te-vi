@@ -164,6 +164,12 @@ class Taxonomia:
             niveis = [n for n in map(limpa, ["Biota", reino, classe, ordem, familia, genero or cientifico.split()[0]]) if n]
             niveis.append(limpa(especie))
             return ["|".join(niveis[:i]) for i in range(1, len(niveis) + 1)]
+        if nivel in ("genero", "familia", "ordem"):  # ave confirmada só até um nível (escolha da pessoa)
+            limpa = lambda s: (s or "").replace("/", "-").replace("|", "-").strip()
+            rot_fam = self.rotulo_familia.get(familia, familia)
+            corte = {"ordem": [ordem], "familia": [ordem, rot_fam], "genero": [ordem, rot_fam, genero or cientifico]}[nivel]
+            niveis = RAIZ + [n for n in map(limpa, corte) if n]
+            return ["|".join(niveis[:i]) for i in range(1, len(niveis) + 1)]
         t = self.por_cientifico.get(cientifico, {})
         ordem = t.get("ordem") or ordem
         familia = t.get("familia") or familia

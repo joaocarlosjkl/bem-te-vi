@@ -28,7 +28,7 @@ import webbrowser
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlparse
+from urllib.parse import parse_qs, quote, unquote, urlparse
 
 import atualizar
 import catalogo
@@ -1223,10 +1223,15 @@ class Pasta:
             if status == "confirmada":
                 if not d.get("cientifico"):
                     raise ValueError("falta a espécie")
-                outro = self.taxon_de_outro_grupo(d["cientifico"])
+                nivel = d.get("nivel") if d.get("nivel") in ("genero", "familia", "ordem") else None
+                outro = None if nivel else self.taxon_de_outro_grupo(d["cientifico"])
                 if not outro and d.get("grupo") not in (None, "", "aves") and d.get("reino"):
-                    outro = d  # outro grupo escolhido na busca "Outra espécie": a classificação vem junto
-                if outro:  # mamífero, planta...: a classificação vem do modelo (o eBird é só de aves)
+                    outro = d  # outro grupo escolhido na busca "Outra espécie" ou só até um nível: a classificação vem junto
+                if nivel and not outro:  # ave confirmada só até o gênero, a família ou a ordem (escolha da pessoa)
+                    reg.update(cientifico=d["cientifico"], nome=d.get("nome") or d["cientifico"], nivel=nivel,
+                               ordem=d.get("ordem", ""), familia="" if nivel == "ordem" else d.get("familia", ""),
+                               genero=d["cientifico"] if nivel == "genero" else "")
+                elif outro:  # mamífero, planta...: a classificação vem do modelo (o eBird é só de aves)
                     reg.update({k: outro.get(k, "") for k in ("cientifico", "nome", "ordem", "familia",
                                                               "grupo", "reino", "classe", "genero")})
                     if outro.get("nivel"):  # identificação parcial: só até o gênero, a família ou a ordem
@@ -2956,6 +2961,9 @@ def criar_handler(app: Catalogo):
                     "/api/copia": lambda: app.copia(d),
                     # links da Ajuda: abrem no navegador do Windows (só os da lista, nunca um endereço vindo da tela)
                     "/api/abrir_site": lambda: (webbrowser.open(SITES[d.get("qual")]), {"ok": True})[1],
+                    # pesquisa geral na internet pelo nome da marcação (abre o navegador; só o texto vai)
+                    "/api/pesquisar": lambda: (webbrowser.open("https://www.google.com/search?q="
+                                                               + quote(str(d.get("texto") or "")[:200])), {"ok": True})[1],
                     "/api/gravar": lambda: self._pasta().gravar(d),
                     "/api/gravar_auto": lambda: app.gravar_auto(d),
                     "/api/classificar": lambda: app.classificar(d),

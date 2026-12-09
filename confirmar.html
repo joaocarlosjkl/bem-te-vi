@@ -298,6 +298,10 @@ main{display:flex;flex-wrap:wrap;gap:24px;padding:24px;flex:1}
 .caixa.outra{border:2px dashed rgba(232,234,236,.7)}
 .caixa.outra span{background:rgba(232,234,236,.85);color:#16181a;font-weight:500}
 /* rejeitada: vermelho bem clarinho (pedido do João, 09/12) */
+.niveis{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin:6px 0 2px}
+.niveis .sub{margin-right:2px}
+.niveis .chip{padding:3px 10px;font-size:12px;gap:4px}
+.niveis .chip.sel{background:var(--verde-bg);border-color:var(--verde);color:var(--verde)}
 .caixa.rej,.caixa.outra.rej{border-color:#f6b8b8}
 .caixa.rej span,.caixa.outra.rej span{background:#fbd5d5;color:#5c1b1b}
 .info{color:var(--sub);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
@@ -735,6 +739,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
   <hr class="sep-menu">
   <button type="button" data-acao="procurar">🔍 Procurar nesta foto…</button>
   <button type="button" data-acao="marcar">✏️ Incluir marcação</button>
+  <button type="button" data-acao="pesquisar" id="menuPesquisar" hidden>🌐 Pesquisar na internet</button>
   <button type="button" data-acao="desfazer" id="menuDesfazer" hidden>↩ Desfazer a decisão</button>
   <button type="button" data-acao="apagar" id="menuApagar" hidden></button>
   <button type="button" data-acao="restaurar" id="menuRestaurar" hidden></button>
@@ -3045,7 +3050,8 @@ function opcoesModelo(al) {
 }
 
 const deDecisao = d => OPS.find(o => o.cientifico === d.cientifico) ||
-  { cientifico: d.cientifico, nome: d.nome, ordem: d.ordem, familia: d.familia, nome_pt: true };
+  { cientifico: d.cientifico, nome: d.nome, ordem: d.ordem, familia: d.familia, nome_pt: true,
+    ...(d.nivel ? { nivel: d.nivel, genero: d.genero || '' } : {}), ...(d.grupo ? { grupo: d.grupo, reino: d.reino, classe: d.classe } : {}) };
 
 function recentes() {
   const vistos = new Set(OPS.map(o => o.cientifico)), r = [];
@@ -3352,6 +3358,14 @@ function aveNoPonto(e) {
   });
   return achada;
 }
+/* Pesquisa na internet: o nome que aparece na marcação (confirmado, escolhido ou a 1ª sugestão) */
+function textoPesquisa(f, k) {
+  const d = decAve(f, k);
+  const o = d && d.status === 'confirmada' ? d : k === aveAtual && escolha && !escolha.especial ? escolha
+    : (k === 1 && f.xmp_especie) || ((avesDe(f)[k - 1] || {}).sugestoes || [])[0];
+  if (!o || !o.cientifico) return '';
+  return o.nome && o.nome !== o.cientifico ? `${maiusc(o.nome)} ${o.cientifico}` : o.cientifico;
+}
 $('quadro').addEventListener('contextmenu', e => {
   if (modo !== 'uma' || !E || !E.fotos[atual]) return;
   e.preventDefault();
@@ -3359,6 +3373,9 @@ $('quadro').addEventListener('contextmenu', e => {
   const f = E.fotos[atual], bA = $('menuApagar');
   bA.hidden = !aveMenu;
   $('menuDesfazer').hidden = !(aveMenu && decAve(f, aveMenu));
+  const qPesq = aveMenu ? textoPesquisa(f, aveMenu) : '';
+  $('menuPesquisar').hidden = !qPesq;
+  $('menuPesquisar').title = qPesq ? `Abre o navegador com a pesquisa: ${qPesq}` : '';
   if (aveMenu) bA.textContent = avesDe(f).length > 1 ? `🗑 Apagar marcação (ave ${aveMenu})` : '🗑 Apagar marcação';
   $('menuRestaurar').hidden = !f.apagadas;
   $('menuRestaurar').textContent = `↩ Trazer de volta ${f.apagadas > 1 ? `as ${f.apagadas} marcações apagadas` : 'a marcação apagada'}`;
@@ -3384,6 +3401,7 @@ $('menuCtx').addEventListener('click', async e => {
     return;
   }
   if (b.dataset.acao === 'restaurar') { apagarQuadrado(true); return; }
+  if (b.dataset.acao === 'pesquisar') { const q = textoPesquisa(E.fotos[atual], aveMenu); if (q) api('/api/pesquisar', { texto: q }); return; }
   if (b.dataset.acao === 'desfazer') { if (aveMenu) { trocarAve(aveMenu); decidir('limpar'); } return; }
   if (b.dataset.acao === 'local') { abrirLocal(E.fotos[atual]); return; }
   if (b.dataset.acao === 'deletar') { deletarFotos([E.fotos[atual]]); return; }
@@ -3778,7 +3796,7 @@ function desenharSugestoes() {
       <span class="nomes"><b>${o.grupo && o.grupo !== 'aves' ? iconeTax(o) + ' ' : ''}${esc(maiusc(o.nome))}${rotNivel(o)}</b>${o.nome !== o.cientifico ? `<i>${esc(o.cientifico)}</i>` : o.nome_en ? `<i>${esc(o.nome_en)}</i>` : ''}
         ${o.fora ? '<span class="aviso">Não é comum neste local, mas a semelhança é muito grande</span>' : ''}
         ${o.xmp ? '<span class="xmp">Já estava nas tags da foto (XMP)</span>' : ''}
-        ${i === -1 ? '<span class="xmp">Escolhida na busca / recentes</span>' : ''}
+        ${i === -1 ? `<span class="xmp">${o.base ? 'Sem certeza da espécie: só até este nível' : 'Escolhida na busca / recentes'}</span>` : ''}
         ${o.desm ? `<span class="aviso">⚠ ${esc(o.desm)}</span>` : ''}
         ${o.alt ? '<span class="xmp">Alternativa (veja o alerta acima)</span>' : ''}
         ${o.memoria ? '<span class="xmp">📚 parecida com fotos que você já confirmou</span>' : ''}
@@ -3788,9 +3806,14 @@ function desenharSugestoes() {
     </div>`;
   const especies = (extra ? linha(extra, -1, '•') : '') + OPS.map((o, i) => linha(o, i, o.fora ? 'F' : i + 1)).join('');
   const temAlvo = alvos().length > 0;
+  // Só até um nível: gênero, família ou ordem da espécie escolhida (sem certeza da espécie)
+  const bn = baseNiveis();
+  const niveis = bn ? ['genero', 'familia', 'ordem'].map(n => [n, nivelDe(bn, n)]).filter(x => x[1]) : [];
+  const htmlNiveis = niveis.length ? `<div class="niveis"><span class="sub">Só até:</span>${niveis.map(([n, x]) =>
+    `<button type="button" class="chip nv${escolha && escolha.nivel === n && escolha.base === bn ? ' sel' : ''}" data-nv="${n}" title="Sem certeza da espécie: confirmar só até ${NIVEL_TAX[n].toLowerCase()} (${esc(x.cientifico)})">${NIVEL_TAX[n]}: <i>${esc(x.cientifico)}</i></button>`).join('')}</div>` : '';
   const html = semDeteccao(E.fotos[atual]) && modo === 'uma' && !outraAve() ? ''
     : (especies || '<div class="sub">Sem sugestões. Digite o nome em “Outra espécie”.</div>')
-      + (temAlvo ? linhaEspecial() : '');
+      + (temAlvo ? htmlNiveis + linhaEspecial() : '');
   $('sugestoes').innerHTML = html;
   const deI = b => b.dataset.e ? especial(b.dataset.e) : (+b.dataset.i === -1 ? extra : OPS[+b.dataset.i]);
   $('sugestoes').querySelectorAll('.sug').forEach(b => b.onclick = e => {
@@ -3799,6 +3822,20 @@ function desenharSugestoes() {
     escolher(o);
   });
   $('sugestoes').querySelectorAll('.resp-ic button').forEach(b => b.onclick = () => decidir(b.dataset.r));
+  $('sugestoes').querySelectorAll('.niveis .nv').forEach(b => b.onclick = () => { escolher(nivelDe(bn, b.dataset.nv)); desenharSugestoes(); });
+}
+/* Espécie de onde saem os níveis: a escolhida (ou a de onde veio o nível escolhido); senão a 1ª sugestão */
+function baseNiveis() {
+  const ok = e => e && !e.nivel && e.cientifico && e.cientifico.includes(' ') ? e : null;
+  // escolha já num nível (decisão salva): os níveis saem da 1ª sugestão, para dar para trocar
+  return ok(escolha && !escolha.especial ? (escolha.base || escolha) : null) || ok(OPS.find(o => !o.fora) || OPS[0]);
+}
+function nivelDe(o, n) {
+  const gen = o.genero || o.cientifico.split(' ')[0];
+  const nome = { ordem: o.ordem, familia: o.familia, genero: gen }[n];
+  if (!nome) return null;
+  return { ...o, cientifico: nome, nome: nome, nome_en: '', nome_pt: true, score: null, fora: false, xmp: false, memoria: false,
+    desm: '', alt: false, genero: n === 'genero' ? gen : '', familia: n === 'ordem' ? '' : o.familia, nivel: n, base: o };
 }
 
 /* Fotos que o botão "Confirmar na sequência" pega: as pendentes da sequência + a atual */
@@ -4286,6 +4323,7 @@ $('btModo').onclick = () => preAtivo() ? preTrocarModo() : trocarModo(modo === '
 const taxCorpo = p => {
   const c = { cientifico: p.cientifico, nome: p.nome, nome_en: p.nome_en || '', ordem: p.ordem || '', familia: p.familia || '' };
   if (p.grupo && p.grupo !== 'aves') for (const k of ['grupo', 'reino', 'classe', 'genero', 'nivel']) if (p[k]) c[k] = p[k];
+  if (p.nivel) { c.nivel = p.nivel; if (p.genero) c.genero = p.genero; }  // só até um nível (vale também para aves)
   return c;
 };
 const rotNivel = o => o.nivel ? ` <span class="nivel">(${NIVEL_TAX[o.nivel].toLowerCase()})</span>` : '';
