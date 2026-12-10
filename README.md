@@ -103,7 +103,7 @@ como estão). Funciona a partir da 0.9.1; antes disso, instale a versão nova po
   parecidos) formam uma sequência; a sugestão usa todas juntas e `Shift+Enter` confirma todas.
 - **Confirmar todas as pendentes** (botão direito na pasta): cada foto com a espécie que aparece
   escolhida nela; antes, um resumo (ex.: 12 × Pássaro-preto) pede confirmação.
-- **Várias aves na mesma foto**: até 5 aves por foto, cada uma com a sua espécie. Botão direito
+- **Várias aves na mesma foto**: até 10 aves por foto, cada uma com a sua espécie. Botão direito
   na foto: "Identificar de novo esta foto" (mais sensível; com várias fotos selecionadas na grade, "Identificar de novo N fotos") ou "Incluir marcação" (arraste um quadrado sobre a ave);
   sobre um quadrado: "Apagar marcação". "✓ Confirmar as N aves desta foto" (no painel) confirma
   todas de uma vez. `H` (ou ▢ no canto, com a cor da situação da foto) esconde as marcações.

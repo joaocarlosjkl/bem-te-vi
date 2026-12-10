@@ -120,7 +120,7 @@ AREA_AVE_PEQUENA = 0.02  # fração da foto: abaixo disso, a detecção tenta de
 
 
 def recortar_aves(detector, img: Image.Image, conf_min: float, conf_extra: float = 0.40,
-                  area_min: float = 0.10, max_aves: int = 5, margem: float = 0.15):
+                  area_min: float = 0.10, max_aves: int = 10, margem: float = 0.15):
     """Recorta as aves da foto, da maior para a menor: [(recorte, confiança, caixa), ...].
     Sem ave detectada: [(img, None, None)] (a foto inteira vai para o classificador).
 
@@ -200,7 +200,7 @@ def _bioclip():
 
 
 def detectar_outros(detector, img: Image.Image, ids: list[int], aves: list, conf_min: float = 0.25,
-                    maximo: int = 5, area_min: float = 0.10, margem: float = 0.10):
+                    maximo: int = 10, area_min: float = 0.10, margem: float = 0.10):
     """Seres vivos que não são aves: [(recorte, confiança, caixa, rótulo), ...], do maior para o menor.
     Fica de fora o que cai em cima de uma ave já achada (`aves`: caixas na foto original)."""
     from grupos import ROTULOS_DETECTOR
