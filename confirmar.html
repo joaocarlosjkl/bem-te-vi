@@ -4294,9 +4294,9 @@ function desenharSugestoes() {
       <span class="pct">${pct(o.score)}</span>
       <button type="button" class="ok" data-ok="${i}" title="Confirmar ${esc(maiusc(o.nome))}">✓</button>
     </div>`;
-  // Sugestão com 0% (arredondado) não aparece, a não ser a que já estava nas tags ou a alternativa
+  // Sempre as 3 primeiras; depois delas, sugestão com 0% (arredondado) não aparece (a não ser a das tags ou a alternativa)
   const zero = o => o.score != null && Math.round(o.score * 100) === 0 && !o.xmp && !o.alt && !(escolha && escolha.cientifico === o.cientifico);
-  const linhas = (extra ? linha(extra, -1, '•') : '') + OPS.map((o, i) => zero(o) ? '' : linha(o, i, o.fora ? 'F' : i < 3 ? i + 1 : '·')).join('');
+  const linhas = (extra ? linha(extra, -1, '•') : '') + OPS.map((o, i) => i >= 3 && zero(o) ? '' : linha(o, i, o.fora ? 'F' : i < 3 ? i + 1 : '·')).join('');
   const especies = linhas && `<div class="sug-lista" id="sugLista">${linhas}</div>`;
   const temAlvo = alvos().length > 0;
   // Só até um nível: gênero, família ou ordem da espécie escolhida (sem certeza da espécie)
