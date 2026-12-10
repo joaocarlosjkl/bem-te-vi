@@ -383,10 +383,12 @@ def modulos() -> list[dict]:
 def modulos_extras() -> list[dict]:
     """Módulos que não são grupos de seres vivos (não entram em "O que procurar")."""
     import classificar
+    import redes
 
     return [{"chave": "estrelas", "nome": "Estrelas automáticas", "icone": "⭐", "tamanho": "1,7 GB",
              "dica": "⭐ Classificar… no botão direito da pasta: estrelas pela beleza da foto",
-             "instalado": classificar.beleza_instalada()}]
+             "instalado": classificar.beleza_instalada()}] + [
+        dict(r, chave=k, instalado=k in redes.ligados(), sem_download=True) for k, r in redes.REDES.items()]
 
 
 def modulos_instalados() -> set[str]:
@@ -1912,6 +1914,61 @@ class Catalogo:
             out.setdefault(id(p), (p, []))[1].append(c)
         return out
 
+    def redes(self, d: dict) -> dict:
+        """Módulos das redes (WikiAves, iNaturalist, eBird, Bluesky): prepara as fotos pedidas (JPGs e,
+        conforme a rede, planilha ou texto) na pasta escolhida e abre a pasta. Nada é enviado: a pessoa
+        envia pelo site (o site só abre pelo botão da janela)."""
+        import redes
+
+        if d.get("ver_destino"):
+            return {"ok": True, "destino": redes.destino()}
+        if d.get("escolher_destino"):  # janela do Windows; a pasta fica guardada para as próximas vezes
+            pasta = catalogo.escolher_pasta_windows("Bem-te-vi: onde criar as fotos preparadas para as redes")
+            if pasta:
+                redes.definir_destino(pasta)
+            return {"ok": True, "destino": redes.destino()}
+        if d.get("abrir_pasta"):  # só pastas preparadas pelo próprio módulo
+            alvo = Path(os.path.abspath(d["abrir_pasta"]))
+            bases = [Path(b).resolve() for b in (redes.destino(), redes.pasta_base()) if b]
+            if not alvo.is_dir() or not any(b == alvo.resolve() or b in alvo.resolve().parents for b in bases):
+                return {"ok": False, "erro": "Essa pasta não existe mais."}
+            subprocess.Popen(f'explorer "{alvo}"')
+            return {"ok": True}
+        if d.get("abrir_url"):  # site da rede ou o post do Bluesky com o texto
+            u = str(d["abrir_url"])
+            if not any(u.startswith(r["url"]) for r in redes.REDES.values()) and not u.startswith("https://bsky.app/intent/compose?"):
+                return {"ok": False, "erro": "endereço desconhecido"}
+            webbrowser.open(u)
+            return {"ok": True}
+        rede = d.get("rede") or "wikiaves"
+        if rede not in redes.REDES:
+            return {"ok": False, "erro": "rede desconhecida"}
+        if rede not in redes.ligados():
+            return {"ok": False, "erro": f"O módulo {redes.REDES[rede]['nome']} não está instalado (⚙ Configurações → Módulos)."}
+        dest = redes.destino()
+        if not dest and d.get("abrir", True):
+            return {"ok": False, "sem_destino": True}
+        caminhos = (d.get("caminhos") or [])[:200]
+        fotos = []
+        for p, cs in self._donos(caminhos).values():
+            for c in cs:
+                f = {"aves": p.aves_da_foto(c), "decisao": p.decisoes.get(c), "decisoes_extras": p.extras.get(c, {})}
+                esps, vistos = [], set()
+                for e in especies_da_foto(f, so_confirmadas=True):
+                    if e.get("cientifico") in vistos:
+                        continue
+                    vistos.add(e.get("cientifico"))
+                    esps.append({"nome": e.get("nome") or "", "cientifico": e.get("cientifico") or "",
+                                 "grupo": e.get("grupo")})
+                r0 = p.por_caminho.get(c, {})
+                fotos.append({"caminho": c, "local": p.local_da_foto(c), "especies": esps,
+                              "data": r0.get("data"), "gps": r0.get("gps")})
+        r = redes.preparar(rede, fotos, dest or None)
+        r["destino"] = dest
+        if d.get("abrir", True):  # abre a pasta para arrastar as fotos
+            subprocess.Popen(f'explorer "{r["pasta"]}"')
+        return r
+
     def info_fotos(self, d: dict) -> dict:
         """Valores de cada campo nas fotos pedidas: o texto, se todas têm o mesmo; None se diferem."""
         from taxonomia import CAMPOS_INFO
@@ -2861,6 +2918,12 @@ class Catalogo:
                 return estado()
             if g == M["rodando"] or g in M["fila"]:
                 return estado()
+            if extras.get(g, {}).get("sem_download"):  # redes (WikiAves...): nada a baixar, só liga
+                import redes
+
+                redes.ligar(g)
+                M["feitos"].append(g)
+                return estado()
             if M["rodando"]:
                 M["fila"].append(g)
                 return estado()
@@ -3153,6 +3216,7 @@ def criar_handler(app: Catalogo):
                     "/api/abrir": lambda: app.abrir(d),
                     "/api/identificar": lambda: app.identificar(d),
                     "/api/modulo": lambda: app.modulo(d),
+                    "/api/redes": lambda: app.redes(d),
                     "/api/pausar": lambda: app.pausar(d),
                     "/api/fila": lambda: app.tirar_da_fila(d),
                     "/api/abrir_midia": lambda: (os.startfile(arquivo_midia(self._pasta().pasta, d.get("nome") or "")),

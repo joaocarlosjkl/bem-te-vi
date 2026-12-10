@@ -515,6 +515,17 @@ dialog.ajuda-dlg{max-width:1100px;width:calc(100% - 48px);max-height:calc(100vh 
 .link-ajuda b{color:var(--verde)}
 .link-ajuda small{color:var(--sub)}
 dialog label{display:flex;gap:8px;align-items:center;margin:10px 0}
+dialog.wiki-dlg{max-width:760px;max-height:calc(100vh - 48px)}
+#wkCorpo{overflow:auto;max-height:calc(100vh - 230px);margin:10px 0}
+.wk-local{margin:12px 0 4px;font-weight:600;display:flex;gap:8px;align-items:center}
+.wk-foto{display:flex;gap:10px;align-items:center;padding:5px 0;border-bottom:1px solid var(--borda2);font-size:13px}
+.wk-foto .wk-arq{flex:0 0 190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--txt2)}
+.wk-foto .wk-esp{flex:1}
+.wk-foto .wk-data{flex:0 0 92px;color:var(--txt2)}
+.wk-post{padding:4px 0 8px;border-bottom:1px solid var(--borda2)}
+.wk-post textarea{width:100%;box-sizing:border-box;background:var(--fundo);color:var(--txt);border:1px solid var(--borda2);border-radius:6px;padding:6px;font-family:inherit;font-size:13px;line-height:1.4;resize:vertical}
+.wk-post-bts{display:flex;gap:6px;margin-top:4px}
+.wk-copiar{cursor:pointer;border:1px solid var(--borda2);background:none;color:var(--txt2);border-radius:5px;padding:0 5px;font-size:12px}
 dialog label.cfg-campo{margin:2px 0}
 dialog label.cfg-campo .rot{width:74px;flex-shrink:0}
 dialog label.cfg-campo .campo{flex:1}
@@ -773,12 +784,13 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
   <button type="button" data-acao="local">📍 Local desta foto…</button>
   <button type="button" data-acao="copiar" id="menuCopiar">📋 Copiar a foto (arquivo original)</button>
   <button type="button" data-acao="copiar_jpg" id="menuCopiarJpg">🖼 Copiar como JPG</button>
+  <div id="menuRedes"></div>
   <button type="button" data-acao="explorer">📂 Abrir no Explorer</button>
   <hr class="sep-menu">
   <button type="button" data-acao="restaurar_foto" id="menuRestFoto" hidden>↩ Restaurar (volta para a pasta de cima)</button>
   <button type="button" data-acao="deletar">🗑 Deletar foto</button>
 </div>
-<div class="menu-ctx" id="menuDel" hidden><button type="button" id="menuRestBt" hidden></button><button type="button" id="menuDelBt"></button></div>
+<div class="menu-ctx" id="menuDel" hidden><div id="menuRedesDel"></div><button type="button" id="menuRestBt" hidden></button><button type="button" id="menuDelBt"></button></div>
 
 <dialog id="dlgFoto" class="fg">
   <div class="linha">
@@ -804,6 +816,18 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
   <div class="linha-bts">
     <button class="bt" type="button" id="rnCancelar">Cancelar</button>
     <button class="bt bt-verde" type="button" id="rnOk" disabled>Renomear</button>
+  </div>
+</dialog>
+
+<dialog id="dlgWiki" class="wiki-dlg">
+  <h2 id="wkTitulo"></h2>
+  <div class="ajuda" id="wkInfo"></div>
+  <div class="ajuda" style="margin-top:6px">📁 Onde criar: <b id="wkDestino"></b> <button class="bt bt-peq" type="button" id="wkTrocar">Trocar…</button></div>
+  <div id="wkCorpo"></div>
+  <div class="linha-bts">
+    <button class="bt" type="button" id="wkPasta">📂 Abrir a pasta</button>
+    <button class="bt" type="button" id="wkSite"></button>
+    <button class="bt bt-verde" type="button" id="wkFechar">Fechar</button>
   </div>
 </dialog>
 
@@ -896,7 +920,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
   </div>
   <div class="cfg-grupo" style="margin-top:12px">
     <b>Módulos: o que o programa sabe reconhecer</b>
-    <div class="ajuda" style="margin:4px 0 6px">Os grupos de seres vivos instalados aparecem em “O que procurar”, ao identificar uma pasta. ⭐ Estrelas automáticas: “⭐ Classificar…” no botão direito da pasta dá estrelas pela beleza da foto.</div>
+    <div class="ajuda" style="margin:4px 0 6px">Os grupos de seres vivos instalados aparecem em “O que procurar”, ao identificar uma pasta. ⭐ Estrelas automáticas: “⭐ Classificar…” no botão direito da pasta dá estrelas pela beleza da foto. Redes (WikiAves, iNaturalist, eBird, Bluesky): “Preparar para o …” no botão direito da foto deixa as fotos prontas para você enviar pelo site.</div>
     <div id="cfgModulos" class="cfg-modulos"></div>
     <div class="ajuda" id="cfgModInfo" style="margin-top:6px"></div>
   </div>
@@ -3523,6 +3547,7 @@ $('quadro').addEventListener('contextmenu', e => {
   const ehJpg = /\.jpe?g$/i.test(f.arquivo || '');
   $('menuCopiar').textContent = ehJpg ? '📋 Copiar a foto' : '📋 Copiar a foto (arquivo original)';
   $('menuCopiarJpg').hidden = ehJpg;  // JPG: a cópia já é o JPG
+  $('menuRedes').innerHTML = botoesRedes(1);
   $('menuRestFoto').hidden = !naDescartadas(f.caminho || '');
   const m = $('menuCtx');
   m.hidden = false;
@@ -3547,6 +3572,7 @@ $('menuCtx').addEventListener('click', async e => {
   if (b.dataset.acao === 'local') { abrirLocal(E.fotos[atual]); return; }
   if (b.dataset.acao === 'deletar') { deletarFotos([E.fotos[atual]]); return; }
   if (b.dataset.acao === 'restaurar_foto') { restaurarFotos([E.fotos[atual]]); return; }
+  if (b.dataset.acao === 'rede') { prepararRede(b.dataset.rede, [E.fotos[atual]]); return; }
   if (b.dataset.acao === 'copiar_jpg') {
     msg('Preparando o JPG…');
     const r = await api('/api/copiar_jpg', { caminho: E.fotos[atual].caminho });
@@ -3671,6 +3697,8 @@ function abrirMenuDel(e, fotos) {
   $('menuDelBt').textContent = fotos.length > 1 ? `🗑 Deletar ${fotos.length} fotos` : '🗑 Deletar foto';
   const rest = fotos.every(f => naDescartadas(f.caminho || ''));
   $('menuRestBt').hidden = !rest;
+  const fw = fotos.filter(f => f.aves);  // só fotos de pasta identificada
+  $('menuRedesDel').innerHTML = fw.length ? botoesRedes(fw.length) : '';
   $('menuRestBt').textContent = fotos.length > 1 ? `↩ Restaurar ${fotos.length} fotos` : '↩ Restaurar (volta para a pasta de cima)';
   const m = $('menuDel');
   m.hidden = false;
@@ -3689,6 +3717,79 @@ $('vazio').addEventListener('contextmenu', e => {
   if (g) { const a = E.arquivos[+g.dataset.i]; abrirMenuDel(e, [{ arquivo: a, caminho: caminhoGaleria(a) }]); }
 });
 $('menuDelBt').onclick = () => { $('menuDel').hidden = true; deletarFotos(delAlvos); };
+$('menuRedesDel').addEventListener('click', e => {
+  const b = e.target.closest('[data-rede]');
+  if (b) { $('menuDel').hidden = true; prepararRede(b.dataset.rede, delAlvos.filter(f => f.aves)); }
+});
+/* Módulos das redes (WikiAves, iNaturalist, eBird, Bluesky): o programa prepara os JPGs (e a planilha
+   ou o texto) numa pasta escolhida pela pessoa e abre a pasta; ela envia pelo site. A janela mostra o
+   que preencher lá. Nada é enviado pelo programa. */
+const REDES = ['wikiaves', 'inaturalist', 'ebird', 'bluesky'];
+const redeInfo = k => ((C && C.extras) || []).find(m => m.chave === k) || { nome: k, icone: '' };
+function botoesRedes(n) {
+  return REDES.filter(moduloExtra).map(k => { const m = redeInfo(k);
+    return `<button type="button" data-acao="rede" data-rede="${k}" title="Prepara as fotos para você enviar pelo site (o programa não envia nada)">${m.icone} Preparar ${n > 1 ? n + ' fotos ' : ''}para o ${esc(m.nome)}…</button>`; }).join('');
+}
+let wkPasta = '', wkUrl = '';
+const TXT_REDE = {
+  wikiaves: g => `${g > 1 ? '<b>Uma subpasta por município</b> (no WikiAves cada envio começa pelo local). ' : ''}No site: indique o local, arraste as fotos e preencha a espécie.`,
+  inaturalist: () => 'No site: arraste as fotos; a data e o local vêm das fotos. Escolha a espécie em cada uma. Foto sem GPS levou o ponto do centro do município: no site, ajuste a precisão (o raio está na lista).',
+  ebird: () => 'No site do eBird: Enviar → Importar dados → formato “eBird Record Format” → escolha o arquivo <b>ebird_importar.csv</b>. Cada lista é um município num dia (protocolo Incidental). Depois anexe as fotos em cada lista.',
+  bluesky: () => 'Para cada post: “🦋 Abrir no Bluesky” já escreve o texto; anexe a foto da pasta (até 4 por post) e publique.'
+};
+async function prepararRede(rede, fotos) {
+  if (!fotos.length) return;
+  const m = redeInfo(rede);
+  if (!(await api('/api/redes', { ver_destino: true })).destino) {  // 1ª vez: onde criar as pastas (fica guardado)
+    if (!await perguntar(`${m.icone} ${m.nome}`, 'Escolha a pasta onde as fotos preparadas para as redes serão criadas. Dá para trocar depois.', 'Escolher a pasta…')) return;
+    if (!(await api('/api/redes', { escolher_destino: true })).destino) return;
+  }
+  msg(`Preparando ${fotos.length > 1 ? fotos.length + ' fotos' : 'a foto'} para o ${m.nome}…`);
+  const r = await api('/api/redes', { rede, caminhos: fotos.map(f => f.caminho) });
+  if (!r.ok) { msg(r.erro || 'Erro', 'erro'); return; }
+  $('wkTitulo').textContent = `${m.icone} Pronto para o ${r.nome}`;
+  $('wkSite').textContent = `🌐 Abrir o ${r.nome}`;
+  $('wkDestino').textContent = r.destino || '';
+  wkPasta = r.pasta; wkUrl = r.url;
+  const dataBr = d => d ? d.slice(0, 10).split('-').reverse().join('/') : '';
+  const copiar = t => t ? ` <button class="wk-copiar" type="button" data-copiar="${esc(t)}" title="Copiar">⧉</button>` : '';
+  const nomeEsp = e => `${esc(maiusc(e.nome || e.cientifico))}${e.nome && e.nome !== e.cientifico ? ` <i class="sub">${esc(e.cientifico)}</i>` : ''}`;
+  const nG = r.grupos.length;
+  $('wkInfo').innerHTML = `Os arquivos estão na pasta “${esc(nomeDe(r.pasta))}”, que abriu. ${TXT_REDE[rede](nG)} Nada foi enviado.`;
+  let html = '';
+  if (r.listas) html += `<div class="wk-local">📋 ${r.listas.length} lista(s) na planilha</div>` + (r.listas.length ? r.listas.map(L =>
+    `<div class="wk-foto"><span class="wk-arq">${esc(L.local)}</span><span class="wk-esp">${L.especies.map(nomeEsp).join(', ') || '<span class="sub">nenhuma espécie confirmada</span>'}</span><span class="wk-data">${dataBr(L.data)}</span></div>`).join('')
+    : '<div class="sub">Nenhuma foto com espécie, local e data: a planilha ficou vazia.</div>');
+  if (r.listas) html += '<div class="wk-local">🖼 Fotos para anexar</div>';
+  html += r.grupos.map(g => `<div class="wk-local">📍 ${esc(g.local)}${rede === 'wikiaves' ? copiar(g.municipio) : ''}${g.municipio || rede !== 'wikiaves' ? '' : ' <span class="sub">(sem cidade: escolha o município no site)</span>'}` +
+    (nG > 1 && rede === 'wikiaves' ? ` <button class="bt bt-peq" type="button" data-wkpasta="${esc(g.pasta)}">📂</button>` : '') + '</div>' +
+    g.fotos.map((f, i) => `<div class="wk-foto"><span class="wk-arq" title="${esc(f.original)}">${esc(f.arquivo)}</span><span class="wk-esp">` +
+      (f.erro ? `<span style="color:var(--erro,#e66)">⚠ ${esc(f.erro)}</span>`
+        : f.especies.length ? f.especies.map(e => nomeEsp(e) + copiar(e.nome || e.cientifico)).join('<br>')
+        : '<span class="sub">sem espécie confirmada</span>') +
+      (f.pequena ? ' <span class="sub">⚠ menor que 400 px</span>' : '') +
+      (f.raio_km != null && rede === 'inaturalist' ? ` <span class="sub">· local aproximado (raio ~${f.raio_km} km)</span>` : '') +
+      `</span><span class="wk-data">${dataBr(f.data)}</span></div>` +
+      (f.texto != null ? `<div class="wk-post"><textarea rows="5" maxlength="300">${esc(f.texto)}</textarea><div class="wk-post-bts">` +
+        `<button class="bt bt-peq" type="button" data-bsky>🦋 Abrir no Bluesky</button><button class="bt bt-peq" type="button" data-copiartxt>⧉ Copiar o texto</button></div></div>` : '')).join('')).join('');
+  $('wkCorpo').innerHTML = html;
+  msg('');
+  $('dlgWiki').showModal();
+}
+$('wkCorpo').addEventListener('click', async e => {
+  const c = e.target.closest('[data-copiar]');
+  if (c) { await navigator.clipboard.writeText(c.dataset.copiar); c.textContent = '✓'; setTimeout(() => c.textContent = '⧉', 1200); return; }
+  const t = e.target.closest('[data-copiartxt]');
+  if (t) { await navigator.clipboard.writeText(t.closest('.wk-post').querySelector('textarea').value); msg('Texto copiado.', 'ok'); return; }
+  const b = e.target.closest('[data-bsky]');
+  if (b) { api('/api/redes', { abrir_url: 'https://bsky.app/intent/compose?text=' + encodeURIComponent(b.closest('.wk-post').querySelector('textarea').value) }); return; }
+  const p = e.target.closest('[data-wkpasta]');
+  if (p) api('/api/redes', { abrir_pasta: p.dataset.wkpasta });
+});
+$('wkPasta').onclick = async () => { const r = await api('/api/redes', { abrir_pasta: wkPasta }); if (!r.ok) msg(r.erro, 'erro'); };
+$('wkTrocar').onclick = async () => { const e = await api('/api/redes', { escolher_destino: true }); if (e.destino) { $('wkDestino').textContent = e.destino; msg('Das próximas vezes as fotos vão para esta pasta.', 'ok'); } };
+$('wkSite').onclick = () => api('/api/redes', { abrir_url: wkUrl });
+$('wkFechar').onclick = () => $('dlgWiki').close();
 $('menuRestBt').onclick = () => { $('menuDel').hidden = true; restaurarFotos(delAlvos); };
 document.addEventListener('click', e => { if (!e.target.closest('#menuDel')) $('menuDel').hidden = true; });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('menuDel').hidden = true; $('menuCtx').hidden = true; } });
