@@ -451,7 +451,7 @@ def main(argv=None, checar=None):
     ap.add_argument("--saida", type=Path, default=None,
                     help="pasta de resultados (padrão: a área da pasta no catálogo, catalogo/pastas/...)")
     ap.add_argument("--limite", type=int, default=0, help="processar só as N primeiras fotos (0 = todas)")
-    ap.add_argument("--top", type=int, default=3, help="quantas sugestões por foto")
+    ap.add_argument("--top", type=int, default=10, help="quantas sugestões por marcação (a tela mostra 3 e rola para as outras)")
     ap.add_argument("--conf-ave", type=float, default=0.25, help="confiança mínima da detecção de ave")
     ap.add_argument("--conf-extra", type=float, default=0.40,
                     help="confiança mínima para contar uma 2ª, 3ª... ave na mesma foto")

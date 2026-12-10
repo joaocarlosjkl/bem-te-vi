@@ -34,16 +34,17 @@ input::placeholder{color:var(--fraco)}
 .campo-peq{padding:7px 10px;font-size:13px}
 /* Foto sem nenhuma marcação: nada a decidir (sem sugestões nem busca) */
 /* Objetos e cena da foto: só informados (sem quadrado); ✓ vai para as tags, ✗ descarta */
-#coisasFoto{display:flex;flex-wrap:wrap;gap:4px}
-.coisa-it{display:inline-flex;align-items:center;gap:3px;border:1px solid var(--borda2);border-radius:12px;padding:1px 3px 1px 8px;font-size:12px;cursor:default}
+#coisasFoto{display:flex;flex-wrap:wrap;gap:6px}
+.coisa-it{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--borda2);border-radius:14px;padding:3px 4px 3px 10px;font-size:13px;cursor:default}
 .coisa-it.conf{border-color:var(--verde);color:var(--verde);background:var(--verde-bg2)}
 .coisa-it.rej{opacity:.45}.coisa-it.rej .nm{text-decoration:line-through}
 .coisa-it .cena{color:var(--sub)}
-.coisa-it button{border:0;background:transparent;color:var(--sub);cursor:pointer;font-size:12px;padding:0 3px;border-radius:8px}
+.coisa-it button{border:0;background:transparent;color:var(--sub);cursor:pointer;font-size:14px;padding:1px 5px;border-radius:8px}
+.coisa-it button:hover{color:var(--txt);background:var(--btn)}
 .coisa-it button:hover{background:var(--btn);color:var(--txt)}
 .coisa-it.conf button.c-ok{color:var(--verde)}.coisa-it.rej button.c-rej{color:var(--vermelho)}
 #caixaCoisa{position:absolute;border:2px dashed var(--azul);border-radius:3px;pointer-events:none;z-index:60}
-aside.sem-marc #rotSug,aside.sem-marc #sugestoes,aside.sem-marc #blocoRecentes,aside.sem-marc label.busca,aside.sem-marc #btSeq{display:none !important}
+aside.sem-marc .sug-cab,aside.sem-marc #sugestoes,aside.sem-marc #blocoRecentes,aside.sem-marc label.busca,aside.sem-marc #btSeq{display:none !important}
 /* Abas na borda esquerda: cada uma troca o painel da esquerda (clicar na aberta recolhe) */
 .abas{width:34px;flex-shrink:0;border-right:1px solid var(--borda);display:flex;flex-direction:column;gap:2px;padding-top:6px;background:var(--fundo)}
 .abas button{background:none;border:0;border-left:3px solid transparent;color:var(--sub);padding:12px 0;font-size:13px;writing-mode:vertical-rl;transform:rotate(180deg);display:flex;align-items:center;gap:6px;cursor:pointer}
@@ -311,7 +312,8 @@ main{display:flex;flex-wrap:wrap;gap:24px;padding:24px;flex:1}
 /* rejeitada: vermelho bem clarinho */
 .niveis{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin:6px 0 2px}
 .niveis .sub{margin-right:2px}
-.niveis .chip{padding:3px 10px;font-size:12px;gap:4px}
+.niveis{gap:3px}
+.niveis .chip{padding:1px 6px;font-size:11px;gap:3px}
 .niveis .chip.sel{background:var(--verde-bg);border-color:var(--verde);color:var(--verde)}
 .caixa.rej,.caixa.outra.rej{border-color:#f6b8b8}
 .caixa.rej span,.caixa.outra.rej span{background:#fbd5d5;color:#5c1b1b}
@@ -348,6 +350,19 @@ aside{flex:1 1 300px;min-width:0;max-width:400px;display:flex;flex-direction:col
 .sug.esp .nomes b{font-weight:400;color:var(--txt2)}
 .sep-resp{font-size:11px;color:var(--fraco);margin:4px 0 -2px}
 .resp-ic{display:flex;gap:6px;margin-top:6px}
+/* Título das sugestões com ✗ ⊘ à direita; lista mostra 3 e rola para ver as outras */
+.sug-cab{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:26px}
+.sug-cab .resp-ic{margin-top:0}
+.sug-cab .resp-ic button{width:32px;height:24px;font-size:14px}
+.sug-lista{display:flex;flex-direction:column;gap:5px;overflow-y:auto;scrollbar-width:thin}
+.local-bt{display:flex;align-items:center;gap:6px;background:transparent;border:0;padding:0;color:inherit;font:inherit;cursor:pointer;text-align:left}
+.local-bt:hover b{text-decoration:underline}
+#resumoPasta{gap:6px;font-size:13px}
+aside.sem-sel #blocoTags,aside.sem-sel #blocoMeta{display:none !important}
+#resumoPasta .rp-num{display:grid;grid-template-columns:auto 1fr;gap:2px 10px}
+#resumoPasta .rp-num b{text-align:right}
+#resumoPasta .rp-esp{display:flex;justify-content:space-between;gap:8px;padding:2px 0;border-bottom:1px solid var(--borda)}
+#resumoPasta .rp-esp span:last-child{color:var(--sub)}
 .resp-ic button{width:42px;height:30px;font-size:16px;border:1px solid var(--borda2);background:var(--btn);border-radius:6px;cursor:pointer;color:var(--txt)}
 .resp-ic button:hover{border-color:var(--txt2)}
 .resp-ic .rej{color:var(--vermelho)} .resp-ic .ign{color:var(--sub)}
@@ -679,10 +694,16 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <div class="topo">
         <img class="recorte" id="recorte" alt="Recorte da ave">
         <div class="col" style="justify-content:center;gap:3px;min-width:0">
-          <div class="linha" style="gap:6px" title="Para mudar: botão direito na pasta, no menu à esquerda → 📍 Local"><span>📍</span><b id="local" style="font-weight:500"></b></div>
+          <button type="button" class="local-bt" id="btLocalLado" title="Mudar o local"><span>📍</span><b id="local" style="font-weight:500"></b></button>
           <div class="rot" id="localFonte"></div>
           <div class="rot" id="candidatas" hidden></div>
         </div>
+      </div>
+      <div class="linha-est" id="blocoEst">
+        <span class="rot">Estrelas</span>
+        <span class="estrelas" id="estrelas"></span>
+        <span class="rot" id="estInfo"></span>
+        <button type="button" class="bt-flag" id="btConferir" title="Marcar para conferir depois (tecla ?). Não muda a resposta.">🚩 Conferir depois <kbd>?</kbd></button>
       </div>
 
       <div class="col" id="blocoAves" style="gap:6px" hidden>
@@ -697,27 +718,22 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <div class="seq" id="seqInfo" hidden></div>
       <div class="estado-foto" id="estadoFoto" hidden></div>
 
-      <div class="linha-est" id="blocoEst">
-        <span class="rot">Estrelas</span>
-        <span class="estrelas" id="estrelas"></span>
-        <span class="rot" id="estInfo"></span>
-        <button type="button" class="bt-flag" id="btConferir" title="Marcar para conferir depois (tecla ?). Não muda a resposta.">🚩 Conferir depois <kbd>?</kbd></button>
-      </div>
 
       <div class="col">
         <div class="aviso-sem-ave" id="avisoSemAve" hidden>
           <b>Nenhuma ave marcada nesta foto</b>
           <span>Não precisa fazer nada. Se houver uma ave, clique com o botão direito na foto → ✏️ Incluir marcação.</span>
         </div>
-        <div class="rot" id="rotSug">Sugestões</div>
+        <div class="sug-cab"><div class="rot" id="rotSug">Sugestões</div><span id="sugIc"></span></div>
         <div class="col" id="sugestoes"></div>
+        <div class="col" id="resumoPasta" hidden></div>
         <div class="col" id="blocoRecentes" style="gap:6px;margin-top:4px" hidden>
           <span class="rot">Recentes (5–7)</span>
           <div class="chips" id="recentes"></div>
         </div>
         <label class="col busca" style="gap:6px;margin-top:4px">
-          <span class="rot" id="rotBusca">Outra espécie (4)</span>
-          <input type="text" id="busca" placeholder="Digite o nome comum ou científico" autocomplete="off">
+          <span class="rot" id="rotBusca" hidden>Outra espécie (4)</span>
+          <input type="text" id="busca" placeholder="Outra espécie…" title="Nome comum ou científico (tecla 4)" autocomplete="off">
           <div class="lista-busca" id="listaBusca" hidden></div>
         </label>
       </div>
@@ -3300,7 +3316,7 @@ function opcoesModelo(al) {
     x.score += o.score / al.length;
     soma.set(o.cientifico, x);
   }));
-  return [...soma.values()].sort((a, b) => b.score - a.score).slice(0, 3);
+  return [...soma.values()].sort((a, b) => b.score - a.score).slice(0, 10);
 }
 
 const deDecisao = d => OPS.find(o => o.cientifico === d.cientifico) ||
@@ -4168,10 +4184,18 @@ function painel() {
     $('localFonte').title = `Tag: ${(L.tags || []).slice(-1)[0] || ''}`.replaceAll('|', ' › ') + '\n' + $('candidatas').textContent;
   }
 
+  $('busca').closest('label').hidden = !al.length;
+  $('busca').closest('aside').classList.toggle('sem-sel', !al.length);  // grade sem seleção: sem tags/metadados
+  $('resumoPasta').hidden = !!al.length;
+  $('sugIc').innerHTML = '';
   if (!al.length) {
     OPS = []; REC = [];
-    $('rotSug').textContent = 'Sugestões';
-    $('sugestoes').innerHTML = '<div class="sub">Selecione fotos na grade para confirmar todas de uma vez.</div>';
+    $('rotSug').textContent = E.busca ? 'Resumo da busca' : 'Resumo da pasta';
+    $('sugestoes').innerHTML = '';
+    desenharResumoPasta();
+    const lp = E.local_manual || E.local;
+    $('local').textContent = lp && lp.rotulo ? lp.rotulo : 'Não informado';
+    $('localFonte').textContent = 'Selecione fotos na grade para confirmar várias de uma vez.';
     $('blocoRecentes').hidden = true; $('seqInfo').hidden = true; $('estadoFoto').hidden = true; $('btSeq').hidden = true;
     marcarEscolha();
     return;
@@ -4180,7 +4204,7 @@ function painel() {
   OPS = opcoes();
   const pes = marcaPessoa();
   $('rotBusca').textContent = pes ? 'Nome da pessoa (4)' : 'Outra espécie (4)';
-  $('busca').placeholder = pes ? 'Digite o nome' : 'Digite o nome comum ou científico';
+  $('busca').placeholder = pes ? 'Nome da pessoa…' : 'Outra espécie…';
   const s = mesmaSeq(al) && !outraAve() ? seqDe(al[0]) : null;  // sequência vale só para a ave principal
   const daSeq = s && (al.length > 1 || usarSeq);
   const ave_ = soAves(E.fotos[atual] || {}) ? 'ave' : 'marcação';
@@ -4229,6 +4253,24 @@ function painel() {
   if (modo === 'uma') posicionarCaixa();
 }
 
+/* Grade sem nenhuma foto selecionada: números da pasta e espécies confirmadas */
+$('btLocalLado').onclick = () => { if (!E || !E.pasta || E.busca) return; modo === 'uma' && E.fotos[atual] ? abrirLocal(E.fotos[atual]) : abrirLocal(); };
+function desenharResumoPasta() {
+  const fs = E.fotos || [], esp = new Map();
+  let conf = 0;
+  fs.forEach(f => {
+    const ds = [f.decisao, ...Object.values(f.decisoes_extras || {})].filter(d => d && d.status === 'confirmada' && (d.nome || d.cientifico));
+    if (f.decisao && f.decisao.status === 'confirmada') conf++;
+    ds.forEach(d => { const k = maiusc(d.nome || d.cientifico); esp.set(k, (esp.get(k) || 0) + 1); });
+  });
+  const pend = fs.filter(pendente).length, semLocal = E.fotos_sem_local || 0;
+  const lista = [...esp.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  $('resumoPasta').innerHTML = `<div class="rp-num"><b>${fs.length}</b><span>fotos</span><b>${pend}</b><span>pendentes</span><b>${conf}</b><span>confirmadas</span>`
+    + (semLocal ? `<b>${semLocal}</b><span>sem local</span>` : '') + '</div>'
+    + (lista.length ? `<div class="rot" style="margin-top:8px">Confirmadas (${lista.length} ${lista.length > 1 ? 'nomes' : 'nome'})</div>`
+      + `<div class="col" style="gap:0;max-height:300px;overflow-y:auto">${lista.map(([n, q]) => `<div class="rp-esp"><span>${esc(n)}</span><span>${q}</span></div>`).join('')}</div>` : '');
+}
+
 /* Sugestões: clicar no nome escolhe (a etiqueta na foto muda); o ✓ confirma.
    Espécie escolhida pela busca ou pelas Recentes aparece no topo, também com ✓. */
 /* Respostas que não são espécie: Rejeitar (vai para Não identificados, na aba Animais) e Ignorar (tira a marcação) */
@@ -4239,21 +4281,23 @@ function linhaEspecial() {
 
 function desenharSugestoes() {
   const extra = escolha && !escolha.especial && !OPS.some(o => o.cientifico === escolha.cientifico) ? escolha : null;
+  const avisos = (o, i) => [o.fora && 'Não é comum neste local, mas a semelhança é muito grande',
+    o.xmp && 'Já estava nas tags da foto (XMP)',
+    i === -1 && (o.nivel ? 'Sem certeza da espécie: só até este nível' : 'Escolhida na busca / recentes'),
+    o.desm && '⚠ ' + o.desm, o.alt && 'Alternativa (veja o alerta acima)',
+    o.memoria && '📚 Parecida com fotos que você já confirmou',
+    !o.nome_pt && !(o.grupo && o.grupo !== 'aves') && 'Sem nome em português (espécie de fora do Brasil?)'].filter(Boolean);
   const linha = (o, i, tecla) => `
-    <div class="sug${o.fora ? ' fora' : ''}${padraoSemAve && !(escolha && escolha.cientifico === o.cientifico) ? ' apagada' : ''}" data-i="${i}" role="button" tabindex="-1">
+    <div class="sug${o.fora ? ' fora' : ''}${padraoSemAve && !(escolha && escolha.cientifico === o.cientifico) ? ' apagada' : ''}" data-i="${i}" role="button" tabindex="-1" title="${esc(avisos(o, i).join('\n'))}">
       <span class="tecla">${tecla}</span>
-      <span class="nomes"><b>${o.grupo && o.grupo !== 'aves' ? iconeTax(o) + ' ' : ''}${esc(maiusc(o.nome))}${o.nome_grupo && !o.nome_pt ? `<span class="nivel">${esc(nomeGrupo(o))}</span>` : ''}${rotNivel(o)}</b>${o.nome !== o.cientifico ? `<i>${esc(o.cientifico)}</i>` : o.nome_en ? `<i>${esc(o.nome_en)}</i>` : ''}
-        ${o.fora ? '<span class="aviso">Não é comum neste local, mas a semelhança é muito grande</span>' : ''}
-        ${o.xmp ? '<span class="xmp">Já estava nas tags da foto (XMP)</span>' : ''}
-        ${i === -1 ? `<span class="xmp">${o.nivel ? 'Sem certeza da espécie: só até este nível' : 'Escolhida na busca / recentes'}</span>` : ''}
-        ${o.desm ? `<span class="aviso">⚠ ${esc(o.desm)}</span>` : ''}
-        ${o.alt ? '<span class="xmp">Alternativa (veja o alerta acima)</span>' : ''}
-        ${o.memoria ? '<span class="xmp">📚 parecida com fotos que você já confirmou</span>' : ''}
-        ${!o.nome_pt && !(o.grupo && o.grupo !== 'aves') ? '<span class="aviso">Sem nome em português (espécie de fora do Brasil?)</span>' : ''}</span>
+      <span class="nomes"><b>${o.grupo && o.grupo !== 'aves' ? iconeTax(o) + ' ' : ''}${esc(maiusc(o.nome))}${o.nome_grupo && !o.nome_pt ? `<span class="nivel">${esc(nomeGrupo(o))}</span>` : ''}${rotNivel(o)}</b>${o.nome !== o.cientifico ? `<i>${esc(o.cientifico)}</i>` : o.nome_en ? `<i>${esc(o.nome_en)}</i>` : ''}</span>
       <span class="pct">${pct(o.score)}</span>
       <button type="button" class="ok" data-ok="${i}" title="Confirmar ${esc(maiusc(o.nome))}">✓</button>
     </div>`;
-  const especies = (extra ? linha(extra, -1, '•') : '') + OPS.map((o, i) => linha(o, i, o.fora ? 'F' : i + 1)).join('');
+  // Sugestão com 0% (arredondado) não aparece, a não ser a que já estava nas tags ou a alternativa
+  const zero = o => o.score != null && Math.round(o.score * 100) === 0 && !o.xmp && !o.alt && !(escolha && escolha.cientifico === o.cientifico);
+  const linhas = (extra ? linha(extra, -1, '•') : '') + OPS.map((o, i) => zero(o) ? '' : linha(o, i, o.fora ? 'F' : i < 3 ? i + 1 : '·')).join('');
+  const especies = linhas && `<div class="sug-lista" id="sugLista">${linhas}</div>`;
   const temAlvo = alvos().length > 0;
   // Só até um nível: gênero, família ou ordem da espécie escolhida (sem certeza da espécie)
   const bn = marcaPessoa() ? null : baseNiveis();  // pessoas: sem níveis
@@ -4264,15 +4308,19 @@ function desenharSugestoes() {
   const html = semDeteccao(E.fotos[atual]) && modo === 'uma' && !outraAve() ? ''
     : (especies || (marcaPessoa() ? '<div class="sub">Rosto ainda sem nome: digite o nome em “Nome da pessoa” (tecla 4).</div>'
       : '<div class="sub">Sem sugestões. Digite o nome em “Outra espécie”.</div>'))
-      + (temAlvo ? htmlNiveis + linhaEspecial() : '');
+      + (temAlvo ? htmlNiveis : '');
   $('sugestoes').innerHTML = html;
+  $('sugIc').innerHTML = temAlvo && html ? linhaEspecial() : '';
+  $('sugIc').querySelectorAll('.resp-ic button').forEach(b => b.onclick = () => decidir(b.dataset.r));
+  // Mostra 3 sugestões; as outras, rolando a lista
+  const sl = $('sugLista'), rs = sl ? sl.querySelectorAll('.sug') : [];
+  if (sl) sl.style.maxHeight = rs.length > 3 ? (rs[3].offsetTop - rs[0].offsetTop - 5) + 'px' : '';
   const deI = b => b.dataset.e ? especial(b.dataset.e) : (+b.dataset.i === -1 ? extra : OPS[+b.dataset.i]);
   $('sugestoes').querySelectorAll('.sug').forEach(b => b.onclick = e => {
     const o = deI(b);
     if (e.target.closest('.ok')) { escolha = o; decidir('confirmada'); return; }  // ✓ = confirma
     escolher(o);
   });
-  $('sugestoes').querySelectorAll('.resp-ic button').forEach(b => b.onclick = () => decidir(b.dataset.r));
   $('sugestoes').querySelectorAll('.niveis .nv').forEach(b => b.onclick = () => { escolher(nivelDe(bn, b.dataset.nv)); desenharSugestoes(); });
 }
 /* Níveis para confirmar sem chegar à espécie, do mais largo ao mais fino */
