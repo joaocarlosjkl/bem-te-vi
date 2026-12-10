@@ -1624,6 +1624,7 @@ const ehEspecie = g => g !== 'pessoas' && !COISAS_G.has(g);
    alvo = { pastas: [...] } ou { fotos: [...] } */
 async function identificarOutros(tipo, alvo) {
   lerModulos();
+  if (alvo.pastas && alvo.pastas.length === 1 && mesma(alvo.pastas[0], E.pasta) && !E.identificada) return pedirIdentificacao(tipo);
   const fotos = alvo.fotos ? alvo.fotos.filter(f => f && f.aves && !f.erro) : null;
   const pastas = alvo.pastas || [];
   const onde = fotos ? (fotos.length > 1 ? `em ${fotos.length} fotos` : 'nesta foto')
@@ -1678,8 +1679,12 @@ $('arvore').addEventListener('contextmenu', async e => {
   // Em grupos, separados por linha: identificar | decidir | as fotos da pasta | a pasta | o menu
   const itens = [];
   const soSub = E.subpastas && !E.busca && !E.fotos_proprias;  // ⧉ numa pasta só de subpastas: vale para a pasta aberta, que não tem fotos
-  if (!E.identificada && nf) itens.push(['identificar', `🔍 Identificar espécies nas ${nf} fotos${E.tem_sub ? ' (e nas subpastas)' : ''}…${fila}`, ocupada]);
-  else if (E.tem_sub && !E.busca) itens.push(['identificar', '🔍 Identificar as subpastas…', false]);
+  if (!E.identificada && nf) {
+    const sub = `${E.tem_sub ? ' (e nas subpastas)' : ''}…${fila}`;
+    itens.push(['identificar', `🔍 Identificar espécies nas ${nf} fotos` + sub, ocupada]);
+    if (temPessoas()) itens.push(['pessoas', `👤 Identificar pessoas nas ${nf} fotos` + sub, ocupada]);
+    if (temCoisas()) itens.push(['coisas', `🏷 Identificar coisas nas ${nf} fotos` + sub, ocupada]);
+  } else if (E.tem_sub && !E.busca) itens.push(['identificar', '🔍 Identificar as subpastas…', false]);
   if (E.identificada && !E.busca) {
     const sub = soSub ? ' (abra a subpasta)' : `…${fila}`;
     itens.push(['tudo', '🔍 Identificar espécies' + sub, ocupada || soSub]);
@@ -2707,8 +2712,11 @@ function lerGrupos(pre) {
   return c ? [...c.querySelectorAll('input:checked')].map(i => i.value) : null;
 }
 
-async function pedirIdentificacao() {
+/* tipo: 'especies' (padrão), 'pessoas' ou 'coisas': pasta de festa pode ter só pessoas e coisas;
+   as espécies podem ser identificadas depois (e vice-versa) */
+async function pedirIdentificacao(tipo = 'especies') {
   if (!E || !E.pasta) return;
+  const pes = tipo === 'pessoas', coi = tipo === 'coisas', oque = pes ? 'pessoas' : coi ? 'coisas' : 'espécies';
   const n = !E.identificada ? (E.arquivos || []).length : 0;
   // Subpastas ainda não identificadas (em qualquer nível): entram na fila junto, uma por vez
   let subs = [];
@@ -2721,19 +2729,20 @@ async function pedirIdentificacao() {
     ? `<label class="linha" style="gap:6px;margin:0 0 4px"><input type="checkbox" id="piSub" checked> Também as subpastas ainda não identificadas: <b>${subs.length}</b> pasta(s), <b>${nSub}</b> foto(s)</label>${listaSub}<div style="height:12px"></div>`
     : `<div class="ajuda" style="margin:0 0 4px">Uma pasta por vez, na ordem; cada uma entra na fila.</div>${listaSub}<div style="height:12px"></div>`;
   const lm = E.local_manual, antes = lm ? lm.rotulo : (C.ultimo_local || '');
-  const html = blocoSub + seletorGrupos('pi') + `<b style="color:var(--txt)">📍 Onde estas fotos foram feitas?</b>` + seletorLocal('pi') +
-    `<div class="ajuda" style="margin:4px 0 12px">Vale para as fotos sem GPS (as com GPS usam o GPS). As sugestões vêm das espécies registradas nesse estado. Sem estado: lista do Brasil todo.${subs.length ? ' As subpastas herdam este local, menos as que têm local próprio.' : ''}</div>` +
+  const html = blocoSub + (pes ? '' : seletorGrupos('pi', null, tipo)) + `<b style="color:var(--txt)">📍 Onde estas fotos foram feitas?</b>` + seletorLocal('pi') +
+    `<div class="ajuda" style="margin:4px 0 12px">Vale para as fotos sem GPS (as com GPS usam o GPS).${tipo === 'especies' ? ' As sugestões vêm das espécies registradas nesse estado. Sem estado: lista do Brasil todo.' : ''}${subs.length ? ' As subpastas herdam este local, menos as que têm local próprio.' : ''}</div>` +
     (lm && lm.herdado_de ? `<div class="ajuda" style="margin:0 0 12px">Veio da pasta <b>${esc(nomeDe(lm.herdado_de))}</b>.</div>` : '') +
+    (tipo !== 'especies' ? `<div class="ajuda" style="margin:0 0 8px">${pes ? 'Acha os rostos e sugere o nome pelas pessoas que você já confirmou.' : 'Objetos (carro, cadeira, ninho…) e cenas (praia, estrada de terra…).'} As espécies podem ser identificadas depois, no botão direito.</div>` : '') +
     `<div class="ajuda">Cerca de 1,5 s por foto; dá para pausar. Só lê as fotos, nada é gravado nelas.</div>`;
   const rodando = JOB && JOB.rodando;
-  const titulo = n ? `Identificar as ${n} fotos de “${nomeDe(E.pasta)}”?` : `Identificar as ${nSub} fotos das ${subs.length} subpasta(s) de “${nomeDe(E.pasta)}”?`;
+  const titulo = n ? `Identificar ${oque} nas ${n} fotos de “${nomeDe(E.pasta)}”?` : `Identificar ${oque} nas ${nSub} fotos das ${subs.length} subpasta(s) de “${nomeDe(E.pasta)}”?`;
   const resp = perguntar(titulo, html, rodando ? 'Pôr na fila' : 'Identificar');
   await iniciarSeletor('pi', antes);
   const herdado = lm && lm.herdado_de && antes === lm.rotulo ? lerSeletor('pi') : null;  // não mudou: continua herdando
   $('piUf').focus();
   $('piCid').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('pgOk').click(); } });
   if (!await resp) return;
-  const local = lerSeletor('pi'), grupos = lerGrupos('pi'), comSub = subs.length > 0 && (!n || $('piSub').checked);
+  const local = lerSeletor('pi'), grupos = pes ? ['pessoas'] : lerGrupos('pi'), comSub = subs.length > 0 && (!n || $('piSub').checked);
   if (grupos && !grupos.length) { avisar('Nada marcado', 'Marque pelo menos um grupo em “O que identificar”.'); return; }
   if (local && local !== herdado) {  // o local escolhido fica marcado na pasta (a tag é gravada depois de identificar)
     const rl = await enviarLocal(local);
@@ -2743,7 +2752,7 @@ async function pedirIdentificacao() {
   }
   const r = await api('/api/identificar', { caminho: E.pasta, local, grupos, subpastas: comSub });
   if (r.ok && local) { C.ultimo_local = local; lembrarLocalTela(local); }
-  if (r.ok && grupos) C.ultimos_grupos = grupos;
+  if (r.ok && grupos && tipo === 'especies') C.ultimos_grupos = grupos;
   if (!r.ok) { avisar('Não deu para identificar', emHtml(r.erro || 'Erro')); return; }
   aposIdentificar(r);
   desenharVazio();
@@ -3032,20 +3041,22 @@ async function refazerIdentificacao() {
       <label style="display:flex;gap:8px;align-items:flex-start"><input type="radio" name="rfDec" value="manter" checked><span><b>Manter</b>: confirmadas, rejeitadas e ignoradas continuam como estão.</span></label>
       <label style="display:flex;gap:8px;align-items:flex-start"><input type="radio" name="rfDec" value="apagar"><span><b>Apagar</b>: todas voltam a ficar pendentes, e a espécie gravada sai também do .xmp das fotos (estrelas, local e marcações à mão ficam).</span></label>
     </div>`;
-  const html = seletorGrupos('rf', (E.grupos || ['aves']).filter(ehEspecie)) + `<b style="color:var(--txt)">📍 Local das fotos</b>` + seletorLocal('rf') +
+  const jaEsp = (E.grupos || ['aves']).filter(ehEspecie);
+  const html = seletorGrupos('rf', jaEsp.length ? jaEsp : null) + `<b style="color:var(--txt)">📍 Local das fotos</b>` + seletorLocal('rf') +
     `<div class="ajuda" style="margin:4px 0 12px">Vale para as fotos sem GPS (as com GPS usam o GPS). Sem estado: lista de espécies do Brasil todo.</div>` +
     opcoes + emHtml(texto);
-  const resp = perguntar(`Identificar as espécies de novo nas ${E.fotos_no_disco} fotos?`, html, 'Identificar');
+  const resp = perguntar(`Identificar as espécies${jaEsp.length ? ' de novo' : ''} nas ${E.fotos_no_disco} fotos?`, html, 'Identificar');
   await iniciarSeletor('rf', manter);
   const inicial = lerSeletor('rf');
   $('rfCid').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('pgOk').click(); } });
   if (!await resp) return;
   const local = lerSeletor('rf'), escolhidos = lerGrupos('rf');
-  const grupos = escolhidos && [...escolhidos, ...(E.grupos || []).filter(g => !ehEspecie(g))];  // pessoas/coisas já feitos ficam
+  const extras = (E.grupos || []).filter(g => !ehEspecie(g));  // pessoas/coisas já feitos ficam
+  const grupos = escolhidos ? [...escolhidos, ...extras] : extras.length ? ['aves', ...extras] : null;
   if (escolhidos && !escolhidos.length) { avisar('Nada marcado', 'Marque pelo menos um grupo em “O que identificar”.'); return; }
   // Grupo novo marcado (e nenhum tirado): procura só ele, o que já foi feito fica (aves, decisões, marcações)
   const ja = E.grupos || ['aves'], novosG = (grupos || []).filter(g => !ja.includes(g));
-  if (novosG.length && ja.every(g => grupos.includes(g))) {
+  if (novosG.length && !novosG.includes('aves') && ja.every(g => grupos.includes(g))) {
     const nomes = novosG.map(g => iconeGrupo(g) + ' ' + (GRUPO_NOME[g] || g)).join(', ');
     const so = await perguntar('Identificar só os grupos novos?', `<div>Grupos novos: <b>${esc(nomes)}</b>.</div>
       <div class="ajuda" style="margin-top:8px">Só eles são identificados. As aves e tudo o que já foi feito nesta pasta (confirmações, marcações) ficam como estão.</div>`, 'Identificar só os novos', 'Refazer tudo');
@@ -3698,7 +3709,8 @@ async function procurarFotos(fotos) {
   if (!fotos.length) return;
   const n = fotos.length, titulo = n > 1 ? `Identificar espécies de novo em ${n} fotos?` : 'Identificar espécies de novo nesta foto?';
   let grupos = null;
-  const sel = seletorGrupos('pf', (E.grupos || ['aves']).filter(ehEspecie));
+  const jaEsp = (E.grupos || ['aves']).filter(ehEspecie);
+  const sel = seletorGrupos('pf', jaEsp.length ? jaEsp : null);
   if (sel) {
     const ok = await perguntar(titulo, sel + `<div class="ajuda">Identifica com mais cuidado só ${n > 1 ? 'estas fotos' : 'esta foto'}. As marcações ${n > 1 ? 'delas' : 'dela'} são refeitas; as decisões continuam.</div>`, 'Identificar');
     if (!ok) return;
