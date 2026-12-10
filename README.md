@@ -139,7 +139,7 @@ como estão). Funciona a partir da 0.9.1; antes disso, instale a versão nova po
 - **Aparência**: escuro, claro ou igual ao Windows (⚙ Configurações).
 - **Vídeos e áudios**: os vídeos da pasta aparecem entre as fotos, pela hora, e tocam no lugar da
   foto; o selo 🎞 abre todos os vídeos e áudios juntos (um por vez ou grade), tocados dentro do programa.
-  "Separar áudio e vídeo" (botão direito na pasta) move esses arquivos para as subpastas `Vídeos` e `Áudios`.
+  "Mover vídeos e áudios para subpastas" (botão direito na pasta) move esses arquivos para as subpastas `Vídeos` e `Áudios`.
 - **Renomear fotos** (botão direito na pasta): `data_hora` + seu texto + marca da câmera, ex.:
   `20260328_131640_leandro_ferreira_Canon.CR3`, com prévia. No lugar do texto pode ir o nome
   popular da ave confirmada (até 15 letras): `20260328_131640_João-de-barro_Canon.CR3`.

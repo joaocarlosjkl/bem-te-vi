@@ -1612,7 +1612,7 @@ $('arvore').addEventListener('contextmenu', async e => {
   if (!E.busca && (nf || E.identificada || E.tem_sub)) itens.push(['local', `📍 Local: ${rotuloLocalPasta()}…`, false]);
   if (nf && !(E.subpastas && !E.busca && !E.fotos_proprias)) itens.push(['renomear', '✏️ Renomear fotos…', rodando && jobAqui()]);  // renomeia as fotos soltas da pasta aberta
   if (nMidias()) itens.push(['tocar', `▶️ Ver / ouvir ${rotuloMidias()}`, false]);
-  if (nMidias()) itens.push(['midias', `🎞 Separar áudio e vídeo (${nMidias()})`, false]);
+  if (nMidias()) itens.push(['midias', `🎞 Mover vídeos e áudios para subpastas (${nMidias()})`, false]);
   itens.push(['explorer', '📂 Abrir no Explorer', false]);
   if (!E.busca) itens.push(['colar', '📋 Colar aqui (Ctrl+V)', rodando && mesma(JOB.pasta, E.pasta)]);
   if (!E.busca) itens.push(['nova_pasta', '📁 Nova pasta…', false]);
@@ -2665,7 +2665,7 @@ function preAplicarModo() {
   $('preQuadro').hidden = !uma; $('preInfo').hidden = !uma; $('preFita').hidden = !uma;
   $('galeria').hidden = uma;
   $('btModo').hidden = false;
-  $('btModo').textContent = uma ? 'Ver em grade (G)' : 'Ver uma foto (G)';
+  $('btModo').textContent = uma ? 'Ver em grade (G)' : 'Ver uma por vez (G)';
   if (uma) preMostrar();
   else { const g = $('galeria').querySelector(`[data-i="${preI}"]`); if (g) g.scrollIntoView({ block: 'nearest' }); }
 }
@@ -2812,7 +2812,7 @@ function fecharMidias() {
 function modoMidia(m) {
   mdModo = m; salvarLS('bemtevi.mdModo', m);
   $('mdUma').hidden = m !== 'uma'; $('mdFita').hidden = m !== 'uma'; $('mdGrade').hidden = m !== 'grade';
-  $('mdModo').textContent = m === 'uma' ? 'Ver em grade (G)' : 'Ver um por vez (G)';
+  $('mdModo').textContent = m === 'uma' ? 'Ver em grade (G)' : 'Ver uma por vez (G)';
   if (m === 'uma') mostrarMidia(); else { pararMidia(); marcarMidia(); }
 }
 function pararMidia() {
@@ -2883,7 +2883,7 @@ async function separarMidias() {
     `\nOs arquivos que acompanham cada um (.xmp, .THM) vão junto. Nada é apagado.\n` +
     `Se algum programa de fotos já conhecia esses arquivos, talvez ele os mostre como ausentes até você reler a pasta nele.` +
     (no1 ? `\n\nA pasta está no OneDrive: pause a sincronização antes de continuar.` : '');
-  if (!await perguntar('Separar áudio e vídeo?', emHtml(texto), 'Mover')) return;
+  if (!await perguntar('Mover vídeos e áudios para subpastas?', emHtml(texto), 'Mover')) return;
   const r = await api('/api/separar_midias', { caminho: E.pasta, onedrive_pausado: no1 });
   if (!r.ok) { avisar('Não deu para mover', emHtml(r.erro || 'Erro')); return; }
   $('vazio').dataset.pasta = '';
@@ -4738,7 +4738,7 @@ function trocarModo(m) {
   $('vistaUma').hidden = m !== 'uma';
   $('vistaGrade').hidden = m !== 'grade';
   $('fila').hidden = m !== 'uma';
-  $('btModo').textContent = m === 'uma' ? 'Ver em grade (G)' : 'Ver uma foto (G)';
+  $('btModo').textContent = m === 'uma' ? 'Ver em grade (G)' : 'Ver uma por vez (G)';
   mostrar();
   if (m === 'grade') { const t = document.querySelector(`.tile[data-i="${atual}"]`); if (t) t.scrollIntoView({ block: 'center' }); }
 }

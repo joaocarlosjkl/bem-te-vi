@@ -24,7 +24,7 @@ EXT_JPG = {".jpg", ".jpeg", ".png", ".tif", ".tiff"}
 EXT_FOTOS = EXT_RAW | EXT_JPG
 EXT_VIDEO = {".mp4", ".mov", ".avi", ".mts", ".m2ts", ".mkv", ".wmv", ".3gp", ".m4v", ".mpg", ".mpeg", ".webm"}
 EXT_AUDIO = {".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg", ".wma", ".amr", ".opus"}
-# Subpastas criadas pelo botão "Separar áudio e vídeo"
+# Subpastas criadas pelo botão "Mover vídeos e áudios para subpastas"
 PASTA_VIDEO, PASTA_AUDIO = "Vídeos", "Áudios"
 # Pastas que não aparecem na árvore
 IGNORAR = {"backup_xmp", "$recycle.bin", "system volume information"}
