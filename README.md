@@ -104,7 +104,7 @@ como estão). Funciona a partir da 0.9.1; antes disso, instale a versão nova po
 - **Confirmar todas as pendentes** (botão direito na pasta): cada foto com a espécie que aparece
   escolhida nela; antes, um resumo (ex.: 12 × Pássaro-preto) pede confirmação.
 - **Várias aves na mesma foto**: até 5 aves por foto, cada uma com a sua espécie. Botão direito
-  na foto: "Procurar aves de novo nesta foto" (mais sensível) ou "Incluir marcação" (arraste um quadrado sobre a ave);
+  na foto: "Identificar de novo esta foto" (mais sensível; com várias fotos selecionadas na grade, "Identificar de novo N fotos") ou "Incluir marcação" (arraste um quadrado sobre a ave);
   sobre um quadrado: "Apagar marcação". "✓ Confirmar as N aves desta foto" (no painel) confirma
   todas de uma vez. `H` (ou ▢ no canto, com a cor da situação da foto) esconde as marcações.
 - **Zoom**: roda do mouse sobre a foto (até 8×, na resolução original); arraste para mover,

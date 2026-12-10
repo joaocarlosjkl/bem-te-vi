@@ -779,7 +779,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
 </div>
 <div class="menu-ctx" id="menuCtx" hidden>
   <hr class="sep-menu">
-  <button type="button" data-acao="procurar">🔍 Procurar nesta foto…</button>
+  <button type="button" data-acao="procurar">🔍 Identificar de novo esta foto…</button>
   <button type="button" data-acao="marcar">✏️ Incluir marcação</button>
   <button type="button" data-acao="pesquisar" id="menuPesquisar" hidden>🌐 Pesquisar na internet</button>
   <button type="button" data-acao="desfazer" id="menuDesfazer" hidden>↩ Desfazer a decisão</button>
@@ -852,7 +852,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     <p class="sub" style="margin:0">catálogo de fotos de aves · <span id="bvVersao"></span></p>
     <ol class="passos">
       <li><span>1</span><div><b>Adicione uma pasta</b> de fotos no menu à esquerda.</div></li>
-      <li><span>2</span><div><b>Identifique</b>: o programa procura as aves e sugere a espécie de cada uma.</div></li>
+      <li><span>2</span><div><b>Identifique</b>: o programa acha as aves e sugere a espécie de cada uma.</div></li>
       <li><span>3</span><div><b>Confirme</b> com o <b>✓</b> : a espécie é gravada na hora, num arquivo <b>.xmp</b> ao lado da foto. A foto não muda.</div></li>
     </ol>
   </div>
@@ -925,7 +925,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
   </div>
   <div class="cfg-grupo" style="margin-top:12px">
     <b>Módulos: o que o programa sabe reconhecer</b>
-    <div class="ajuda" style="margin:4px 0 6px">Os grupos de seres vivos instalados aparecem em “O que procurar”, ao identificar uma pasta. ⭐ Estrelas automáticas: “⭐ Classificar…” no botão direito da pasta dá estrelas pela beleza da foto. Redes (WikiAves, iNaturalist, eBird, Bluesky): “Preparar para o …” no botão direito da foto deixa as fotos prontas para você enviar pelo site.</div>
+    <div class="ajuda" style="margin:4px 0 6px">Os grupos de seres vivos instalados aparecem em “O que identificar”, ao identificar uma pasta. ⭐ Estrelas automáticas: “⭐ Classificar…” no botão direito da pasta dá estrelas pela beleza da foto. Redes (WikiAves, iNaturalist, eBird, Bluesky): “Preparar para o …” no botão direito da foto deixa as fotos prontas para você enviar pelo site.</div>
     <div id="cfgModulos" class="cfg-modulos"></div>
     <div class="ajuda" id="cfgModInfo" style="margin-top:6px"></div>
   </div>
@@ -998,7 +998,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <li>Para uma foto só: botão direito na foto.</li></ul></section>
     <section><h3>Várias aves na foto</h3><ul>
       <li>Clique no quadrado de cada ave para trocar.</li>
-      <li>Faltou uma ave? Botão direito na foto: <b>procurar nesta foto</b> ou <b>incluir marcação</b>.</li>
+      <li>Faltou uma ave? Botão direito na foto: <b>identificar de novo</b> ou <b>incluir marcação</b>.</li>
       <li>Quadrado errado? Botão direito nele: <b>apagar marcação</b>.</li></ul></section>
     <section><h3>Busca</h3><ul>
       <li>Digite a ave, a família ou o local e tecle <kbd>Enter</kbd>.</li>
@@ -1559,11 +1559,11 @@ function selecionarPastas(no, faixa) {
 }
 async function procurarNasPastas(pastas) {
   const html = `<div class="ajuda" style="margin:0 0 8px">${pastas.map(c => esc(nomeDe(c))).join(' · ')}</div>
-    <div class="ajuda" style="margin:0 0 10px">Pasta já identificada: procura só os grupos marcados que ainda não foram procurados nela (o que já foi feito fica). Pasta nova: identifica tudo, com o local dela (ou o herdado). Uma pasta por vez, na fila.</div>` + seletorGrupos('pv');
-  const resp = perguntar(`Procurar em ${pastas.length} pastas`, html, 'Pôr na fila');
+    <div class="ajuda" style="margin:0 0 10px">Pasta já identificada: identifica só os grupos marcados que ainda não foram identificados nela (o que já foi feito fica). Pasta nova: identifica tudo, com o local dela (ou o herdado). Uma pasta por vez, na fila.</div>` + seletorGrupos('pv');
+  const resp = perguntar(`Identificar ${pastas.length} pastas`, html, 'Pôr na fila');
   if (!await resp) return;
   const grupos = lerGrupos('pv');
-  if (grupos && !grupos.length) { avisar('Nada marcado', 'Marque pelo menos um grupo em “O que procurar”.'); return; }
+  if (grupos && !grupos.length) { avisar('Nada marcado', 'Marque pelo menos um grupo em “O que identificar”.'); return; }
   const erros = [];
   let ult = null;
   for (const c of pastas) {
@@ -1585,7 +1585,7 @@ $('arvore').addEventListener('contextmenu', async e => {
   const c = no.dataset.c, x = e.clientX, y = e.clientY;
   if (selPastas.length > 1 && selPastas.some(s => mesma(s, c))) {  // várias pastas selecionadas: ação para todas
     const m = $('menuPasta');
-    m.innerHTML = `<button type="button" data-acao="varias">🔍 Procurar nas ${selPastas.length} pastas…</button>`
+    m.innerHTML = `<button type="button" data-acao="varias">🔍 Identificar as ${selPastas.length} pastas…</button>`
       + `<button type="button" data-acao="limpar_sel">✕ Desfazer a seleção</button>`;
     m.hidden = false;
     m.style.left = Math.min(x, innerWidth - m.offsetWidth - 8) + 'px';
@@ -2604,7 +2604,7 @@ function seletorGrupos(pre, marcados) {
   const sel = new Set(marcados || C.ultimos_grupos || ['aves']);
   const todos = mods.every(m => sel.has(m.chave));
   // "Marcar todos" fica fora da lista dos grupos (lerGrupos só lê a lista) e acompanha as caixinhas
-  return `<div style="display:flex;align-items:center;gap:14px"><b style="color:var(--txt)">🔍 O que procurar</b>` +
+  return `<div style="display:flex;align-items:center;gap:14px"><b style="color:var(--txt)">🔍 O que identificar</b>` +
     `<label class="ajuda" style="display:flex;gap:5px;align-items:center;cursor:pointer;margin:0"><input type="checkbox" id="${pre}Todos"${todos ? ' checked' : ''} ` +
     `onchange="document.querySelectorAll('#${pre}Grupos input').forEach(i => i.checked = this.checked)"> Marcar todos</label></div>` +
     `<div class="sel-grupos" id="${pre}Grupos" onchange="const t = document.getElementById('${pre}Todos'); if (t) t.checked = [...this.querySelectorAll('input')].every(i => i.checked)">` +
@@ -2643,7 +2643,7 @@ async function pedirIdentificacao() {
   $('piCid').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('pgOk').click(); } });
   if (!await resp) return;
   const local = lerSeletor('pi'), grupos = lerGrupos('pi'), comSub = subs.length > 0 && (!n || $('piSub').checked);
-  if (grupos && !grupos.length) { avisar('Nada marcado', 'Marque pelo menos um grupo em “O que procurar”.'); return; }
+  if (grupos && !grupos.length) { avisar('Nada marcado', 'Marque pelo menos um grupo em “O que identificar”.'); return; }
   if (local && local !== herdado) {  // o local escolhido fica marcado na pasta (a tag é gravada depois de identificar)
     const rl = await enviarLocal(local);
     if (rl.cancelado) return;
@@ -2905,7 +2905,7 @@ function desenharCabecalho() {
   $('avisoNovas').hidden = true;
   const rodando = JOB && JOB.rodando, aqui = rodando && jobAqui();
   const s = [];
-  if (aqui) s.push(`<span class="selo" title="Pausar/continuar no menu à esquerda">${JOB.so ? (JOB.so.includes('|') ? '⏳ Procurando nas fotos…' : '⏳ Procurando na foto…') : JOB.pausado ? '❚❚ Pausado'
+  if (aqui) s.push(`<span class="selo" title="Pausar/continuar no menu à esquerda">${JOB.so ? (JOB.so.includes('|') ? '⏳ Identificando as fotos…' : '⏳ Identificando a foto…') : JOB.pausado ? '❚❚ Pausado'
       : `⏳ Identificando ${JOB.total ? JOB.feitas + '/' + JOB.total : '…'}`}</span>`);
   else if (E.novas > 0 && !E.busca) s.push(`<button type="button" class="selo selo-acao" id="btNovas" ${rodando ? 'disabled' : ''}
       title="${rodando ? 'Espere a identificação em andamento terminar' : 'Clique para identificar só as fotos novas (o resto fica como está)'}">📥 ${E.novas} nova(s)</button>`);
@@ -2950,13 +2950,13 @@ async function refazerIdentificacao() {
   $('rfCid').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('pgOk').click(); } });
   if (!await resp) return;
   const local = lerSeletor('rf'), grupos = lerGrupos('rf');
-  if (grupos && !grupos.length) { avisar('Nada marcado', 'Marque pelo menos um grupo em “O que procurar”.'); return; }
+  if (grupos && !grupos.length) { avisar('Nada marcado', 'Marque pelo menos um grupo em “O que identificar”.'); return; }
   // Grupo novo marcado (e nenhum tirado): procura só ele, o que já foi feito fica (aves, decisões, marcações)
   const ja = E.grupos || ['aves'], novosG = (grupos || []).filter(g => !ja.includes(g));
   if (novosG.length && ja.every(g => grupos.includes(g))) {
     const nomes = novosG.map(g => iconeGrupo(g) + ' ' + (GRUPO_NOME[g] || g)).join(', ');
-    const so = await perguntar('Procurar só os grupos novos?', `<div>Grupos novos: <b>${esc(nomes)}</b>.</div>
-      <div class="ajuda" style="margin-top:8px">Só eles são procurados. As aves e tudo o que já foi feito nesta pasta (confirmações, marcações) ficam como estão.</div>`, 'Procurar só os novos', 'Refazer tudo');
+    const so = await perguntar('Identificar só os grupos novos?', `<div>Grupos novos: <b>${esc(nomes)}</b>.</div>
+      <div class="ajuda" style="margin-top:8px">Só eles são identificados. As aves e tudo o que já foi feito nesta pasta (confirmações, marcações) ficam como estão.</div>`, 'Identificar só os novos', 'Refazer tudo');
     if (so) {
       const r = await api('/api/identificar', { caminho: E.pasta, local, grupos, acrescentar: true });
       if (!r.ok) { msg(r.erro || 'Erro', 'erro'); return; }
@@ -3600,20 +3600,20 @@ $('menuCtx').addEventListener('click', async e => {
 async function procurarFotos(fotos) {
   fotos = fotos.filter(f => f && f.aves && !f.erro);
   if (!fotos.length) return;
-  const n = fotos.length, titulo = n > 1 ? `Procurar nas ${n} fotos` : 'Procurar nesta foto';
+  const n = fotos.length, titulo = n > 1 ? `Identificar de novo ${n} fotos` : 'Identificar de novo esta foto';
   let grupos = null;
   const sel = seletorGrupos('pf', E.grupos || ['aves']);
   if (sel) {
-    const ok = await perguntar(titulo, sel + `<div class="ajuda">Procura com mais cuidado só ${n > 1 ? 'nestas fotos' : 'nesta foto'}. As marcações ${n > 1 ? 'delas' : 'dela'} são refeitas; as decisões continuam.</div>`, 'Procurar');
+    const ok = await perguntar(titulo, sel + `<div class="ajuda">Identifica com mais cuidado só ${n > 1 ? 'estas fotos' : 'esta foto'}. As marcações ${n > 1 ? 'delas' : 'dela'} são refeitas; as decisões continuam.</div>`, 'Identificar');
     if (!ok) return;
     grupos = lerGrupos('pf');
-    if (!grupos.length) { avisar('Nada marcado', 'Marque pelo menos um grupo em “O que procurar”.'); return; }
+    if (!grupos.length) { avisar('Nada marcado', 'Marque pelo menos um grupo em “O que identificar”.'); return; }
   }
   const r = await api('/api/identificar', { caminho: E.pasta, so: fotos.map(f => f.arquivo), grupos });
   if (!r.ok) { msg(r.erro || 'Erro', 'erro'); return; }
   voltarPara = fotos[0].arquivo;
   aposIdentificar(r); desenharCabecalho();
-  if (!r.na_fila) msg(n > 1 ? `Procurando nas ${n} fotos (uns 15 segundos cada)…` : 'Procurando nesta foto (uns 15 segundos)…', 'ok');
+  if (!r.na_fila) msg(n > 1 ? `Identificando ${n} fotos (uns 15 segundos cada)…` : 'Identificando esta foto (uns 15 segundos)…', 'ok');
 }
 
 /* ---------- Deletar fotos: botão direito (foto, grade, galeria) ou Del. Destino e pergunta: ⚙ Configurações ---------- */
@@ -3712,7 +3712,7 @@ function abrirMenuDel(e, fotos) {
   $('menuRedesDel').innerHTML = fw.length ? botoesRedes(fw.length) : '';
   const fp = fw.filter(f => !f.erro);
   $('menuProcBt').hidden = !fp.length;
-  $('menuProcBt').textContent = fp.length > 1 ? `🔍 Procurar nas ${fp.length} fotos…` : '🔍 Procurar nesta foto…';
+  $('menuProcBt').textContent = fp.length > 1 ? `🔍 Identificar de novo ${fp.length} fotos…` : '🔍 Identificar de novo esta foto…';
   $('menuRestBt').textContent = fotos.length > 1 ? `↩ Restaurar ${fotos.length} fotos` : '↩ Restaurar (volta para a pasta de cima)';
   const m = $('menuDel');
   m.hidden = false;
@@ -4559,7 +4559,7 @@ function tile(i, pilha) {  // pilha: "a-z" = primeira e última foto da sequênc
     <img loading="lazy" src="${esc(img(imgGrade === 'foto' ? f.previa : f.recorte))}" alt="" ${imgGrade === 'foto' ? 'style="object-fit:contain"' : ''}>
     <span class="ponto"></span><span class="marca"></span><span class="flag" title="Marcada para conferir" ${f.conferir ? '' : 'hidden'}>🚩</span>
     <span class="ok-t" data-okt="${i}" title="Confirmar a espécie sugerida só nesta foto" ${f.decisao || !sugTile(f) ? 'hidden' : ''}>✓</span>
-    <span class="leg"><span class="nm">${rotuloTile(f)}</span>${esc(f.data ? f.data.slice(11, 19) : f.arquivo)}${avesDe(f).length > 1 ? ` · <b style="color:var(--txt)">${avesDe(f).length} aves</b>` : ''}<span class="st">${estTile(f)}</span></span></button>`;
+    <span class="leg"><span class="nm">${rotuloTile(f)}</span>${esc(f.data ? f.data.slice(11, 19) : f.arquivo)}${avesDe(f).length > 1 ? ` · <b style="color:var(--txt)">${avesDe(f).length} ${soAves(f) ? 'aves' : 'marcações'}</b>` : ''}<span class="st">${estTile(f)}</span></span></button>`;
 }
 function vtile(k) {
   const m = vidsNaTela()[k];

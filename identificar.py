@@ -602,7 +602,7 @@ def main(argv=None, checar=None):
                                          local["uf"] if local else None, args.limiar_lista,
                                          args.conf_fora) if outros else None
     procurados = [g for g in grupos_pedidos if g == "aves"] + outros + coisas_ped + (["pessoas"] if com_pessoas else [])
-    print(f"Procurando: {', '.join(GRUPOS[g]['nome'] for g in procurados)}.")
+    print(f"Identificando: {', '.join(GRUPOS[g]['nome'] for g in procurados)}.")
 
     # Memória: as fotos que o usuário já confirmou ajudam a sugerir (ver memoria.py)
     from memoria import Memoria, misturar
@@ -981,10 +981,10 @@ def acrescentar_grupos(args, checar_pausa):
     novos_coisas = [g for g in novos if g in COISAS]
     com_pessoas = "pessoas" in args.grupos.split(",") and "pessoas" not in ja and rostos.instalado()
     if not novos and not com_pessoas:
-        print("Nenhum grupo novo para procurar.")
+        print("Nenhum grupo novo para identificar.")
         return
     nomes = [GRUPOS[g]["nome"] for g in novos] + (["Pessoas"] if com_pessoas else [])
-    print(f"Procurando só: {', '.join(nomes)} (o que já foi feito fica).")
+    print(f"Identificando só: {', '.join(nomes)} (o que já foi feito fica).")
     print("Preparando o reconhecimento (pode demorar um pouco, aguarde)...")
     detector = geral = None
     if novos:
