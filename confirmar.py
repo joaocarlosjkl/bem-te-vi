@@ -354,7 +354,8 @@ def modulos() -> list[dict]:
     inst = set(bioclip_grupos.instalados()) | {"aves"}
     tem_detector = (AQUI / "yoloe-11l-seg-pf.pt").exists()
     return [{"chave": k, "nome": g["nome"], "icone": g["icone"], "aba": g["aba"], "nome_aba": ABAS[g["aba"]],
-             "instalado": k == "aves" or (rostos.instalado() if g.get("pessoa") else (k in inst and tem_detector))}
+             "instalado": k == "aves" or (rostos.instalado() if g.get("pessoa") else (k in inst and tem_detector)),
+             **({"tem": rostos.ha_rostos()} if g.get("pessoa") else {})}
             for k, g in GRUPOS.items()]
 
 
@@ -2115,6 +2116,10 @@ class Catalogo:
                 itens += R.itens_da_pasta(P, P.estado())
         aba = d.get("aba") or "animais"  # aba da esquerda: Animais, Plantas ou Fungos
         itens = [it for it in itens if ("animais" if it.get("naoid") else it["aba"]) == aba]
+        if aba == "pessoas":  # rostos sem nome: sugestões de agora + grupos de rostos parecidos
+            import rostos
+
+            rostos.preparar_revisao(itens)
         return {"ok": True, "itens": itens, **R.resumo(itens), "segundos": round(time.time() - t0, 2)}
 
     def apagar_confirmacoes(self, d: dict):

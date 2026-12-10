@@ -357,6 +357,12 @@ aside{flex:1 1 300px;min-width:0;max-width:400px;display:flex;flex-direction:col
 #quadro.sobre-ave{cursor:pointer}
 #caixas .caixa.sob,#caixas .caixa:hover{z-index:50!important}  /* a do mouse fica por cima (etiqueta com ✗ ⊘ mais larga) */
 #caixas .caixa.outra.sob,#caixas .caixa.outra:hover{border-color:#fff;background:rgba(255,255,255,.06)}
+/* Rosto: clicar no nome da etiqueta abre a caixa para digitar o nome ali mesmo */
+.caixa span .nm-rosto{cursor:text;border-bottom:1px dashed currentColor}
+.nome-rosto{position:absolute;z-index:60;width:240px}
+.nome-rosto input{width:100%;box-sizing:border-box;background:var(--fundo);color:var(--txt);border:2px solid var(--verde);border-radius:6px;padding:4px 8px;font-size:13px;outline:none}
+.nome-rosto .lista-busca{max-height:220px}
+.nome-rosto .lista-busca button{padding:6px 10px;font-size:13px}
 /* ✓ pequenino ao lado do nome, na etiqueta */
 .caixa span{display:inline-flex;align-items:center;gap:6px}
 .ok-cx{width:18px;height:18px;padding:0;border-radius:4px;border:0;background:var(--verde-esc);color:var(--verde);font-size:12px;font-weight:700;line-height:18px;cursor:pointer}
@@ -530,6 +536,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     <button type="button" data-aba="aves" data-reino="animais" title="Animais: revisar os animais (aves, mamíferos...) de todas as pastas"><span class="ic">🐾</span> Animais</button>
     <button type="button" data-aba="aves" data-reino="plantas" title="Plantas: revisar as plantas de todas as pastas" hidden><span class="ic">🌿</span> Plantas</button>
     <button type="button" data-aba="aves" data-reino="fungos" title="Fungos: revisar os fungos de todas as pastas" hidden><span class="ic">🍄</span> Fungos</button>
+    <button type="button" data-aba="aves" data-reino="pessoas" title="Pessoas: rostos de todas as pastas, agrupados por semelhança; dê o nome a cada grupo" hidden><span class="ic">👤</span> Pessoas</button>
   </nav>
   <nav class="lateral" id="lateral" aria-label="Pastas">
     <div class="lat-aves" id="latAves">
@@ -606,6 +613,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
         <img id="previa" alt="Foto">
         <img id="previaGrande" alt="" hidden>
         <div id="caixas"></div>
+        <div class="nome-rosto" id="nomeRosto" hidden><input type="text" id="nomeRostoIn" autocomplete="off" placeholder="Nome da pessoa"><div class="lista-busca" id="nomeRostoSug" hidden></div></div>
         <button type="button" class="bt-quadros" id="btQuadros" title="Esconder as marcações das aves (H)" hidden>▢</button>
         <div class="grupos-foto" id="gruposFoto" aria-label="Grupos nesta foto"></div>
         <button type="button" class="nav-foto esq" id="navAnt" title="Foto anterior (←)">‹</button>
@@ -712,7 +720,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <h2 id="revTitulo">Aves</h2><span class="sub" id="revInfo"></span>
       <button type="button" class="bt bt-peq rev-tax" id="revTiraTax" hidden title="Tirar o filtro">✕</button>
       <span style="flex:1"></span>
-      <label class="ctl" title="Sugestões abaixo desta porcentagem vão para “Não identificados”">Não identificados: abaixo de
+      <label class="ctl" id="revLimiarCtl" title="Sugestões abaixo desta porcentagem vão para “Não identificados”">Não identificados: abaixo de
         <select class="campo campo-peq" id="revLimiar"><option value="0.3">30%</option><option value="0.4">40%</option><option value="0.5">50%</option><option value="0.6">60%</option><option value="0.7">70%</option><option value="0.8">80%</option></select></label>
       <label class="ctl" title="Tamanho das imagens">🔍 <input type="range" id="revTam" min="110" max="280" step="10"></label>
     </div>
@@ -1181,7 +1189,7 @@ function desenharTaxCab() {
     if (!t) taxFiltroE = null;
     else if (!e) e = taxFiltroE;  // sem foto selecionada: mostra o filtro ligado (dá para ver e desligar)
   }
-  taxMostrada = e && e.cientifico ? e : null;
+  taxMostrada = e && e.cientifico && e.grupo !== 'pessoas' ? e : null;  // pessoas: sem classificação
   if (!taxMostrada) { el.innerHTML = ''; return; }
   const gen = e.cientifico.split(' ')[0];
   const cl_ = e.classe || (!e.grupo || e.grupo === 'aves' ? 'Aves' : '');
@@ -1860,8 +1868,9 @@ function revSubInfo(k) {  // [nome, ícone] da divisão
   const l = SUBDIV[revReino] || [], x = l.find(y => (y[0] || 'outros') === k);
   return x ? [x[1], x[2]] : [k, ''];
 }
-const revCasaClasse = it => !revClasse || it.naoid || revSubItem(it) === revClasse;
+const revCasaClasse = it => !revClasse || revReino === 'pessoas' || it.naoid || revSubItem(it) === revClasse;
 function revClasses() {  // divisões presentes (fora os "Não identificados"), na ordem da lista
+  if (revReino === 'pessoas') return [];
   const n = new Map();
   for (const it of (REV && REV.itens) || []) if (!it.naoid) { const g = revSubItem(it); n.set(g, (n.get(g) || 0) + 1); }
   const ordem = revReino === 'animais' ? Object.keys(GRUPO_ICONE) : (SUBDIV[revReino] || []).map(x => x[0] || 'outros');
@@ -1874,12 +1883,26 @@ let revLimiar = lerLS('bemtevi.revLimiar', 0.5), revOrdem = [];
 const revChave = it => it.caminho + '#' + it.ave;
 const revConf = it => { const s = (it.sugestoes || [])[0]; return !s ? 0 : (s.score == null ? 1 : s.score); };
 const revNomeSug = s => s ? maiusc(s.nome || s.cientifico || '') : '';
-const REV_VISTAS = {
+const REV_VISTAS_SERES = {
   naoid: { t: 'Não identificados', d: 'Sem certeza do grupo ou da espécie, e os rejeitados (escolha a espécie certa)' },
   pend: { t: 'Sem confirmação', d: 'Aves que ainda não foram confirmadas' },
 };
+/* Pessoas: rostos sem nome (agrupados por semelhança), com sugestão (parecidos com alguém já confirmado), rejeitados */
+const REV_VISTAS_PESSOAS = {
+  pend: { t: 'Sem nome', d: 'Rostos sem nome, agrupados por semelhança: selecione o grupo, digite o nome e confirme' },
+  sug: { t: 'Sugestões', d: 'Rostos parecidos com alguém que você já confirmou' },
+  naoid: { t: 'Não identificados', d: 'Rostos rejeitados (✗): ficam sem nome; dá para dar o nome depois' },
+};
+let REV_VISTAS = REV_VISTAS_SERES;
+const ehPessoas = () => revReino === 'pessoas';
 
 function revNaVista(it, v = revVista) {
+  if (ehPessoas()) {
+    if (v === 'naoid') return it.situacao === 'rejeitada';
+    if (v === 'sug') return it.situacao === 'pendente' && !!(it.sugestoes || [])[0];
+    if (v === 'pend') return it.situacao === 'pendente' && !(it.sugestoes || [])[0];
+    return it.situacao === 'confirmada' && v === 'esp:' + ((it.decisao || {}).cientifico || (it.decisao || {}).nome);
+  }
   // "Não identificados": grupo incerto (mamífero? inseto?), espécie com pouca certeza, e os rejeitados
   if (v === 'naoid') return !!it.naoid || it.situacao === 'rejeitada' || (it.situacao === 'pendente' && revConf(it) < revLimiar);
   if (it.naoid) return false;
@@ -1898,13 +1921,16 @@ function revEspSel() {
   return it ? revEspItem(it) : null;
 }
 const revGrupo = it => it.situacao === 'confirmada' ? maiusc((it.decisao || {}).nome || (it.decisao || {}).cientifico || '')
+  : it.g === 'pessoas' ? ((it.sugestoes || [])[0] ? (it.sugestoes[0].nome + '?') : it.rosto_grupo ? 'Pessoa ' + it.rosto_grupo : 'Rostos que aparecem uma vez')
   : (revNomeSug((it.sugestoes || [])[0]) || 'Não identificado');
 
 function trocarAba(a, reino) {
   const lat = $('lateral');
   if (a === aba && (a !== 'aves' || !reino || reino === revReino)) { recolherMenu(!lat.classList.contains('recolhida')); return; }  // clicar na aberta recolhe/abre
   if (a === 'aves' && reino && reino !== revReino) { revReino = reino; revVista = 'pend'; revSel.clear(); revTax = null; REV = null; }
-  $('latAvesTit').textContent = { animais: 'ANIMAIS', plantas: 'PLANTAS', fungos: 'FUNGOS' }[revReino];
+  REV_VISTAS = ehPessoas() ? REV_VISTAS_PESSOAS : REV_VISTAS_SERES;
+  $('latAvesTit').textContent = { animais: 'ANIMAIS', plantas: 'PLANTAS', fungos: 'FUNGOS', pessoas: 'PESSOAS' }[revReino];
+  $('revLimiarCtl').hidden = revReino === 'pessoas';
   aba = a;
   recolherMenu(false);
   lat.classList.toggle('aves', a === 'aves');
@@ -1921,7 +1947,8 @@ document.querySelectorAll('#abas button').forEach(b => b.onclick = () => trocarA
 /* Abas de Plantas e Fungos só com o módulo instalado */
 function mostrarAbasReino() {
   const inst = new Set((C && C.modulos || []).filter(m => m.instalado).map(m => m.aba));
-  document.querySelectorAll('#abas [data-reino]').forEach(b => { if (b.dataset.reino !== 'animais') b.hidden = !inst.has(b.dataset.reino); });
+  const temRostos = (C && C.modulos || []).some(m => m.aba === 'pessoas' && m.instalado && m.tem);  // Pessoas: só depois de achar rostos
+  document.querySelectorAll('#abas [data-reino]').forEach(b => { if (b.dataset.reino !== 'animais') b.hidden = b.dataset.reino === 'pessoas' ? !temRostos : !inst.has(b.dataset.reino); });
   // Filtro por grupo na barra de busca: um item por módulo instalado (some com um só)
   const mods = (C && C.modulos || []).filter(m => m.instalado), sg = $('bGrupo'), v = sg.value;
   sg.innerHTML = '<option value="">Todos os grupos</option>' + mods.map(m => `<option value="${m.chave}">${m.icone} ${esc(m.nome)}</option>`).join('');
@@ -1942,10 +1969,10 @@ async function carregarRevisao(silencioso) {
 }
 
 function revContagem() {
-  const c = { naoid: 0, pend: 0 }, esp = new Map();
+  const c = { naoid: 0, pend: 0, sug: 0 }, esp = new Map();
   for (const it of REV.itens) {
     if (!revCasaTax(it) || !revCasaClasse(it)) continue;  // com o filtro da classificação (e a classe), as contagens também
-    for (const v of ['naoid', 'pend']) if (revNaVista(it, v)) c[v]++;
+    for (const v of Object.keys(REV_VISTAS)) if (revNaVista(it, v)) c[v]++;
     if (it.situacao === 'confirmada') {
       const d = it.decisao || {}, k = 'esp:' + (d.cientifico || d.nome);
       const e = esp.get(k) || { k, nome: maiusc(d.nome || d.cientifico || ''), cientifico: d.cientifico, n: 0, g: d.grupo || it.g || 'aves' };
@@ -1973,9 +2000,11 @@ function desenharArvAves() {
   // Animais: "Não identificados" em cima; depois as abas das classes; embaixo, o que é da classe escolhida
   const abasCl = classes.length ? `<div class="abas-classe">${classes.map(([g, n]) =>
     `<button type="button" class="${g === revClasse ? 'on' : ''}" data-cl="${g}" title="${esc(revSubInfo(g)[0])}${revReino !== 'animais' && g !== 'outros' ? ` (${esc(g)})` : ''}: ${n} marcação(ões)">${revSubInfo(g)[1]} ${esc(revSubInfo(g)[0])}<span class="cont">${n}</span></button>`).join('')}</div>` : '';
-  $('arvAves').innerHTML = vistas.filter(([k]) => k === 'naoid').map(([k, v]) => no(k, v.t, c[k], v.d)).join('') + abasCl
-    + vistas.filter(([k]) => k !== 'naoid').map(([k, v]) => no(k, v.t, c[k], v.d)).join('')
-    + `<div class="rot2">CONFIRMADAS (${esp.reduce((s, e) => s + e.n, 0)})</div>`
+  const pes = ehPessoas();
+  $('arvAves').innerHTML = (pes ? vistas.map(([k, v]) => no(k, v.t, c[k], v.d)).join('')
+    : vistas.filter(([k]) => k === 'naoid').map(([k, v]) => no(k, v.t, c[k], v.d)).join('') + abasCl
+    + vistas.filter(([k]) => k !== 'naoid').map(([k, v]) => no(k, v.t, c[k], v.d)).join(''))
+    + `<div class="rot2">${pes ? `PESSOAS (${esp.length})` : `CONFIRMADAS (${esp.reduce((s, e) => s + e.n, 0)})`}</div>`
     + (esp.length ? gruposEsp.map(([g, es]) => (revReino !== 'animais' && gruposEsp.length > 1 ? `<div class="rot3">${iconeGrupo(g)} ${esc(GRUPO_NOME[g] || g)}</div>` : '')
         + es.map(e => no(e.k, e.nome, e.n, dicaEsp(e))).join('')).join('')
       : '<div class="sub" style="padding:4px 12px;font-size:12px">Nenhuma ainda.</div>');
@@ -2021,7 +2050,8 @@ function revEnquadrar(img) {
 }
 function revCard(it, i) {
   const s = (it.sugestoes || [])[0], conf = revConf(it), conf2 = it.situacao === 'confirmada';
-  const cls = conf2 ? 'alta' : conf < revLimiar ? 'baixa' : conf < 0.8 ? 'media' : 'alta';
+  const cls = conf2 ? 'alta' : it.g === 'pessoas' ? (s && conf >= 0.6 ? 'alta' : 'media')  // rosto: sem nome não é "pouca certeza"
+    : conf < revLimiar ? 'baixa' : conf < 0.8 ? 'media' : 'alta';
   const pct = it.situacao === 'rejeitada' ? '<span class="rpct rej" title="Rejeitada">✗</span>' : conf2 || !s ? '' : s.do_xmp ? '<span class="rpct xmp" title="Já estava nas tags da foto">tags</span>'
     : `<span class="rpct" title="Confiança da sugestão">${Math.round(100 * conf)}%</span>`;
   return `<div class="rcard ${cls}" data-i="${i}" title="${esc(it.arquivo)}${it.n_aves > 1 ? ` · ave ${esc(it.ave)} de ${it.n_aves}` : ''}">
@@ -2038,7 +2068,8 @@ function desenharRevisao() {
   if (revTax) $('revTiraTax').textContent = `✕ ${revTax.rotulo}`;
   const grupos = new Map();
   for (const it of lista) { const g = revGrupo(it); (grupos.get(g) || grupos.set(g, []).get(g)).push(it); }
-  const ordem = [...grupos.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0], 'pt'));
+  const umaVez = g => g === 'Rostos que aparecem uma vez' ? 1 : 0;
+  const ordem = [...grupos.entries()].sort((a, b) => umaVez(a[0]) - umaVez(b[0]) || b[1].length - a[1].length || a[0].localeCompare(b[0], 'pt'));
   const porData = (a, b) => (a.data || '').localeCompare(b.data || '');
   for (const [, its] of ordem) its.sort((a, b) => revVista.startsWith('esp:') ? porData(a, b) : revConf(a) - revConf(b) || porData(a, b));
   revOrdem = ordem.flatMap(([, its]) => its);
@@ -2105,7 +2136,8 @@ function revEspPadrao(alvos) {
   const gs = new Set(alvos.map(revGrupo));
   if (gs.size !== 1) return null;  // grupos diferentes: escolher a espécie
   const it = alvos[0];
-  if (it.situacao === 'confirmada') return it.decisao;
+  if (it.situacao === 'confirmada') return it.g === 'pessoas' ? { ...it.decisao, grupo: 'pessoas' } : it.decisao;
+  if (it.g === 'pessoas' && it.situacao === 'rejeitada') return null;
   return (it.sugestoes || [])[0] || null;
 }
 function revPintarSel() {
@@ -2123,8 +2155,9 @@ function revPintarSel() {
   const alt = it.situacao === 'rejeitada' && alvos.length === 1 ? (it.sugestoes || []).slice(1, 3).filter(Boolean) : [];
   const box = document.createElement('div');
   box.className = 'rbox';
-  box.innerHTML = `<div class="rcampo"><input id="revNome" type="text" autocomplete="off" placeholder="Digite a espécie…"
-      title="Digite para trocar a espécie (aparecem só as espécies do estado da foto)" value="${esc(revEsc ? maiusc(revEsc.nome || revEsc.cientifico || '') : '')}">
+  const pesB = it.g === 'pessoas';
+  box.innerHTML = `<div class="rcampo"><input id="revNome" type="text" autocomplete="off" placeholder="${pesB ? 'Digite o nome…' : 'Digite a espécie…'}"
+      title="${pesB ? 'Digite o nome da pessoa (uma que já existe ou uma nova)' : 'Digite para trocar a espécie (aparecem só as espécies do estado da foto)'}" value="${esc(revEsc ? (pesB ? revEsc.nome : maiusc(revEsc.nome || revEsc.cientifico || '')) : '')}">
     <button type="button" class="rlimpar" id="revLimpar" title="Apagar o nome">⌫</button>
     <div class="lista-busca" id="revSug" hidden></div></div>
     ${alt.length ? `<div class="ralt" title="Outras sugestões para esta ave">${alt.map((s, j) => `<button type="button" data-j="${j + 1}">${esc(revNomeSug(s))} ${s.score != null ? Math.round(100 * s.score) + '%' : ''}</button>`).join('')}</div>` : ''}
@@ -2150,16 +2183,22 @@ function revLigarBusca(it) {
   const inp = $('revNome'), lst = $('revSug');
   let timer, achados = [], ativo = 0;
   const pintar = () => lst.querySelectorAll('button').forEach((b, j) => b.classList.toggle('ativo', j === ativo));
-  const escolher = t => { revEsc = t; inp.value = maiusc(t.nome || t.cientifico); lst.hidden = true; };
+  const pes = it.g === 'pessoas';
+  const escolher = t => { revEsc = t; inp.value = pes ? t.nome : maiusc(t.nome || t.cientifico); lst.hidden = true; };
   inp.addEventListener('input', () => {
     revEsc = null;
     clearTimeout(timer);
     timer = setTimeout(async () => {
       const q = inp.value.trim();
-      if (q.length < 2) { lst.hidden = true; return; }
-      achados = await api('/api/buscar_estado?uf=' + encodeURIComponent(it.uf || '') + '&q=' + encodeURIComponent(q));
+      if (q.length < (pes ? 1 : 2)) { lst.hidden = true; return; }
+      if (pes) {  // pessoas já no catálogo + "Nova pessoa" com o texto digitado
+        const nome = q.replace(/\s+/g, ' ');
+        achados = await api('/api/buscar?grupo=pessoas&q=' + encodeURIComponent(nome));
+        if (!achados.some(t => t.nome.toLowerCase() === nome.toLowerCase())) achados.push({ cientifico: nome, nome, grupo: 'pessoas', nome_pt: true, nova: true });
+      } else achados = await api('/api/buscar_estado?uf=' + encodeURIComponent(it.uf || '') + '&q=' + encodeURIComponent(q));
       ativo = 0;
-      lst.innerHTML = achados.length ? achados.map((t, j) => `<button type="button" data-j="${j}">${esc(maiusc(t.nome))}<i>${esc(t.cientifico)}</i></button>`).join('')
+      lst.innerHTML = achados.length ? achados.map((t, j) => pes ? `<button type="button" data-j="${j}">${t.nova ? '➕ Nova pessoa: ' : '👤 '}${esc(t.nome)}</button>`
+        : `<button type="button" data-j="${j}">${esc(maiusc(t.nome))}<i>${esc(t.cientifico)}</i></button>`).join('')
         : `<div class="sub" style="padding:8px 12px;font-size:12px">Nenhuma espécie ${it.uf ? 'deste estado' : ''} com esse nome.</div>`;
       lst.hidden = false;
       lst.querySelectorAll('button').forEach(b => b.onmousedown = ev => { ev.preventDefault(); escolher(achados[+b.dataset.j]); });
@@ -2184,9 +2223,12 @@ let revOcupado = false;
 async function revDecidir(status) {
   const alvos = revAlvos();
   if (!alvos.length || revOcupado) return;
+  const digitado = $('revNome') ? $('revNome').value.trim().replace(/\s+/g, ' ') : '';
+  if (status === 'confirmada' && !revEsc && digitado && alvos.every(it => it.g === 'pessoas'))  // pessoa: o nome digitado basta
+    revEsc = { cientifico: digitado, nome: digitado, grupo: 'pessoas', nome_pt: true };
   const esp = status === 'confirmada' ? revEsc : null;
   if (status === 'confirmada' && !(esp && esp.cientifico)) {
-    msg('Escolha a espécie na caixa do nome.', 'erro'); if ($('revNome')) $('revNome').focus(); return;
+    msg(alvos.every(it => it.g === 'pessoas') ? 'Digite o nome da pessoa.' : 'Escolha a espécie na caixa do nome.', 'erro'); if ($('revNome')) $('revNome').focus(); return;
   }
   revOcupado = true;
   let r;
@@ -2221,6 +2263,10 @@ async function revDecidir(status) {
     desenharArvAves(); desenharRevisao();
     $('revCorpo').scrollTop = topo;
     revPintarSel();
+    if (status === 'confirmada' && alvos.some(it => it.g === 'pessoas')) {  // pessoa nova na memória: as sugestões dos outros rostos mudam
+      await carregarRevisao(true);
+      $('revCorpo').scrollTop = topo; revPintarSel();
+    }
     const n = alvos.length, pl = n > 1 ? 's' : '';
     msg(status === 'confirmada' ? `Confirmada${pl}: ${maiusc(esp.nome || esp.cientifico)}` : status === 'rejeitada' ? `Rejeitada${pl} (${n}): em Não identificados.`
       : 'De volta para Sem confirmação.', 'ok');
@@ -3241,6 +3287,7 @@ function desenharGravar() {
 
 /* ---------- Vista de uma foto ---------- */
 function mostrar() {
+  fecharNomeRosto();
   if (modo === 'uma' && vidAtual != null) { pintarFila(); return; }  // vendo um vídeo: fica nele
   msg('');
   if (modo === 'grade') { atualizarGrade(); painel(); pintarFila(); return; }
@@ -3288,7 +3335,7 @@ function posicionarCaixa() {
     const ok = nomeMostrado && !d;  // decidida: só o nome (para mudar: Ctrl+Z)
     const zi = 1 + avesDe(f).filter(b => b.caixa && (b.caixa[2] - b.caixa[0]) * (b.caixa[3] - b.caixa[1]) > (x2 - x1) * (y2 - y1)).length;  // menor = por cima
     return `<div class="caixa${k === aveAtual ? '' : ' outra'}${d && d.status === 'rejeitada' ? ' rej' : ''}" data-ave="${k}" title="${k === aveAtual ? '' : 'Clique para escolher esta ave'}" style="z-index:${zi};left:${r.left - q.left + x1 * r.width}px;top:${r.top - q.top + y1 * r.height}px;width:${(x2 - x1) * r.width}px;height:${(y2 - y1) * r.height}px">
-      <span data-ave="${k}">${esc(rotuloAve(f, k))}${ok ? `<button type="button" class="ok-cx" data-okave="${k}" title="Confirmar (Enter)">✓</button>` : ''}${d ? '' : `<button type="button" class="ok-cx rej-cx" data-rejave="${k}" title="Rejeitar (R): Não identificado">✗</button><button type="button" class="ok-cx ign-cx" data-ignave="${k}" title="Ignorar (I): tira a marcação">⊘</button>`}</span></div>`;
+      <span data-ave="${k}">${a.grupo === 'pessoas' ? `<span class="nm-rosto" data-nomeave="${k}" title="Clique para digitar o nome">${esc(rotuloAve(f, k))}</span>` : esc(rotuloAve(f, k))}${ok ? `<button type="button" class="ok-cx" data-okave="${k}" title="Confirmar (Enter)">✓</button>` : ''}${d ? '' : `<button type="button" class="ok-cx rej-cx" data-rejave="${k}" title="Rejeitar (R): Não identificado">✗</button><button type="button" class="ok-cx ign-cx" data-ignave="${k}" title="Ignorar (I): tira a marcação">⊘</button>`}</span></div>`;
   }).join('');
   ajustarEtiquetas(q);
 }
@@ -3635,10 +3682,71 @@ $('caixas').addEventListener('click', e => {
     decidir('confirmada');
     return;
   }
+  const nm = e.target.closest('[data-nomeave]');
+  if (nm) { abrirNomeRosto(+nm.dataset.nomeave); return; }
   const etq = e.target.closest('.caixa > span[data-ave]');  // etiqueta: a ave dela (o corpo é tratado no #quadro)
   if (etq && +etq.dataset.ave !== aveAtual) trocarAve(+etq.dataset.ave);
 });
 $('previa').onload = () => { posicionarCaixa(); posGrande(); };
+
+/* ---------- Nome do rosto digitado na própria etiqueta ----------
+   Enter confirma (a pessoa escolhida na lista, ou o texto digitado = pessoa nova); Esc fecha */
+let nrAchados = [], nrAtivo = 0, nrTimer = null;
+function abrirNomeRosto(k) {
+  if (k !== aveAtual) trocarAve(k);
+  const sp = $('caixas').querySelector(`.caixa[data-ave="${k}"] > span`);
+  if (!sp) return;
+  const q = $('quadro').getBoundingClientRect(), r = sp.getBoundingClientRect(), box = $('nomeRosto'), inp = $('nomeRostoIn');
+  const f = E.fotos[atual], d = decAve(f, k);
+  box.style.left = Math.max(0, Math.min(r.left - q.left, q.width - 244)) + 'px';
+  box.style.top = (r.top - q.top) + 'px';
+  box.dataset.ave = k;
+  inp.value = d && d.status === 'confirmada' ? d.nome : '';
+  nrAchados = []; $('nomeRostoSug').hidden = true;
+  box.hidden = false;
+  inp.focus(); inp.select();
+  if (!inp.value) nrBuscar();
+}
+function fecharNomeRosto() { $('nomeRosto').hidden = true; $('nomeRostoSug').hidden = true; }
+function nrPintar() {
+  const L = $('nomeRostoSug');
+  L.innerHTML = nrAchados.map((t, j) => `<button type="button" data-j="${j}" class="${j === nrAtivo ? 'ativo' : ''}">${t.nova ? '➕ Nova pessoa: ' : '👤 '}${esc(t.nome)}${t.score != null ? ` <i>${pct(t.score)}</i>` : ''}</button>`).join('');
+  L.hidden = !nrAchados.length;
+  L.querySelectorAll('button').forEach(b => b.onmousedown = ev => { ev.preventDefault(); nrConfirmar(nrAchados[+b.dataset.j]); });
+}
+async function nrBuscar() {
+  const nome = $('nomeRostoIn').value.trim().replace(/\s+/g, ' ');
+  const f = E.fotos[atual], a = avesDe(f)[aveAtual - 1] || {};
+  let l;
+  if (nome.length < 1) l = (a.sugestoes || []).filter(Boolean).slice(0, 5);  // vazio: as sugestões deste rosto
+  else {
+    l = await api('/api/buscar?grupo=pessoas&q=' + encodeURIComponent(nome));
+    if ($('nomeRostoIn').value.trim().replace(/\s+/g, ' ') !== nome) return;  // já digitou outra coisa
+    if (!l.some(t => t.nome.toLowerCase() === nome.toLowerCase()))
+      l.push({ cientifico: nome, nome, grupo: 'pessoas', nome_pt: true, score: null, nova: true });
+  }
+  nrAchados = l; nrAtivo = 0; nrPintar();
+}
+async function nrConfirmar(t) {
+  if (!t) return;
+  const k = +$('nomeRosto').dataset.ave;
+  fecharNomeRosto();
+  if (k !== aveAtual) trocarAve(k);
+  escolher({ cientifico: t.nome, nome: t.nome, grupo: 'pessoas', nome_pt: true, score: t.score ?? null });
+  await decidir('confirmada');
+}
+$('nomeRostoIn').addEventListener('input', () => { clearTimeout(nrTimer); nrTimer = setTimeout(nrBuscar, 120); });
+$('nomeRostoIn').addEventListener('keydown', e => {
+  e.stopPropagation();
+  if (e.key === 'ArrowDown' && nrAchados.length) { nrAtivo = Math.min(nrAtivo + 1, nrAchados.length - 1); nrPintar(); e.preventDefault(); }
+  else if (e.key === 'ArrowUp' && nrAchados.length) { nrAtivo = Math.max(nrAtivo - 1, 0); nrPintar(); e.preventDefault(); }
+  else if (e.key === 'Enter') {
+    e.preventDefault();
+    const nome = $('nomeRostoIn').value.trim().replace(/\s+/g, ' ');
+    nrConfirmar(nrAchados[nrAtivo] || (nome ? { nome } : null));
+  } else if (e.key === 'Escape') { e.preventDefault(); fecharNomeRosto(); }
+});
+$('nomeRostoIn').addEventListener('blur', () => setTimeout(fecharNomeRosto, 150));
 
 /* ---------- Zoom na foto: roda do mouse (no ponto do mouse), arrastar move, duplo clique volta ---------- */
 /* A partir de 1,5×, troca pela foto no tamanho cheio (pedida só nessa hora; RAW = a imagem que vem dentro dele) */
@@ -3703,7 +3811,7 @@ window.addEventListener('mousemove', e => {
 window.addEventListener('mouseup', () => { if (zArr) { zArr = null; $('quadro').classList.remove('arrastando'); } });
 /* Corpo das marcações: a MENOR que contém o ponto (quadrados sobrepostos: dá para pegar a de dentro) */
 $('quadro').addEventListener('mousemove', e => {
-  if (zArr || modo !== 'uma' || !E || !E.fotos[atual] || e.target.closest('.caixa > span, #desenho')) return;
+  if (zArr || modo !== 'uma' || !E || !E.fotos[atual] || e.target.closest('.caixa > span, #desenho, #nomeRosto')) return;
   const k = aveNoPonto(e);
   $('caixas').querySelectorAll('.caixa').forEach(c => c.classList.toggle('sob', +c.dataset.ave === k));
   $('quadro').classList.toggle('sobre-ave', !!k && k !== aveAtual);
@@ -3713,7 +3821,7 @@ $('quadro').addEventListener('mouseleave', () => {
   $('quadro').classList.remove('sobre-ave');
 });
 $('quadro').addEventListener('click', e => {
-  if (zMoveu || modo !== 'uma' || !E || !E.fotos[atual] || e.target.closest('.caixa > span, button, #desenho, .nav-foto')) return;
+  if (zMoveu || modo !== 'uma' || !E || !E.fotos[atual] || e.target.closest('.caixa > span, button, #desenho, .nav-foto, #nomeRosto')) return;
   const k = aveNoPonto(e);
   if (k && k !== aveAtual) trocarAve(k);
 });

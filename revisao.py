@@ -82,10 +82,10 @@ def itens_da_pasta(P, est: dict) -> list[dict]:
                 "caixa": a.get("caixa"), "manual": bool(a.get("manual")),
                 "data": f.get("data"), "local": lf.get("rotulo"), "uf": lf.get("uf"),
                 "grupo": f"{area}:{f['grupo']}" if f.get("grupo") is not None else None,
-                "situacao": sit, "decisao": dec,
+                "situacao": sit, "decisao": dec, "area": area,
                 "g": a.get("grupo") or "aves", "aba": aba_do_grupo(a.get("grupo")),
                 # Outro grupo achado com pouca certeza: "Não identificados", no topo da aba Animais
-                "naoid": bool(a.get("grupo")) and sit == "pendente" and (not sugs or sugs[0].get("certeza_grupo", 1.0) < NAOID),
+                "naoid": bool(a.get("grupo")) and a.get("grupo") != "pessoas" and sit == "pendente" and (not sugs or sugs[0].get("certeza_grupo", 1.0) < NAOID),
                 "sugestoes": [_sug(x) for x in sugs[:3]],
             })
     return out

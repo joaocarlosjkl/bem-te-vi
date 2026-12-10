@@ -187,3 +187,73 @@ def buscar(q: str, limite: int = 20) -> list[dict]:
     out = [n for n in pessoas_do_catalogo()
            if any(p.startswith(q) for p in catalogo_sem_acento(n).split()) or catalogo_sem_acento(n).startswith(q)]
     return [sugestao(n) for n in out[:limite]]
+
+
+# ---- Aba Pessoas: rostos do catálogo todo, agrupados por semelhança ----
+AGRUPAR_MIN = 0.45  # semelhança com o grupo para entrar nele (mesma régua das sugestões)
+
+
+def ha_rostos() -> bool:
+    """Algum rosto achado no catálogo? (a aba Pessoas só aparece com rostos)"""
+    for arq in (catalogo.PASTA_CATALOGO / "pastas").glob(f"*/{ARQ_VETORES}"):
+        if _ler(arq, {}):
+            return True
+    return False
+
+
+def agrupar(vetores: list, fotos: list[str]) -> list[int]:
+    """Agrupa rostos parecidos (centro de cada grupo; dois rostos da mesma foto nunca no mesmo grupo).
+    Devolve o número do grupo de cada rosto: 1 = o maior."""
+    n = len(vetores)
+    if not n:
+        return []
+    X = np.stack([np.asarray(v, "float32") for v in vetores])
+    grupo = [-1] * n
+    soma, membros, fotos_g = [], [], []
+    for _ in range(2):  # 2ª volta: cada rosto vai para o grupo mais parecido já formado
+        for i in range(n):
+            if grupo[i] >= 0:  # tira do grupo antes de procurar de novo
+                g = grupo[i]
+                soma[g] -= X[i]; membros[g].discard(i); fotos_g[g][fotos[i]] -= 1
+                grupo[i] = -1
+            melhor, mg = AGRUPAR_MIN, -1
+            for g in range(len(soma)):
+                if not membros[g] or fotos_g[g].get(fotos[i], 0) > 0:
+                    continue
+                c = soma[g] / (np.linalg.norm(soma[g]) or 1)
+                sim = float(c @ X[i])
+                if sim >= melhor:
+                    melhor, mg = sim, g
+            if mg < 0:
+                soma.append(np.zeros_like(X[i])); membros.append(set()); fotos_g.append({})
+                mg = len(soma) - 1
+            grupo[i] = mg
+            soma[mg] += X[i]; membros[mg].add(i); fotos_g[mg][fotos[i]] = fotos_g[mg].get(fotos[i], 0) + 1
+    ordem = sorted((g for g in range(len(soma)) if membros[g]), key=lambda g: -len(membros[g]))
+    novo = {g: j + 1 for j, g in enumerate(ordem)}
+    return [novo[g] for g in grupo]
+
+
+def preparar_revisao(itens: list[dict]) -> None:
+    """Rostos ainda sem nome: sugestões de agora (pelos rostos já confirmados no catálogo todo) e o
+    número do grupo de rostos parecidos ("Pessoa 1"). Muda os itens; os vetores não saem daqui."""
+    vets = {}
+    for it in itens:
+        a = it.get("area")
+        if a and a not in vets:
+            vets[a] = _ler(catalogo.PASTA_CATALOGO / "pastas" / a / ARQ_VETORES, {})
+    mem = Memoria()
+    sem_nome, vs, fs = [], [], []
+    for it in itens:
+        if it["situacao"] == "confirmada":
+            continue
+        v = ((vets.get(it.get("area")) or {}).get(it["caminho"]) or {}).get(str(it["ave"]))
+        if not v:
+            continue
+        # pendente: sugestões de agora; rejeitado ("não identificado"): fica sem nome sugerido
+        it["sugestoes"] = mem.sugerir(v, top=3, ignorar=it["caminho"])[:3] if it["situacao"] == "pendente" else []
+        sem_nome.append(it); vs.append(v); fs.append(it["caminho"].lower())
+    gs = agrupar(vs, fs)
+    n = {g: gs.count(g) for g in set(gs)}
+    for it, g in zip(sem_nome, gs):  # rosto sem nenhum parecido: fica no grupo "aparecem uma vez" (sem número)
+        it["rosto_grupo"] = g if n[g] > 1 else None
