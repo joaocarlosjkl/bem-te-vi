@@ -535,6 +535,15 @@ dialog label.cfg-campo .rot{width:74px;flex-shrink:0}
 dialog label.cfg-campo .campo{flex:1}
 .cfg-grupo{border:1px solid var(--borda);border-radius:10px;padding:12px 14px}
 .cfg-opcoes{display:flex;gap:18px;flex-wrap:wrap}
+/* Configurações em abas: Geral | Fotos | Identificação | Cópia de segurança */
+.cfg-abas{display:flex;gap:4px;border-bottom:1px solid var(--borda2);margin:0 0 14px}
+.cfg-abas button{background:transparent;border:0;border-bottom:2px solid transparent;color:var(--sub);padding:6px 12px;font-size:13px;cursor:pointer;margin-bottom:-1px}
+.cfg-abas button:hover{color:var(--txt)}
+.cfg-abas button.on{color:var(--verde);border-bottom-color:var(--verde);font-weight:600}
+.cfg-pag{min-height:300px}
+.cfg-mod-sec{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--sub);margin:10px 0 2px}
+.cfg-mod-sec:first-child{margin-top:0}
+.cfg-pag .cfg-grupo + .cfg-grupo{margin-top:12px}
 .cfg-opcoes label{margin:8px 0 0;cursor:pointer}
 .linha-bts{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
 .ajuda{color:var(--fraco);font-size:12px;line-height:1.6}
@@ -777,25 +786,36 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
   <button type="button" data-a="abrir" title="Vai para a pasta e mostra esta foto">🖼 Abrir a foto</button>
   <button type="button" data-a="apagar" title="Apagar marcação">⊘ Ignorar</button>
 </div>
+<!-- Botão direito na foto: a marcação clicada | identificar | marcações | a foto | sair da pasta -->
 <div class="menu-ctx" id="menuCtx" hidden>
+  <div id="menuMarca">
+    <button type="button" data-acao="pesquisar" id="menuPesquisar" hidden>🌐 Pesquisar na internet</button>
+    <button type="button" data-acao="desfazer" id="menuDesfazer" hidden>↩ Desfazer a decisão</button>
+    <button type="button" data-acao="apagar" id="menuApagar" hidden></button>
+    <hr class="sep-menu">
+  </div>
+  <button type="button" data-acao="procurar">🔍 Identificar espécies…</button>
+  <button type="button" data-acao="pessoas" id="menuIdPes" hidden>👤 Identificar pessoas…</button>
+  <button type="button" data-acao="coisas" id="menuIdCoi" hidden>🏷 Identificar coisas…</button>
   <hr class="sep-menu">
-  <button type="button" data-acao="procurar">🔍 Identificar de novo esta foto…</button>
   <button type="button" data-acao="marcar">✏️ Incluir marcação</button>
-  <button type="button" data-acao="pesquisar" id="menuPesquisar" hidden>🌐 Pesquisar na internet</button>
-  <button type="button" data-acao="desfazer" id="menuDesfazer" hidden>↩ Desfazer a decisão</button>
-  <button type="button" data-acao="apagar" id="menuApagar" hidden></button>
   <button type="button" data-acao="restaurar" id="menuRestaurar" hidden></button>
   <hr class="sep-menu">
   <button type="button" data-acao="local">📍 Local desta foto…</button>
+  <div id="menuRedes"></div>
   <button type="button" data-acao="copiar" id="menuCopiar">📋 Copiar a foto (arquivo original)</button>
   <button type="button" data-acao="copiar_jpg" id="menuCopiarJpg">🖼 Copiar como JPG</button>
-  <div id="menuRedes"></div>
   <button type="button" data-acao="explorer">📂 Abrir no Explorer</button>
   <hr class="sep-menu">
   <button type="button" data-acao="restaurar_foto" id="menuRestFoto" hidden>↩ Restaurar (volta para a pasta de cima)</button>
   <button type="button" data-acao="deletar">🗑 Deletar foto</button>
 </div>
-<div class="menu-ctx" id="menuDel" hidden><button type="button" id="menuProcBt" hidden></button><div id="menuRedesDel"></div><button type="button" id="menuRestBt" hidden></button><button type="button" id="menuDelBt"></button></div>
+<!-- Botão direito na grade (as selecionadas) e na galeria da pasta ainda não identificada -->
+<div class="menu-ctx" id="menuDel" hidden>
+  <div id="menuIdDel"><button type="button" id="menuProcBt"></button><button type="button" id="menuPesBt"></button><button type="button" id="menuCoiBt"></button><hr class="sep-menu"></div>
+  <div id="menuRedesDel"></div>
+  <button type="button" id="menuRestBt" hidden></button><button type="button" id="menuDelBt"></button>
+</div>
 
 <dialog id="dlgFoto" class="fg">
   <div class="linha">
@@ -870,6 +890,8 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
 
 <dialog id="dlgConfig">
   <h2>Configurações</h2>
+  <div class="cfg-abas" id="cfgAbas"><button type="button" data-cfg="geral" class="on">Geral</button><button type="button" data-cfg="fotos">Fotos</button><button type="button" data-cfg="ident">Identificação</button><button type="button" data-cfg="copia">Cópia de segurança</button></div>
+  <div class="cfg-pag" data-cfg="geral">
   <div class="cfg-grupo">
     <b>Aparência</b>
     <div class="cfg-opcoes" id="cfgTema">
@@ -878,12 +900,23 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <label><input type="radio" name="tema" value="sistema"> Igual ao Windows</label>
     </div>
   </div>
-  <div class="cfg-grupo" style="margin-top:12px">
+  <div class="cfg-grupo">
+    <b>Ao abrir o programa</b>
+    <div class="cfg-opcoes"><label><input type="checkbox" id="cfgBoasVindas"> Mostrar a tela de boas-vindas</label></div>
+  </div>
+  </div>
+  <div class="cfg-pag" data-cfg="fotos" hidden>
+  <div class="cfg-grupo">
+    <b>Ao confirmar</b>
+    <div class="cfg-opcoes"><label><input type="checkbox" id="cfgAvancar"> Ir para a próxima foto pendente</label></div>
+    <div class="ajuda" style="margin-top:6px">Desligado: fica na mesma foto. Com “Só pendentes” ligado, a foto confirmada sai da lista e aparece a próxima.</div>
+  </div>
+  <div class="cfg-grupo">
     <b>Gravação</b>
-    <div class="cfg-opcoes"><label><input type="checkbox" id="cfgGravar"> Gravar sozinho ao confirmar a ave, dar estrela ou marcar o local</label></div>
+    <div class="cfg-opcoes"><label><input type="checkbox" id="cfgGravar"> Gravar sozinho ao confirmar, dar estrela ou marcar o local</label></div>
     <div class="ajuda" style="margin-top:6px">Desligado: nada é gravado até você clicar em “Gravar tags”, no alto da tela.</div>
   </div>
-  <div class="cfg-grupo" style="margin-top:12px">
+  <div class="cfg-grupo">
     <b>Autor das fotos</b>
     <div class="col" style="gap:6px;margin-top:6px">
       <label class="cfg-campo"><span class="rot">Autor</span><input class="campo campo-peq" id="cfgAutor" autocomplete="off" placeholder="Seu nome"></label>
@@ -892,17 +925,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     <div class="cfg-opcoes"><label><input type="checkbox" id="cfgAutorLigado"> Gravar nas fotos que ainda não têm autor</label></div>
     <div class="ajuda" style="margin-top:6px">Vai junto quando a foto é gravada. Foto com autor (de outra pessoa) fica como está; para mudar uma foto, use a aba 📝 Metadados, à direita.</div>
   </div>
-  <div class="cfg-grupo" style="margin-top:12px">
-    <b>Ao confirmar</b>
-    <div class="cfg-opcoes"><label><input type="checkbox" id="cfgAvancar"> Ir para a próxima foto pendente</label></div>
-    <div class="ajuda" style="margin-top:6px">Desligado: fica na mesma foto. Com “Só pendentes” ligado, a foto confirmada sai da lista e aparece a próxima.</div>
-  </div>
-  <div class="cfg-grupo" style="margin-top:12px">
-    <b>Estrelas automáticas (⭐ Classificar)</b>
-    <div class="cfg-opcoes"><label><input type="checkbox" id="cfgPrimeiro"> 1º registro de cada espécie nunca fica com nota baixa</label></div>
-    <div class="ajuda" style="margin-top:6px">Recomendado ligar só depois que todo o seu acervo estiver no Bem-te-vi: antes disso, quase toda espécie parece nova. Espécie rara no estado fica sempre com ★★★ ou mais.</div>
-  </div>
-  <div class="cfg-grupo" style="margin-top:12px">
+  <div class="cfg-grupo">
     <b>Ao deletar fotos</b>
     <div class="cfg-opcoes" id="cfgDel">
       <label><input type="radio" name="delDestino" value="descartadas"> Mover para a pasta “Descartadas”</label>
@@ -911,7 +934,28 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     <div class="cfg-opcoes"><label><input type="checkbox" id="cfgDelPerguntar"> Perguntar antes de deletar</label></div>
     <div class="ajuda" style="margin-top:6px">A pasta “Descartadas” é criada dentro da pasta da foto. O arquivo .xmp vai junto.</div>
   </div>
-  <div class="cfg-grupo" style="margin-top:12px">
+  </div>
+  <div class="cfg-pag" data-cfg="ident" hidden>
+  <div class="cfg-grupo">
+    <b>Módulos: o que o programa sabe identificar</b>
+    <div class="ajuda" style="margin:4px 0 6px">Cada módulo instalado aparece no botão direito da pasta e da foto (🔍 espécies, 👤 pessoas, 🏷 coisas, ⭐ estrelas, redes).</div>
+    <div id="cfgModulos" class="cfg-modulos"></div>
+    <div class="ajuda" id="cfgModInfo" style="margin-top:6px"></div>
+  </div>
+  <div class="cfg-grupo">
+    <b>Memória do computador</b>
+    <div class="cfg-opcoes"><label><input type="checkbox" id="cfgManter"> Manter o reconhecimento na memória</label></div>
+    <div class="ajuda" style="margin-top:6px">Deixa a identificação mais rápida. Enquanto estiver ligada, o programa usa mais recursos do computador.</div>
+    <div class="ajuda" id="cfgManterInfo" style="margin-top:4px"></div>
+  </div>
+  <div class="cfg-grupo">
+    <b>Estrelas automáticas (⭐ Classificar)</b>
+    <div class="cfg-opcoes"><label><input type="checkbox" id="cfgPrimeiro"> 1º registro de cada espécie nunca fica com nota baixa</label></div>
+    <div class="ajuda" style="margin-top:6px">Recomendado ligar só depois que todo o seu acervo estiver no Bem-te-vi: antes disso, quase toda espécie parece nova. Espécie rara no estado fica sempre com ★★★ ou mais.</div>
+  </div>
+  </div>
+  <div class="cfg-pag" data-cfg="copia" hidden>
+  <div class="cfg-grupo">
     <b>Cópia de segurança</b>
     <div class="ajuda" style="margin:4px 0 6px">Guarda o que o programa sabe das suas fotos (confirmações, marcações, locais, pastas) num arquivo pequeno. As fotos não vão. Escolha uma pasta em outro disco ou na nuvem.</div>
     <div class="ajuda" id="cpPasta" style="color:var(--txt);word-break:break-all"></div>
@@ -923,21 +967,6 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     </div>
     <div class="ajuda" id="cpInfo" style="margin-top:6px"></div>
   </div>
-  <div class="cfg-grupo" style="margin-top:12px">
-    <b>Módulos: o que o programa sabe reconhecer</b>
-    <div class="ajuda" style="margin:4px 0 6px">Os grupos de seres vivos instalados aparecem em “O que identificar”, ao identificar uma pasta. ⭐ Estrelas automáticas: “⭐ Classificar…” no botão direito da pasta dá estrelas pela beleza da foto. Redes (WikiAves, iNaturalist, eBird, Bluesky): “Preparar para o …” no botão direito da foto deixa as fotos prontas para você enviar pelo site.</div>
-    <div id="cfgModulos" class="cfg-modulos"></div>
-    <div class="ajuda" id="cfgModInfo" style="margin-top:6px"></div>
-  </div>
-  <div class="cfg-grupo" style="margin-top:12px">
-    <b>Memória do computador</b>
-    <div class="cfg-opcoes"><label><input type="checkbox" id="cfgManter"> Manter o reconhecimento na memória</label></div>
-    <div class="ajuda" style="margin-top:6px">Deixa a identificação mais rápida. Enquanto estiver ligada, o programa usa mais recursos do computador.</div>
-    <div class="ajuda" id="cfgManterInfo" style="margin-top:4px"></div>
-  </div>
-  <div class="cfg-grupo" style="margin-top:12px">
-    <b>Ao abrir o programa</b>
-    <div class="cfg-opcoes"><label><input type="checkbox" id="cfgBoasVindas"> Mostrar a tela de boas-vindas</label></div>
   </div>
   <div class="linha-bts"><button class="bt bt-verde" type="button" id="cfgFechar">Fechar</button></div>
 </dialog>
@@ -1576,6 +1605,51 @@ async function procurarNasPastas(pastas) {
   if (erros.length) avisar('Algumas pastas não entraram', erros.map(esc).join('<br>'));
 }
 
+/* Itens de menu: [ação, texto, desligado]; ['-'] = linha separando grupos (sem linha no começo, no fim ou dobrada) */
+function itensMenu(itens) {
+  const h = [];
+  itens.forEach(([a, t, off]) => {
+    if (a === '-') { if (h.length && h[h.length - 1] !== '-') h.push('-'); return; }
+    h.push(`<button type="button" data-acao="${a}" ${off ? 'disabled' : ''}>${esc(t)}</button>`);
+  });
+  while (h[h.length - 1] === '-') h.pop();
+  return h.map(x => x === '-' ? '<hr class="sep-menu">' : x).join('');
+}
+/* Identificar: espécies (seres vivos), pessoas e coisas (objetos e cenas) são itens separados nos menus */
+const modInst = k => ((C && C.modulos) || []).some(m => m.chave === k && m.instalado);
+const temPessoas = () => modInst('pessoas');
+const temCoisas = () => modInst('objetos') || modInst('cenas');
+const ehEspecie = g => g !== 'pessoas' && !COISAS_G.has(g);
+/* Pessoas ou coisas numa pasta já identificada (ou em algumas fotos): pergunta antes; o resto da pasta fica.
+   alvo = { pastas: [...] } ou { fotos: [...] } */
+async function identificarOutros(tipo, alvo) {
+  lerModulos();
+  const fotos = alvo.fotos ? alvo.fotos.filter(f => f && f.aves && !f.erro) : null;
+  const pastas = alvo.pastas || [];
+  const onde = fotos ? (fotos.length > 1 ? `em ${fotos.length} fotos` : 'nesta foto')
+    : pastas.length > 1 ? `em ${pastas.length} pastas` : `em “${nomeDe(pastas[0])}”`;
+  const ja = !fotos && pastas.length === 1 && mesma(pastas[0], E.pasta) && (E.grupos || []).some(g => tipo === 'pessoas' ? g === 'pessoas' : COISAS_G.has(g));
+  const pes = tipo === 'pessoas';
+  const html = (pes ? '' : seletorGrupos('ic', null, 'coisas'))
+    + `<div class="ajuda">${pes ? 'Acha os rostos e sugere o nome pelas pessoas que você já confirmou.' : 'Objetos (carro, cadeira, ninho…) e cenas (praia, estrada de terra…), informados no painel da foto.'}`
+    + ` As outras marcações e as decisões ficam como estão.${ja || fotos ? ` ${pes ? 'Os rostos' : 'Os objetos e cenas'} já achados ${fotos ? (fotos.length > 1 ? 'nessas fotos' : 'nesta foto') : 'nesta pasta'} são refeitos.` : ''}</div>`;
+  if (!await perguntar(`Identificar ${pes ? 'pessoas' : 'coisas'} ${onde}?`, html, (JOB && JOB.rodando) ? 'Pôr na fila' : 'Identificar')) return;
+  const grupos = pes ? ['pessoas'] : lerGrupos('ic');
+  if (!grupos || !grupos.length) { avisar('Nada marcado', 'Marque pelo menos um item em “O que identificar”.'); return; }
+  let ult = null; const erros = [];
+  if (fotos) {
+    const r = await api('/api/identificar', { caminho: E.pasta, so: fotos.map(f => f.arquivo), grupos, acrescentar: true });
+    if (r.ok) ult = r; else erros.push(r.erro || 'Erro');
+  } else {
+    for (const c of pastas) {
+      const r = await api('/api/identificar', { caminho: c, grupos, acrescentar: true, refazer_grupos: true });
+      if (r.ok) ult = r; else erros.push(pastas.length > 1 ? `${nomeDe(c)}: ${r.erro || 'erro'}` : (r.erro || 'Erro'));
+    }
+  }
+  if (ult) { aposIdentificar(ult); desenharCabecalho(); if (!ult.na_fila) msg(`Identificando ${pes ? 'pessoas' : 'coisas'} ${onde}…`, 'ok'); }
+  if (erros.length) avisar(ult ? 'Algumas pastas não entraram' : 'Não deu para identificar', erros.map(esc).join('<br>'));
+}
+
 /* ---------- Botão direito numa pasta: abre a pasta e mostra o que dá para fazer com ela ---------- */
 const ehRaiz = c => C.raizes.some(r => mesma(r.caminho, c));
 $('arvore').addEventListener('contextmenu', async e => {
@@ -1585,8 +1659,11 @@ $('arvore').addEventListener('contextmenu', async e => {
   const c = no.dataset.c, x = e.clientX, y = e.clientY;
   if (selPastas.length > 1 && selPastas.some(s => mesma(s, c))) {  // várias pastas selecionadas: ação para todas
     const m = $('menuPasta');
-    m.innerHTML = `<button type="button" data-acao="varias">🔍 Identificar as ${selPastas.length} pastas…</button>`
-      + `<button type="button" data-acao="limpar_sel">✕ Desfazer a seleção</button>`;
+    const n = selPastas.length;
+    m.innerHTML = itensMenu([['varias', `🔍 Identificar espécies nas ${n} pastas…`, false],
+      ...(temPessoas() ? [['varias_pessoas', `👤 Identificar pessoas nas ${n} pastas…`, false]] : []),
+      ...(temCoisas() ? [['varias_coisas', `🏷 Identificar coisas nas ${n} pastas…`, false]] : []),
+      ['-'], ['limpar_sel', '✕ Desfazer a seleção', false]]);
     m.hidden = false;
     m.style.left = Math.min(x, innerWidth - m.offsetWidth - 8) + 'px';
     m.style.top = Math.min(y, innerHeight - m.offsetHeight - 8) + 'px';
@@ -1598,28 +1675,38 @@ $('arvore').addEventListener('contextmenu', async e => {
   // Outra pasta rodando: esta entra na fila. Esta mesma rodando ou já na fila: não repete.
   const ocupada = (rodando && mesma(JOB.pasta, E.pasta) && !JOB.so) || naFila(E.pasta);
   const fila = rodando && !ocupada ? ' (entra na fila)' : '';
-  const itens = [['recarregar', '🔄 Atualizar (F5)', false]];
-  if (!E.identificada && nf) itens.push(['identificar', `🔍 Identificar as ${nf} fotos${E.tem_sub ? ' (e as subpastas)' : ''}${fila}`, ocupada]);
+  // Em grupos, separados por linha: identificar | decidir | as fotos da pasta | a pasta | o menu
+  const itens = [];
+  const soSub = E.subpastas && !E.busca && !E.fotos_proprias;  // ⧉ numa pasta só de subpastas: vale para a pasta aberta, que não tem fotos
+  if (!E.identificada && nf) itens.push(['identificar', `🔍 Identificar espécies nas ${nf} fotos${E.tem_sub ? ' (e nas subpastas)' : ''}…${fila}`, ocupada]);
   else if (E.tem_sub && !E.busca) itens.push(['identificar', '🔍 Identificar as subpastas…', false]);
-  if (E.identificada) {
+  if (E.identificada && !E.busca) {
+    const sub = soSub ? ' (abra a subpasta)' : `…${fila}`;
+    itens.push(['tudo', '🔍 Identificar espécies' + sub, ocupada || soSub]);
+    if (temPessoas()) itens.push(['pessoas', '👤 Identificar pessoas' + sub, ocupada || soSub]);
+    if (temCoisas()) itens.push(['coisas', '🏷 Identificar coisas' + sub, ocupada || soSub]);
     itens.push(['atualizar', E.novas ? `📥 Identificar só as ${E.novas} foto(s) nova(s)${fila}` : '📥 Identificar fotos novas (nenhuma)', ocupada || !E.novas]);
-    const soSub = E.subpastas && !E.busca && !E.fotos_proprias;  // ⧉ numa pasta só de subpastas: refazer vale para a pasta aberta, que não tem fotos
-    itens.push(['tudo', soSub ? '♻️ Refazer a identificação (abra a subpasta)' : `♻️ Refazer a identificação…${fila}`, ocupada || soSub]);
+  }
+  itens.push(['-']);
+  if (E.identificada) {
     const np = E.busca ? 0 : (E.fotos || []).filter(x => !x.decisao && !x.erro).length;
     itens.push(['todas', np ? `✅ Confirmar todas as ${np} pendentes…` : '✅ Confirmar todas as pendentes (nenhuma)', !np]);
     if (!E.busca && moduloExtra('estrelas')) itens.push(['classificar', CL && CL.rodando ? '⭐ Classificando…' : '⭐ Classificar…', !!(CL && CL.rodando)]);
   }
+  itens.push(['-']);
   if (!E.busca && (nf || E.identificada || E.tem_sub)) itens.push(['local', `📍 Local: ${rotuloLocalPasta()}…`, false]);
-  if (nf && !(E.subpastas && !E.busca && !E.fotos_proprias)) itens.push(['renomear', '✏️ Renomear fotos…', rodando && jobAqui()]);  // renomeia as fotos soltas da pasta aberta
+  if (nf && !soSub) itens.push(['renomear', '✏️ Renomear fotos…', rodando && jobAqui()]);  // renomeia as fotos soltas da pasta aberta
   if (nMidias()) itens.push(['tocar', `▶️ Ver / ouvir ${rotuloMidias()}`, false]);
   if (nMidias()) itens.push(['midias', `🎞 Mover vídeos e áudios para subpastas (${nMidias()})`, false]);
-  itens.push(['explorer', '📂 Abrir no Explorer', false]);
+  itens.push(['-']);
   if (!E.busca) itens.push(['colar', '📋 Colar aqui (Ctrl+V)', rodando && mesma(JOB.pasta, E.pasta)]);
   if (!E.busca) itens.push(['nova_pasta', '📁 Nova pasta…', false]);
   if (!E.busca) itens.push(['renomear_pasta', '✏️ Renomear pasta…', false]);
+  itens.push(['explorer', '📂 Abrir no Explorer', false]);
+  itens.push(['-'], ['recarregar', '🔄 Atualizar (F5)', false]);
   if (ehRaiz(c)) itens.push(['tirar', '✖ Remover pasta…', false]);
   const m = $('menuPasta');
-  m.innerHTML = itens.map(([a, t, off]) => `<button type="button" data-acao="${a}" ${off ? 'disabled' : ''}>${esc(t)}</button>`).join('') +
+  m.innerHTML = itensMenu(itens) +
     (ocupada ? '<div class="ajuda" style="padding:4px 12px">Esta pasta já está sendo identificada ou está na fila.</div>' : '');
   m.hidden = false;
   m.style.left = Math.min(x, innerWidth - m.offsetWidth - 8) + 'px';
@@ -1632,8 +1719,10 @@ $('menuPasta').addEventListener('click', async e => {
   $('menuPasta').hidden = true;
   const a = b.dataset.acao, c = E.pasta;
   if (a === 'varias') { procurarNasPastas([...selPastas]); return; }
+  if (a === 'varias_pessoas' || a === 'varias_coisas') { identificarOutros(a.slice(7), { pastas: [...selPastas] }); limparSelPastas(); return; }
   if (a === 'limpar_sel') { limparSelPastas(); return; }
   if (a === 'identificar') pedirIdentificacao();
+  else if (a === 'pessoas' || a === 'coisas') identificarOutros(a, { pastas: [c] });
   else if (a === 'recarregar') atualizarTela();
   else if (a === 'atualizar') atualizarPasta();
   else if (a === 'tudo') refazerIdentificacao();
@@ -2597,11 +2686,13 @@ const marcaPessoa = () => {
   const al = alvos(), k = modo === 'uma' ? aveAtual : 1;
   return al.length > 0 && al.every(i => ((avesDe(E.fotos[i]) || [])[k - 1] || {}).grupo === 'pessoas');
 };  // só aves: os textos continuam falando de "aves"
-function seletorGrupos(pre, marcados) {
+/* tipo 'especies' = seres vivos (só aves instalado: não pergunta); 'coisas' = objetos e cenas (pergunta sempre) */
+function seletorGrupos(pre, marcados, tipo = 'especies') {
   lerModulos();
-  const mods = (C && C.modulos || []).filter(m => m.instalado);
-  if (mods.length < 2) return '';
-  const sel = new Set(marcados || C.ultimos_grupos || ['aves']);
+  const coisa = tipo === 'coisas';
+  const mods = (C && C.modulos || []).filter(m => m.instalado && (coisa ? COISAS_G.has(m.chave) : ehEspecie(m.chave)));
+  if (!coisa && mods.length < 2) return '';
+  const sel = new Set(coisa ? (marcados || mods.map(m => m.chave)) : ((marcados || C.ultimos_grupos || ['aves']).filter(ehEspecie)));
   const todos = mods.every(m => sel.has(m.chave));
   // "Marcar todos" fica fora da lista dos grupos (lerGrupos só lê a lista) e acompanha as caixinhas
   return `<div style="display:flex;align-items:center;gap:14px"><b style="color:var(--txt)">🔍 O que identificar</b>` +
@@ -2941,16 +3032,17 @@ async function refazerIdentificacao() {
       <label style="display:flex;gap:8px;align-items:flex-start"><input type="radio" name="rfDec" value="manter" checked><span><b>Manter</b>: confirmadas, rejeitadas e ignoradas continuam como estão.</span></label>
       <label style="display:flex;gap:8px;align-items:flex-start"><input type="radio" name="rfDec" value="apagar"><span><b>Apagar</b>: todas voltam a ficar pendentes, e a espécie gravada sai também do .xmp das fotos (estrelas, local e marcações à mão ficam).</span></label>
     </div>`;
-  const html = seletorGrupos('rf', E.grupos) + `<b style="color:var(--txt)">📍 Local das fotos</b>` + seletorLocal('rf') +
+  const html = seletorGrupos('rf', (E.grupos || ['aves']).filter(ehEspecie)) + `<b style="color:var(--txt)">📍 Local das fotos</b>` + seletorLocal('rf') +
     `<div class="ajuda" style="margin:4px 0 12px">Vale para as fotos sem GPS (as com GPS usam o GPS). Sem estado: lista de espécies do Brasil todo.</div>` +
     opcoes + emHtml(texto);
-  const resp = perguntar(`Refazer a identificação das ${E.fotos_no_disco} fotos?`, html, 'Refazer');
+  const resp = perguntar(`Identificar as espécies de novo nas ${E.fotos_no_disco} fotos?`, html, 'Identificar');
   await iniciarSeletor('rf', manter);
   const inicial = lerSeletor('rf');
   $('rfCid').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('pgOk').click(); } });
   if (!await resp) return;
-  const local = lerSeletor('rf'), grupos = lerGrupos('rf');
-  if (grupos && !grupos.length) { avisar('Nada marcado', 'Marque pelo menos um grupo em “O que identificar”.'); return; }
+  const local = lerSeletor('rf'), escolhidos = lerGrupos('rf');
+  const grupos = escolhidos && [...escolhidos, ...(E.grupos || []).filter(g => !ehEspecie(g))];  // pessoas/coisas já feitos ficam
+  if (escolhidos && !escolhidos.length) { avisar('Nada marcado', 'Marque pelo menos um grupo em “O que identificar”.'); return; }
   // Grupo novo marcado (e nenhum tirado): procura só ele, o que já foi feito fica (aves, decisões, marcações)
   const ja = E.grupos || ['aves'], novosG = (grupos || []).filter(g => !ja.includes(g));
   if (novosG.length && ja.every(g => grupos.includes(g))) {
@@ -3554,6 +3646,9 @@ $('quadro').addEventListener('contextmenu', e => {
   $('menuCopiarJpg').hidden = ehJpg;  // JPG: a cópia já é o JPG
   $('menuRedes').innerHTML = botoesRedes(1);
   $('menuRestFoto').hidden = !naDescartadas(f.caminho || '');
+  $('menuMarca').hidden = !aveMenu && !qPesq;  // nada da marcação: sem o bloco (nem a linha)
+  $('menuIdPes').hidden = !temPessoas();
+  $('menuIdCoi').hidden = !temCoisas();
   const m = $('menuCtx');
   m.hidden = false;
   m.style.left = Math.min(e.clientX, innerWidth - m.offsetWidth - 8) + 'px';
@@ -3573,6 +3668,7 @@ $('menuCtx').addEventListener('click', async e => {
   }
   if (b.dataset.acao === 'restaurar') { apagarQuadrado(true); return; }
   if (b.dataset.acao === 'pesquisar') { const q = textoPesquisa(E.fotos[atual], aveMenu); if (q) api('/api/pesquisar', { texto: q }); return; }
+  if (b.dataset.acao === 'pessoas' || b.dataset.acao === 'coisas') { identificarOutros(b.dataset.acao, { fotos: [E.fotos[atual]] }); return; }
   if (b.dataset.acao === 'desfazer') { if (aveMenu) { trocarAve(aveMenu); decidir('limpar'); } return; }
   if (b.dataset.acao === 'local') { abrirLocal(E.fotos[atual]); return; }
   if (b.dataset.acao === 'deletar') { deletarFotos([E.fotos[atual]]); return; }
@@ -3600,15 +3696,19 @@ $('menuCtx').addEventListener('click', async e => {
 async function procurarFotos(fotos) {
   fotos = fotos.filter(f => f && f.aves && !f.erro);
   if (!fotos.length) return;
-  const n = fotos.length, titulo = n > 1 ? `Identificar de novo ${n} fotos` : 'Identificar de novo esta foto';
+  const n = fotos.length, titulo = n > 1 ? `Identificar espécies de novo em ${n} fotos?` : 'Identificar espécies de novo nesta foto?';
   let grupos = null;
-  const sel = seletorGrupos('pf', E.grupos || ['aves']);
+  const sel = seletorGrupos('pf', (E.grupos || ['aves']).filter(ehEspecie));
   if (sel) {
     const ok = await perguntar(titulo, sel + `<div class="ajuda">Identifica com mais cuidado só ${n > 1 ? 'estas fotos' : 'esta foto'}. As marcações ${n > 1 ? 'delas' : 'dela'} são refeitas; as decisões continuam.</div>`, 'Identificar');
     if (!ok) return;
     grupos = lerGrupos('pf');
     if (!grupos.length) { avisar('Nada marcado', 'Marque pelo menos um grupo em “O que identificar”.'); return; }
+  } else {
+    const ok = await perguntar(titulo, `<div class="ajuda">Identifica com mais cuidado só ${n > 1 ? 'estas fotos' : 'esta foto'}. As marcações ${n > 1 ? 'delas' : 'dela'} são refeitas; as decisões continuam.</div>`, 'Identificar');
+    if (!ok) return;
   }
+  if (grupos) grupos = [...grupos, ...(E.grupos || []).filter(g => !ehEspecie(g))];  // pessoas/coisas já feitos ficam
   const r = await api('/api/identificar', { caminho: E.pasta, so: fotos.map(f => f.arquivo), grupos });
   if (!r.ok) { msg(r.erro || 'Erro', 'erro'); return; }
   voltarPara = fotos[0].arquivo;
@@ -3709,10 +3809,13 @@ function abrirMenuDel(e, fotos) {
   const rest = fotos.every(f => naDescartadas(f.caminho || ''));
   $('menuRestBt').hidden = !rest;
   const fw = fotos.filter(f => f.aves);  // só fotos de pasta identificada
-  $('menuRedesDel').innerHTML = fw.length ? botoesRedes(fw.length) : '';
-  const fp = fw.filter(f => !f.erro);
-  $('menuProcBt').hidden = !fp.length;
-  $('menuProcBt').textContent = fp.length > 1 ? `🔍 Identificar de novo ${fp.length} fotos…` : '🔍 Identificar de novo esta foto…';
+  const rd = fw.length ? botoesRedes(fw.length) : '';
+  $('menuRedesDel').innerHTML = rd ? rd + '<hr class="sep-menu">' : '';
+  const fp = fw.filter(f => !f.erro), em = fp.length > 1 ? ` nas ${fp.length} fotos` : '';
+  $('menuIdDel').hidden = !fp.length;
+  $('menuProcBt').textContent = `🔍 Identificar espécies${em}…`;
+  $('menuPesBt').textContent = `👤 Identificar pessoas${em}…`; $('menuPesBt').hidden = !temPessoas();
+  $('menuCoiBt').textContent = `🏷 Identificar coisas${em}…`; $('menuCoiBt').hidden = !temCoisas();
   $('menuRestBt').textContent = fotos.length > 1 ? `↩ Restaurar ${fotos.length} fotos` : '↩ Restaurar (volta para a pasta de cima)';
   const m = $('menuDel');
   m.hidden = false;
@@ -3732,6 +3835,8 @@ $('vazio').addEventListener('contextmenu', e => {
 });
 $('menuDelBt').onclick = () => { $('menuDel').hidden = true; deletarFotos(delAlvos); };
 $('menuProcBt').onclick = () => { $('menuDel').hidden = true; procurarFotos(delAlvos); };
+$('menuPesBt').onclick = () => { $('menuDel').hidden = true; identificarOutros('pessoas', { fotos: delAlvos }); };
+$('menuCoiBt').onclick = () => { $('menuDel').hidden = true; identificarOutros('coisas', { fotos: delAlvos }); };
 $('menuRedesDel').addEventListener('click', e => {
   const b = e.target.closest('[data-rede]');
   if (b) { $('menuDel').hidden = true; prepararRede(b.dataset.rede, delAlvos.filter(f => f.aves)); }
@@ -4820,6 +4925,12 @@ function aplicarTema() {
 temaClaroSistema.addEventListener('change', () => { if (tema === 'sistema') aplicarTema(); });
 window.addEventListener('pywebviewready', aplicarTema);
 aplicarTema();
+$('cfgAbas').addEventListener('click', e => {
+  const b = e.target.closest('[data-cfg]');
+  if (!b) return;
+  $('cfgAbas').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('#dlgConfig .cfg-pag').forEach(p => { p.hidden = p.dataset.cfg !== b.dataset.cfg; });
+});
 $('btConfig').onclick = () => {
   for (const r of document.querySelectorAll('#cfgTema input')) r.checked = r.value === tema;
   $('cfgBoasVindas').checked = querBoasVindas();
@@ -4852,7 +4963,10 @@ function desenharModulos(est) {
   if (est && est.extras && C) C.extras = est.extras;
   const mods = [...((est && est.modulos) || (C && C.modulos) || []), ...((est && est.extras) || (C && C.extras) || [])];
   const rodando = est && est.rodando, fila = (est && est.fila) || [];
-  $('cfgModulos').innerHTML = mods.map(m => `<div class="cfg-mod"><span${m.dica ? ` title="${esc(m.dica)}"` : ''}>${m.icone} ${esc(m.nome)}${m.tamanho && !m.instalado ? ` <span class="sub">(${m.tamanho})</span>` : ''}</span>` +
+  // Em grupos: espécies | pessoas e coisas | outros (estrelas, redes)
+  const secao = m => m.chave === 'pessoas' || COISAS_G.has(m.chave) ? 'Pessoas e coisas' : (est && est.extras || C && C.extras || []).some(x => x.chave === m.chave) ? 'Estrelas e redes sociais' : 'Espécies';
+  let ultSec = '';
+  $('cfgModulos').innerHTML = mods.map(m => (secao(m) !== ultSec ? `<div class="cfg-mod-sec">${ultSec = secao(m)}</div>` : '') + `<div class="cfg-mod"><span${m.dica ? ` title="${esc(m.dica)}"` : ''}>${m.icone} ${esc(m.nome)}${m.tamanho && !m.instalado ? ` <span class="sub">(${m.tamanho})</span>` : ''}</span>` +
     (m.instalado ? '<span class="ok-mod">✓ instalado</span>'
       : rodando === m.chave ? '<span class="sub">Baixando…</span>'
       : fila.includes(m.chave) ? `<span class="sub">Na fila (${fila.indexOf(m.chave) + 1}) <button class="bt bt-peq" type="button" data-tirar="${m.chave}" title="Tirar da fila">✕</button></span>`

@@ -2717,7 +2717,7 @@ class Catalogo:
         grupos = [g for g in (d.get("grupos") or []) if g in modulos_instalados()]
         if not grupos and (d.get("so") or d.get("novas")):
             grupos = ler_json(catalogo.pasta_dados(pasta) / "resultados.json", {}).get("grupos") or []
-        if d.get("grupos") and grupos and not d.get("so"):  # uma foto só não muda o padrão das pastas
+        if d.get("grupos") and grupos and not d.get("so") and not d.get("acrescentar"):  # padrão das pastas = espécies
             self.config["ultimos_grupos"] = grupos
             catalogo.salvar_config(self.config)
         if grupos:
@@ -2750,10 +2750,10 @@ class Catalogo:
         elif not catalogo.fotos_da_pasta(pasta):  # ex.: "Refazer" com as subpastas juntas (⧉) numa pasta só de subpastas
             return {"ok": False, "erro": "Esta pasta não tem fotos soltas: as fotos estão nas subpastas. "
                                          "Abra a subpasta para identificar."}
-        if not so and d.get("acrescentar"):  # módulo novo numa pasta já identificada: só os grupos novos
+        if d.get("acrescentar"):  # grupo a mais numa pasta já identificada (ou só nestas fotos): o resto fica
             if not ja_identificada:
-                return {"ok": False, "erro": "Esta pasta ainda não foi identificada."}
-            cmd += ["--acrescentar"]
+                return {"ok": False, "erro": "Identifique as espécies desta pasta antes."}
+            cmd = [x for x in cmd if x != "--sensivel"] + ["--acrescentar"] + (["--refazer-grupos"] if d.get("refazer_grupos") else [])
         if not so and d.get("novas"):  # "Atualizar pasta": só as fotos que entraram depois
             if not ja_identificada:
                 return {"ok": False, "erro": "Esta pasta ainda não foi identificada."}

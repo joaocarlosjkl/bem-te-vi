@@ -485,6 +485,8 @@ def main(argv=None, checar=None):
                     help="identifica só as fotos que entraram depois (pasta já identificada); o resto fica")
     ap.add_argument("--sensivel", action="store_true",
                     help="detecção mais sensível (aves pequenas/escondidas); usado ao refazer uma foto")
+    ap.add_argument("--refazer-grupos", action="store_true",
+                    help="com --acrescentar: identifica de novo os grupos pedidos mesmo já feitos (troca as marcações deles)")
     ap.add_argument("--acrescentar", action="store_true",
                     help="pasta já identificada: procura SÓ os --grupos novos e acrescenta; o que já existe fica")
     ap.add_argument("--grupos", default="aves",
@@ -976,10 +978,15 @@ def acrescentar_grupos(args, checar_pausa):
     import rostos
     from grupos import COISAS
 
-    novos = [g for g in args.grupos.split(",") if g in GRUPOS and g != "aves" and g not in ja
+    # De novo (--refazer-grupos, ou só algumas fotos com --so): os grupos pedidos mesmo que já feitos; as
+    # marcações deles nessas fotos saem antes e entram as novas (as outras marcações ficam)
+    refazer = bool(args.refazer_grupos or args.so)
+    pedidos = [g for g in args.grupos.split(",") if g in GRUPOS and g != "aves"]
+    novos = [g for g in pedidos if (refazer or g not in ja)
              and (g in bioclip_grupos.instalados() or (g in COISAS and coisas.instalado(g)))]
     novos_coisas = [g for g in novos if g in COISAS]
-    com_pessoas = "pessoas" in args.grupos.split(",") and "pessoas" not in ja and rostos.instalado()
+    com_pessoas = "pessoas" in pedidos and (refazer or "pessoas" not in ja) and rostos.instalado()
+    tirar = set(novos) | ({"pessoas"} if com_pessoas else set())
     if not novos and not com_pessoas:
         print("Nenhum grupo novo para identificar.")
         return
@@ -1000,13 +1007,24 @@ def acrescentar_grupos(args, checar_pausa):
     vetores_rostos = {}
     pasta_recortes = args.saida / "recortes"
     pasta_recortes.mkdir(parents=True, exist_ok=True)
-    fotos = [f for f in res["fotos"] if "erro" not in f and Path(f["caminho"]).is_file()]
+    so = {x.lower() for x in args.so or []}
+    fotos = [f for f in res["fotos"] if "erro" not in f and Path(f["caminho"]).is_file()
+             and (not so or f["arquivo"].lower() in so)]
+    trocadas = []
     for n, f in enumerate(fotos, 1):
         checar_pausa()
         t0 = time.time()
         try:
             img = abrir_imagem(Path(f["caminho"]))
             aves = f.get("aves") or []
+            if refazer and any(a.get("grupo") in tirar for a in aves):  # as marcações antigas desses grupos saem
+                trocadas.append(f["caminho"])
+                aves = [a for a in aves if a.get("grupo") not in tirar] or [
+                    {"caixa": None, "recorte": f.get("recorte"), "conf": None, "lista": None, "alerta_fora": None,
+                     "sugestoes": []}]
+                f["aves"] = aves
+                f.update(caixa=aves[0]["caixa"], recorte=aves[0]["recorte"], conf_deteccao=aves[0]["conf"],
+                         sugestoes=aves[0]["sugestoes"], alerta_fora=aves[0].get("alerta_fora"), lista=aves[0].get("lista"))
             vazia = len(aves) == 1 and not aves[0].get("caixa")  # nenhuma marcação: a "ave" era a foto inteira
             existentes = [[c[0] * img.width, c[1] * img.height, c[2] * img.width, c[3] * img.height]
                           for c in (a.get("caixa") for a in aves) if c]
@@ -1050,10 +1068,11 @@ def acrescentar_grupos(args, checar_pausa):
                   + f" {time.time() - t0:.1f}s")
         except Exception as e:  # uma foto com problema não derruba o lote
             print(f"[{n}/{len(fotos)}] {f['arquivo']}: ERRO {e}")
-    res["grupos"] = sorted(ja) + novos + (["pessoas"] if com_pessoas else [])
+    if not args.so:  # só algumas fotos: a pasta não passa a contar como feita nesses grupos
+        res["grupos"] = sorted(ja) + [g for g in novos + (["pessoas"] if com_pessoas else []) if g not in ja]
     res["gerado_em"] = datetime.now().isoformat(timespec="seconds")  # imagens novas na tela
     arq.write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
-    salvar_vetores_rostos(args.saida, vetores_rostos)
+    salvar_vetores_rostos(args.saida, vetores_rostos, trocar=trocadas)
     print("")
     print(f"Pronto: {len(fotos)} fotos.")
 
