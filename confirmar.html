@@ -912,11 +912,6 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     <div class="ajuda" style="margin-top:6px">Desligado: fica na mesma foto. Com “Só pendentes” ligado, a foto confirmada sai da lista e aparece a próxima.</div>
   </div>
   <div class="cfg-grupo">
-    <b>Gravação</b>
-    <div class="cfg-opcoes"><label><input type="checkbox" id="cfgGravar"> Gravar sozinho ao confirmar, dar estrela ou marcar o local</label></div>
-    <div class="ajuda" style="margin-top:6px">Desligado: nada é gravado até você clicar em “Gravar tags”, no alto da tela.</div>
-  </div>
-  <div class="cfg-grupo">
     <b>Autor das fotos</b>
     <div class="col" style="gap:6px;margin-top:6px">
       <label class="cfg-campo"><span class="rot">Autor</span><input class="campo campo-peq" id="cfgAutor" autocomplete="off" placeholder="Seu nome"></label>
@@ -1015,8 +1010,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <li>Ave, estrelas e local são gravados na hora, num arquivo <b>.xmp</b> ao lado da foto. A foto não muda.</li>
       <li>A espécie vira uma árvore de tags: <b>Biota › Animalia › Aves › ordem › família › gênero › espécie</b>.</li>
       <li>Foto que já tem a espécie gravada pelo Bem-te-vi (ex.: depois de formatar o computador) volta confirmada ao identificar a pasta.</li>
-      <li><b>⚠ não gravada(s)</b>: feche os outros programas de fotos e clique nele.</li>
-      <li>Para gravar só quando quiser: <b>⚙ Configurações</b>.</li></ul></section>
+      <li><b>⚠ não gravada(s)</b>: feche os outros programas de fotos e clique nele.</li></ul></section>
     <section><h3>Metadados (autor, legenda…)</h3><ul>
       <li>Na borda direita, <b>📝 Metadados</b>: autor, copyright, título, legenda e lugar da foto. Na grade, vale para todas as selecionadas.</li>
       <li>Para só ver: o bloco <b>📝 Metadados</b> no fim da aba <b>🏷 Classificação</b>.</li>
@@ -1201,7 +1195,7 @@ async function carregar(semFiltro) {
 }
 
 /* ---------- Busca e filtros ---------- */
-let gravarAuto = lerLS('bemtevi.gravarSozinho', true), nGravando = 0;  // gravação na hora
+const gravarAuto = true; let nGravando = 0;  // gravação sempre na hora (a opção de desligar saiu: João, 10/12)
 let avancarAoConfirmar = lerLS('bemtevi.avancar', true);  // ao confirmar, ir para a próxima pendente
 let escopo = 'pasta', timerB = null, buscando = false, tipoMudou = false;
 let ETQ = [];  // etiquetas da busca: {rotulo, valor} — todas precisam bater
@@ -4946,7 +4940,6 @@ $('cfgAbas').addEventListener('click', e => {
 $('btConfig').onclick = () => {
   for (const r of document.querySelectorAll('#cfgTema input')) r.checked = r.value === tema;
   $('cfgBoasVindas').checked = querBoasVindas();
-  $('cfgGravar').checked = gravarAuto;
   $('cfgAvancar').checked = avancarAoConfirmar;
   $('cfgPrimeiro').checked = lerLS('bemtevi.primeiroRegistro', false);
   for (const r of document.querySelectorAll('#cfgDel input')) r.checked = r.value === delDestino();
@@ -5013,7 +5006,6 @@ $('cfgModulos').addEventListener('click', async e => {
   acompanharModulos();
 });
 $('cfgTema').addEventListener('change', e => { tema = e.target.value; salvarLS('bemtevi.tema', tema); aplicarTema(); });
-$('cfgGravar').addEventListener('change', e => { gravarAuto = e.target.checked; salvarLS('bemtevi.gravarSozinho', gravarAuto); desenharGravar(); });
 $('cfgPrimeiro').addEventListener('change', e => salvarLS('bemtevi.primeiroRegistro', e.target.checked));
 $('cfgAvancar').addEventListener('change', e => { avancarAoConfirmar = e.target.checked; salvarLS('bemtevi.avancar', avancarAoConfirmar); });
 $('cfgDel').addEventListener('change', e => salvarLS('bemtevi.delDestino', e.target.value));
@@ -5484,7 +5476,7 @@ async function mostrarCamera(f) {
   $('info').title = $('info').textContent;
 }
 
-/* ---------- Gravação na hora (ave, estrela, local): ligada por padrão, desliga em Configurações ---------- */
+/* ---------- Gravação na hora (ave, estrela, local) ---------- */
 /* Enfileira as fotos no programa e segue: quem grava é o servidor, em segundo plano */
 // fundo = em massa e sozinho (vai para o fim da fila); sem ele = o que a pessoa acabou de fazer (passa na frente)
 async function autoGravar(arquivos, fundo = false) {

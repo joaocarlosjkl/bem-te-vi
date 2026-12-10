@@ -24,7 +24,7 @@ standard XMP tags. Runs locally on Windows. Interface in Portuguese.*
   as estrelas vão para o arquivo `foto.xmp` ao lado de cada foto. Só muda o nome ou o lugar de
   uma foto quando você pede (renomear, mover, deletar), e o `.xmp` vai junto.
 - O programa só grava o que você decide: ao confirmar a ave, dar estrela ou marcar o local, a tag
-  vai na hora para o `.xmp`. Dá para desligar em ⚙ Configurações e gravar só pelo botão "Gravar tags".
+  vai na hora para o `.xmp`.
 - Desfazer uma confirmação devolve as tags de ave que a foto tinha antes.
 - As fotos não saem do computador. A internet só é usada para baixar, uma vez, os modelos e
   as listas públicas (GBIF, eBird, IBGE).
