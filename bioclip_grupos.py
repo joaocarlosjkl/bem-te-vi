@@ -112,6 +112,20 @@ def _montar_indice():
         return NL + NL.join(linhas) + NL, niveis
 
 
+_NOMES_GRUPOS = None
+
+
+def _nomes_grupos() -> list:
+    """[((nível, científico), nome em português)] dos gêneros, famílias e ordens (iNaturalist, no programa)."""
+    global _NOMES_GRUPOS
+    if _NOMES_GRUPOS is None:
+        arq = Path(__file__).parent / "nomes_grupos_inaturalist.json"
+        d = json.loads(arq.read_text(encoding="utf-8")) if arq.exists() else {}
+        _NOMES_GRUPOS = [((nivel, sci), pt) for nivel in ("genero", "familia", "ordem")
+                         for sci, pt in (d.get(nivel) or {}).items() if "," not in pt]
+    return _NOMES_GRUPOS
+
+
 def buscar(q: str, limite: int = 10) -> list[dict]:
     """Espécies (pelo começo do nome científico) e níveis (gênero, família, ordem) dos outros grupos."""
     import re
@@ -141,6 +155,17 @@ def buscar(q: str, limite: int = 10) -> list[dict]:
         m = re.search(NL + "(" + re.escape(b) + "[|][^" + NL + "]*)", texto)
         if m:
             out.append(item(m.group(1)))
+    # nome em português do grupo ("efêmeras", "acácias", "guepardos"): gênero, família ou ordem
+    from taxonomia import sem_acento
+
+    qs = sem_acento(q).lower()
+    for (nivel, sci), pt in _nomes_grupos():
+        if len(out) >= limite // 2:
+            break
+        if any(p.startswith(qs) for p in sem_acento(pt).lower().replace("-", " ").split()) and sci.lower() in niveis \
+                and niveis[sci.lower()][0] == nivel:
+            d = item(niveis[sci.lower()][1], nivel)
+            out.append(dict(d, nome=pt[:1].upper() + pt[1:], nome_pt=True))
     ja = {d["cientifico"] for d in out}
     ql = q.lower()
     n_niveis = 0

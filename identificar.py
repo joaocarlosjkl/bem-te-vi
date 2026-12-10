@@ -474,7 +474,7 @@ def main(argv=None, checar=None):
                     help="não perguntar nada (usado quando roda pela tela do Bem-te-vi)")
     ap.add_argument("--area-min", type=float, default=0.10,
                     help="2ª, 3ª... ave só conta se a área for pelo menos isto da área da maior")
-    ap.add_argument("--so", help="refaz só esta foto (nome do arquivo) numa pasta já identificada")
+    ap.add_argument("--so", action="append", help="refaz só esta foto (nome do arquivo) numa pasta já identificada; pode repetir")
     ap.add_argument("--lista", type=Path,
                     help="arquivo de texto com os nomes das fotos a identificar (uma por linha); usado pelos testes")
     ap.add_argument("--sem-memoria", action="store_true",
@@ -515,9 +515,10 @@ def main(argv=None, checar=None):
     anterior = None
     if args.so:  # só uma foto, numa pasta já identificada: o resto do resultados.json fica
         anterior = json.loads((args.saida / "resultados.json").read_text(encoding="utf-8"))
-        fotos = [args.pasta / args.so]
-        if not fotos[0].is_file():
-            sys.exit(f"Foto não encontrada: {fotos[0]}")
+        fotos = [args.pasta / a for a in args.so]
+        for x in fotos:
+            if not x.is_file():
+                sys.exit(f"Foto não encontrada: {x}")
     elif args.novas:  # "Atualizar pasta": só as fotos que ainda não estão no resultados.json
         anterior = json.loads((args.saida / "resultados.json").read_text(encoding="utf-8"))
         ja = {r["arquivo"] for r in anterior["fotos"]}
@@ -582,6 +583,7 @@ def main(argv=None, checar=None):
     achar_rostos = _modelo("rostos", rostos.Rostos) if com_pessoas else None
     memoria_rostos = rostos.Memoria() if com_pessoas else None
     vetores_rostos = {}  # {caminho: {id da marcação: vetor}} -> rostos.json (só no catálogo)
+    vetores_extras = {}  # {caminho: {id: vetor}} das 2ª, 3ª... aves -> vetores_extras.json (memória das confirmações)
 
     outros = [g for g in grupos_pedidos if g != "aves" and g in bioclip_grupos.instalados()]
     import coisas
@@ -739,6 +741,8 @@ def main(argv=None, checar=None):
             for k, (m, s_k, top_k, extra, _) in enumerate(fortes, 1):
                 if m.get("vetor_rosto"):
                     vetores_rostos.setdefault(caminho_foto, {})[str(k)] = m["vetor_rosto"]
+                if k > 1 and "p" in m and m.get("vetor") is not None:  # ave extra: o vetor dela, para a memória
+                    vetores_extras.setdefault(caminho_foto, {})[str(k)] = [round(x, 4) for x in m["vetor"].tolist()]
                 rec = m["rec"].copy() if m["rec"] is img else m["rec"]
                 rec.thumbnail((1024, 1024))
                 arq_k = pasta_recortes / (f"{foto.stem}.jpg" if k == 1 else f"{foto.stem}_ave{k}.jpg")
@@ -797,33 +801,36 @@ def main(argv=None, checar=None):
 
     import numpy as np
 
-    if anterior and args.so:  # só uma foto: troca o registro dela e mantém o resto (sequência, decisões...)
-        novo = registros[0]
-        i = next((k for k, r in enumerate(anterior["fotos"]) if r["arquivo"] == novo["arquivo"]), None)
-        if i is None:
-            novo["grupo"] = None
-            anterior["fotos"].append(novo)
-        else:
-            novo["grupo"] = anterior["fotos"][i].get("grupo")
-            anterior["fotos"][i] = novo
-            arq_v = args.saida / "vetores.npy"
-            if vetores[0] is not None and arq_v.exists():
-                v = np.load(arq_v)
-                if i < len(v) and v.shape[1] == vetores[0].shape[0]:
-                    v[i] = vetores[0].numpy()
-                    np.save(arq_v, v)
+    if anterior and args.so:  # só estas fotos: troca o registro delas e mantém o resto (sequência, decisões...)
+        arq_v = args.saida / "vetores.npy"
+        v_todos = np.load(arq_v) if arq_v.exists() else None
+        for novo, vet in zip(registros, vetores):
+            i = next((k for k, r in enumerate(anterior["fotos"]) if r["arquivo"] == novo["arquivo"]), None)
+            if i is None:
+                novo["grupo"] = None
+                anterior["fotos"].append(novo)
+            else:
+                novo["grupo"] = anterior["fotos"][i].get("grupo")
+                anterior["fotos"][i] = novo
+                if vet is not None and v_todos is not None and i < len(v_todos) and v_todos.shape[1] == vet.shape[0]:
+                    v_todos[i] = vet.numpy()
+        if v_todos is not None:
+            np.save(arq_v, v_todos)
         anterior["gerado_em"] = datetime.now().isoformat(timespec="seconds")  # imagens novas na tela
         (args.saida / "resultados.json").write_text(json.dumps(anterior, ensure_ascii=False, indent=1), encoding="utf-8")
-        salvar_vetores_rostos(args.saida, vetores_rostos, trocar=[novo["caminho"]])
+        trocadas = {r["caminho"].lower() for r in registros}
+        salvar_vetores_rostos(args.saida, vetores_rostos, trocar=[r["caminho"] for r in registros])
+        salvar_vetores_extras(args.saida, vetores_extras, trocar=[r["caminho"] for r in registros])
         # Marcações apagadas antes valiam para os quadrados antigos: com a busca nova, os quadrados
         # novos aparecem todos (senão a ave achada de novo ficava escondida pelo mesmo número)
         arq_ap = args.saida / "aves_apagadas.json"
         if arq_ap.exists():
             ap = json.loads(arq_ap.read_text(encoding="utf-8"))
-            resto = {c: v for c, v in ap.items() if c.lower() != novo["caminho"].lower()}
+            resto = {c: v for c, v in ap.items() if c.lower() not in trocadas}
             if len(resto) != len(ap):
                 arq_ap.write_text(json.dumps(resto, ensure_ascii=False, indent=1), encoding="utf-8")
-        print(f"\nPronto: {novo['arquivo']} com {len(novo.get('aves') or [])} ave(s).")
+        for novo in registros:
+            print(f"Pronto: {novo['arquivo']} com {len(novo.get('aves') or [])} marcação(ões).")
         return
 
     # Vetores dos recortes, na ordem do resultados.json (para reajustar as sequências sem rodar de novo)
@@ -881,6 +888,7 @@ def main(argv=None, checar=None):
         anterior["gerado_em"] = datetime.now().isoformat(timespec="seconds")
         (args.saida / "resultados.json").write_text(json.dumps(anterior, ensure_ascii=False, indent=1), encoding="utf-8")
         salvar_vetores_rostos(args.saida, vetores_rostos, trocar=[r["caminho"] for r in registros])
+        salvar_vetores_extras(args.saida, vetores_extras, trocar=[r["caminho"] for r in registros])
         from metadados import ler_dentro_das_fotos
 
         ler_dentro_das_fotos(fotos, args.saida / "dentro_das_fotos.json")
@@ -906,6 +914,7 @@ def main(argv=None, checar=None):
         "sequencias": seqs,
     }, ensure_ascii=False, indent=1), encoding="utf-8")
     salvar_vetores_rostos(args.saida, vetores_rostos, tudo=True)
+    salvar_vetores_extras(args.saida, vetores_extras, tudo=True)
 
     # Estrelas e tags que já estão dentro das fotos (outros programas/câmera): lidas agora para a tela abrir rápido
     from metadados import ler_dentro_das_fotos
@@ -917,6 +926,23 @@ def main(argv=None, checar=None):
     print(f"\nPronto: {len(linhas)} fotos em {time.time() - inicio:.0f}s.")
     print(f"Relatório: {args.saida / 'relatorio.html'}")
     print("Para confirmar as espécies, abra o Bem-te-vi.bat.")
+
+
+def salvar_vetores_extras(saida: Path, novos: dict, trocar: list | None = None, tudo: bool = False):
+    """Vetores das aves extras (2ª, 3ª...) em <área da pasta>/vetores_extras.json: a memória das confirmações
+    aprende também com elas (a ave principal fica no vetores.npy). Mesmas regras do salvar_vetores_rostos."""
+    arq = saida / "vetores_extras.json"
+    try:
+        dados = {} if tudo else json.loads(arq.read_text(encoding="utf-8"))
+    except Exception:
+        dados = {}
+    for c in trocar or []:
+        dados.pop(c, None)
+    dados.update(novos)
+    if dados or arq.exists():
+        tmp = arq.with_suffix(".tmp")
+        tmp.write_text(json.dumps(dados), encoding="utf-8")
+        tmp.replace(arq)
 
 
 def salvar_vetores_rostos(saida: Path, novos: dict, trocar: list | None = None, tudo: bool = False):

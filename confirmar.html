@@ -148,7 +148,7 @@ aside.so-info > :not(#ladoInfo):not(.cab-painel){display:none !important}
 .seg{display:flex;border:1px solid var(--borda2);border-radius:8px;overflow:hidden}
 .seg button{background:var(--btn);border:0;padding:6px 10px;font-size:13px;color:var(--sub)}
 .seg button.on{background:var(--verde-bg);color:var(--verde)}
-#btSoPend.on,#bEsp.on{background:var(--verde-bg);color:var(--verde);border-color:var(--verde)}
+#btSoPend.on,#bEsp.on,#btPilhas.on{background:var(--verde-bg);color:var(--verde);border-color:var(--verde)}
 .barra-busca.ativa{background:var(--verde-bg2)}
 /* Partes recolhíveis (lembradas): barra de busca, painel da direita, miniaturas */
 .bt-rec{background:none;border:1px solid transparent;border-radius:6px;color:var(--fraco);font-size:15px;padding:2px 8px;line-height:1.2}
@@ -458,6 +458,10 @@ footer{border-top:1px solid var(--borda);padding:12px 24px;display:flex;gap:3px;
 .barra{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .mosaico{display:flex;flex-wrap:wrap;gap:10px;align-content:flex-start;align-items:flex-start;overflow:auto;max-height:calc(100vh - 200px);padding:2px;user-select:none}
 .bloco-seq{display:flex;flex-wrap:wrap;gap:6px;padding:30px 8px 8px;border:1px dashed var(--borda2);border-radius:10px;position:relative}
+/* Pilha: a sequência fechada mostra só a 1ª foto, com "folhas" atrás e o número de fotos */
+.bloco-seq.pilha{border-style:solid}
+.tile.empilhada{box-shadow:4px 4px 0 -1px var(--borda2),8px 8px 0 -2px var(--borda2)}
+.tile .n-pilha{position:absolute;top:6px;right:24px;background:rgba(14,16,17,.8);color:#fff;font-size:11px;font-weight:600;padding:2px 6px;border-radius:5px}
 .bloco-seq .cab{position:absolute;top:7px;left:10px;right:10px;font-size:12px;color:var(--sub);display:flex;gap:10px;align-items:center;white-space:nowrap}
 .mosaico{--tile:140px}
 .tile .ok-t{top:calc(var(--tile) * .8 - 32px);bottom:auto}
@@ -652,6 +656,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
         <button class="bt bt-peq" type="button" id="btSelLimpar">Limpar seleção (Esc)</button>
         <span class="sub" id="nSel"></span>
         <span style="flex:1"></span>
+        <button class="bt bt-peq" type="button" id="btPilhas" title="Sequências (fotos tiradas em rajada) viram uma pilha só: clique na pilha seleciona todas as fotos dela">▣ Empilhar sequências</button>
         <span class="seg" id="segImg" title="O que mostrar nas miniaturas"><button type="button" data-img="recorte" class="on">Recorte da ave</button><button type="button" data-img="foto">Foto inteira</button></span>
         <label class="sub" style="display:flex;gap:6px;align-items:center" title="Tamanho das miniaturas">🔍<input type="range" id="tamGrade" min="100" max="340" step="10" value="140"></label>
         <span class="ajuda">Clique seleciona só uma · <kbd>Ctrl</kbd>+clique acrescenta/tira · <kbd>Shift</kbd>+clique seleciona um intervalo · duplo clique abre a foto</span>
@@ -790,7 +795,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
   <button type="button" data-acao="restaurar_foto" id="menuRestFoto" hidden>↩ Restaurar (volta para a pasta de cima)</button>
   <button type="button" data-acao="deletar">🗑 Deletar foto</button>
 </div>
-<div class="menu-ctx" id="menuDel" hidden><div id="menuRedesDel"></div><button type="button" id="menuRestBt" hidden></button><button type="button" id="menuDelBt"></button></div>
+<div class="menu-ctx" id="menuDel" hidden><button type="button" id="menuProcBt" hidden></button><div id="menuRedesDel"></div><button type="button" id="menuRestBt" hidden></button><button type="button" id="menuDelBt"></button></div>
 
 <dialog id="dlgFoto" class="fg">
   <div class="linha">
@@ -927,7 +932,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
   <div class="cfg-grupo" style="margin-top:12px">
     <b>Memória do computador</b>
     <div class="cfg-opcoes"><label><input type="checkbox" id="cfgManter"> Manter o reconhecimento na memória</label></div>
-    <div class="ajuda" style="margin-top:6px">A identificação começa mais rápido, a partir da 2ª pasta. Ocupa de 2,5 GB (só aves) a 4,5 GB (todos os grupos) enquanto o programa estiver aberto. Desligado: a memória é liberada quando terminam as pastas da fila.</div>
+    <div class="ajuda" style="margin-top:6px">Deixa a identificação mais rápida. Enquanto estiver ligada, o programa usa mais recursos do computador.</div>
     <div class="ajuda" id="cfgManterInfo" style="margin-top:4px"></div>
   </div>
   <div class="cfg-grupo" style="margin-top:12px">
@@ -2900,7 +2905,7 @@ function desenharCabecalho() {
   $('avisoNovas').hidden = true;
   const rodando = JOB && JOB.rodando, aqui = rodando && jobAqui();
   const s = [];
-  if (aqui) s.push(`<span class="selo" title="Pausar/continuar no menu à esquerda">${JOB.so ? '⏳ Procurando aves na foto…' : JOB.pausado ? '❚❚ Pausado'
+  if (aqui) s.push(`<span class="selo" title="Pausar/continuar no menu à esquerda">${JOB.so ? (JOB.so.includes('|') ? '⏳ Procurando nas fotos…' : '⏳ Procurando na foto…') : JOB.pausado ? '❚❚ Pausado'
       : `⏳ Identificando ${JOB.total ? JOB.feitas + '/' + JOB.total : '…'}`}</span>`);
   else if (E.novas > 0 && !E.busca) s.push(`<button type="button" class="selo selo-acao" id="btNovas" ${rodando ? 'disabled' : ''}
       title="${rodando ? 'Espere a identificação em andamento terminar' : 'Clique para identificar só as fotos novas (o resto fica como está)'}">📥 ${E.novas} nova(s)</button>`);
@@ -3052,7 +3057,7 @@ function desenharJob() {
   if (!j) { el.hidden = true; return; }
   el.hidden = false;
   const p = j.total ? Math.round(100 * j.feitas / j.total) : 2;
-  const fila = (j.fila || []).map((x, i) => `<div class="item-fila" title="${esc(x.pasta)}">${i + 1}. ${esc(nomeDe(x.pasta))}${x.so ? ' (1 foto)' : x.novas ? ' (novas)' : ''}
+  const fila = (j.fila || []).map((x, i) => `<div class="item-fila" title="${esc(x.pasta)}">${i + 1}. ${esc(nomeDe(x.pasta))}${x.so ? ` (${x.so.split('|').length} foto${x.so.includes('|') ? 's' : ''})` : x.novas ? ' (novas)' : ''}
       <button type="button" class="link" data-tirarfila="${esc(x.pasta)}" data-so="${esc(x.so || '')}" title="Tirar da fila">✕</button></div>`).join('');
   el.innerHTML = (j.rodando
     ? `<div>${j.pausado ? 'Pausado' : 'Identificando'} <b>${esc(nomeDe(j.pasta))}</b>: ${j.total ? `${j.feitas}/${j.total}` : '…'}</div><div class="barra-prog"><div style="width:${p}%"></div></div><div>${btPausa(j)}</div>`
@@ -3588,22 +3593,28 @@ $('menuCtx').addEventListener('click', async e => {
     if (copiar) msg('Foto copiada. Cole com Ctrl+V numa pasta.', 'ok');
     return;
   }
-  const f = E.fotos[atual];
-  // O que procurar nesta foto: vem marcado o que foi procurado na pasta (mais sensível que na pasta toda)
+  procurarFotos([E.fotos[atual]]);
+});
+/* Procurar de novo só nestas fotos (botão direito na foto, ou nas selecionadas da grade), mais sensível.
+   O que procurar: vem marcado o que foi procurado na pasta */
+async function procurarFotos(fotos) {
+  fotos = fotos.filter(f => f && f.aves && !f.erro);
+  if (!fotos.length) return;
+  const n = fotos.length, titulo = n > 1 ? `Procurar nas ${n} fotos` : 'Procurar nesta foto';
   let grupos = null;
   const sel = seletorGrupos('pf', E.grupos || ['aves']);
   if (sel) {
-    const ok = await perguntar('Procurar nesta foto', sel + `<div class="ajuda">Procura com mais cuidado só nesta foto. As marcações dela são refeitas; as decisões continuam.</div>`, 'Procurar');
+    const ok = await perguntar(titulo, sel + `<div class="ajuda">Procura com mais cuidado só ${n > 1 ? 'nestas fotos' : 'nesta foto'}. As marcações ${n > 1 ? 'delas' : 'dela'} são refeitas; as decisões continuam.</div>`, 'Procurar');
     if (!ok) return;
     grupos = lerGrupos('pf');
     if (!grupos.length) { avisar('Nada marcado', 'Marque pelo menos um grupo em “O que procurar”.'); return; }
   }
-  const r = await api('/api/identificar', { caminho: E.pasta, so: f.arquivo, grupos });
+  const r = await api('/api/identificar', { caminho: E.pasta, so: fotos.map(f => f.arquivo), grupos });
   if (!r.ok) { msg(r.erro || 'Erro', 'erro'); return; }
-  voltarPara = f.arquivo;
+  voltarPara = fotos[0].arquivo;
   aposIdentificar(r); desenharCabecalho();
-  if (!r.na_fila) msg('Procurando nesta foto (uns 15 segundos)…', 'ok');
-});
+  if (!r.na_fila) msg(n > 1 ? `Procurando nas ${n} fotos (uns 15 segundos cada)…` : 'Procurando nesta foto (uns 15 segundos)…', 'ok');
+}
 
 /* ---------- Deletar fotos: botão direito (foto, grade, galeria) ou Del. Destino e pergunta: ⚙ Configurações ---------- */
 function delDestino() { return lerLS('bemtevi.delDestino', 'descartadas') === 'lixeira' ? 'lixeira' : 'descartadas'; }
@@ -3699,6 +3710,9 @@ function abrirMenuDel(e, fotos) {
   $('menuRestBt').hidden = !rest;
   const fw = fotos.filter(f => f.aves);  // só fotos de pasta identificada
   $('menuRedesDel').innerHTML = fw.length ? botoesRedes(fw.length) : '';
+  const fp = fw.filter(f => !f.erro);
+  $('menuProcBt').hidden = !fp.length;
+  $('menuProcBt').textContent = fp.length > 1 ? `🔍 Procurar nas ${fp.length} fotos…` : '🔍 Procurar nesta foto…';
   $('menuRestBt').textContent = fotos.length > 1 ? `↩ Restaurar ${fotos.length} fotos` : '↩ Restaurar (volta para a pasta de cima)';
   const m = $('menuDel');
   m.hidden = false;
@@ -3717,6 +3731,7 @@ $('vazio').addEventListener('contextmenu', e => {
   if (g) { const a = E.arquivos[+g.dataset.i]; abrirMenuDel(e, [{ arquivo: a, caminho: caminhoGaleria(a) }]); }
 });
 $('menuDelBt').onclick = () => { $('menuDel').hidden = true; deletarFotos(delAlvos); };
+$('menuProcBt').onclick = () => { $('menuDel').hidden = true; procurarFotos(delAlvos); };
 $('menuRedesDel').addEventListener('click', e => {
   const b = e.target.closest('[data-rede]');
   if (b) { $('menuDel').hidden = true; prepararRede(b.dataset.rede, delAlvos.filter(f => f.aves)); }
@@ -4538,9 +4553,9 @@ function rotuloTile(f) {
   const s = ((sq && sq.fotos.length > 1 ? sq.sugestoes : f.sugestoes) || [])[0];
   return `<em>${esc(s ? maiusc(s.nome) + '?' : (f.erro ? 'erro' : '—'))}</em>`;
 }
-function tile(i) {
-  const f = E.fotos[i];
-  return `<button type="button" class="tile" data-i="${i}" title="${esc(f.arquivo)}" draggable="true">
+function tile(i, pilha) {  // pilha: "a-z" = primeira e última foto da sequência empilhada nesta miniatura
+  const f = E.fotos[i], n = pilha ? pilha.split('-').reduce((a, z) => z - a + 1) : 0;
+  return `<button type="button" class="tile${pilha ? ' empilhada' : ''}" data-i="${i}" ${pilha ? `data-pilha="${pilha}"` : ''} title="${esc(pilha ? `Pilha de ${n} fotos (clique seleciona todas)` : f.arquivo)}" draggable="true">${pilha ? `<span class="n-pilha">▣ ${n}</span>` : ''}
     <img loading="lazy" src="${esc(img(imgGrade === 'foto' ? f.previa : f.recorte))}" alt="" ${imgGrade === 'foto' ? 'style="object-fit:contain"' : ''}>
     <span class="ponto"></span><span class="marca"></span><span class="flag" title="Marcada para conferir" ${f.conferir ? '' : 'hidden'}>🚩</span>
     <span class="ok-t" data-okt="${i}" title="Confirmar a espécie sugerida só nesta foto" ${f.decisao || !sugTile(f) ? 'hidden' : ''}>✓</span>
@@ -4563,9 +4578,16 @@ function desenharGrade() {
     while (q + 1 < L.length && L[q + 1].i != null && E.fotos[i].grupo != null && E.fotos[L[q + 1].i].grupo === E.fotos[i].grupo) q++;
     const j = L[q].i;
     let tiles = '';
+    const g = (E.pasta || '') + '|' + E.fotos[i].grupo;  // pilha aberta: só nesta pasta
+    if (j > i && empilhar && !pilhasAbertas.has(g)) {  // pilha fechada: só a 1ª foto
+      h += `<div class="bloco-seq pilha"><div class="cab">Pilha · ${j - i + 1} fotos
+        <button type="button" class="link" data-pilhaabre="${esc(g)}">abrir</button></div>${tile(i, `${i}-${j}`)}</div>`;
+      p = q + 1;
+      continue;
+    }
     for (let k = i; k <= j; k++) tiles += tile(k);
     h += j > i ? `<div class="bloco-seq"><div class="cab">Sequência · ${j - i + 1} fotos
-      <button type="button" class="link" data-seq="${i}-${j}">selecionar a sequência</button></div>${tiles}</div>` : tiles;
+      <button type="button" class="link" data-seq="${i}-${j}">selecionar a sequência</button>${empilhar ? `<button type="button" class="link" data-pilhafecha="${esc(g)}">empilhar</button>` : ''}</div>${tiles}</div>` : tiles;
     p = q + 1;
   }
   $('mosaico').innerHTML = h;
@@ -4580,6 +4602,20 @@ $('mosaico').addEventListener('click', e => {
   trocarModo('uma');
   mostrarVideo(+v.dataset.v, true);
 }, true);
+/* Pilhas de rajadas: ligado = cada sequência fechada numa miniatura (lembrado); abrir/empilhar uma a uma */
+let empilhar = lerLS('bemtevi.empilhar', true);
+const pilhasAbertas = new Set();  // grupos abertos nesta pasta (não é guardado)
+const fotosPilha = t => { const [a, z] = t.dataset.pilha.split('-').map(Number), ks = []; for (let k = a; k <= z; k++) if (!E.fotos[k].erro) ks.push(k); return ks; };
+function marcarPilhas() { $('btPilhas').classList.toggle('on', empilhar); }
+marcarPilhas();
+$('btPilhas').onclick = () => { empilhar = !empilhar; salvarLS('bemtevi.empilhar', empilhar); marcarPilhas(); gradeFeita = false; atualizarGrade(); };
+$('mosaico').addEventListener('click', e => {
+  const b = e.target.closest('[data-pilhaabre],[data-pilhafecha]');
+  if (!b) return;
+  e.stopImmediatePropagation();
+  if (b.dataset.pilhaabre != null) pilhasAbertas.add(b.dataset.pilhaabre); else pilhasAbertas.delete(b.dataset.pilhafecha);
+  gradeFeita = false; atualizarGrade();
+}, true);
 function atualizarGrade() {
   if (!gradeFeita) desenharGrade();
   document.querySelectorAll('#mosaico [data-seq]').forEach(b => {  // "selecionar" ou "tirar a seleção"
@@ -4588,7 +4624,8 @@ function atualizarGrade() {
     b.textContent = tudo ? 'tirar a seleção' : 'selecionar a sequência';
   });
   document.querySelectorAll('.tile').forEach(t => {  // só reescreve a miniatura que mudou (milhares de fotos)
-    const i = +t.dataset.i, f = E.fotos[i], d = f.decisao, s = sel.has(i), a = i === atual && !sel.size;
+    const i = +t.dataset.i, f = E.fotos[i], d = f.decisao, a = i === atual && !sel.size;
+    const s = t.dataset.pilha ? fotosPilha(t).every(k => sel.has(k)) : sel.has(i);  // pilha: todas selecionadas
     const nm = rotuloTile(f), st = estTile(f), semOk = !!d || !sugTile(f);
     const sig = `${s}|${a}|${d ? d.status : ''}|${!d && semDeteccao(f)}|${semOk}|${!!f.conferir}|${nm}|${st}`;
     if (t._sig === sig) return;
@@ -4629,10 +4666,10 @@ $('mosaico').addEventListener('click', e => {
   const b = e.target.closest('[data-okt]');
   if (!b) return;
   e.stopImmediatePropagation();  // não mexe na seleção
-  const i = +b.dataset.okt, s = sugTile(E.fotos[i]);
+  const i = +b.dataset.okt, s = sugTile(E.fotos[i]), t = b.closest('.tile');
   if (!s) return;
   escolha = s;
-  decidir('confirmada', [i]);
+  decidir('confirmada', t && t.dataset.pilha ? fotosPilha(t).filter(k => pendente(E.fotos[k])) : [i]);
 }, true);
 
 /* Estrelas clicáveis em cada miniatura da grade (clicar na mesma quantidade tira) */
@@ -4666,6 +4703,14 @@ $('mosaico').addEventListener('click', e => {
   if (!t) return;
   const i = +t.dataset.i;
   if (E.fotos[i].erro) return;
+  if (t.dataset.pilha && !e.shiftKey) {  // pilha: todas as fotos dela (Ctrl: acrescenta/tira)
+    const ks = fotosPilha(t), tudo = ks.every(k => sel.has(k));
+    if (!juntar) sel.clear();
+    ks.forEach(k => juntar && tudo ? sel.delete(k) : sel.add(k));
+    ultimoClique = i; atual = i;
+    mostrar();
+    return;
+  }
   if (e.shiftKey && ultimoClique != null) {
     if (!juntar) sel.clear();
     for (let k = Math.min(ultimoClique, i); k <= Math.max(ultimoClique, i); k++) if (!E.fotos[k].erro) sel.add(k);
@@ -4997,6 +5042,9 @@ document.addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
   if (e.ctrlKey) {
     if (e.code === 'KeyZ' && !e.shiftKey && !e.repeat && !(modo === 'uma' && vidAtual != null)) { desfazerDecisao(); e.preventDefault(); }
+    else if (e.code === 'KeyA' && !e.shiftKey && modo === 'grade') {  // Ctrl+A: seleciona todas as fotos da grade
+      sel.clear(); E.fotos.forEach((f, i) => { if (!f.erro && !f.video) sel.add(i); }); mostrar(); e.preventDefault();
+    }
     return;
   }
   if (modo === 'uma' && vidAtual != null) {  // vendo um vídeo: só navegar (nada de decidir)

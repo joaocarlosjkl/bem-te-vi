@@ -135,6 +135,25 @@ class Taxonomia:
         t = self.resolver(cientifico, nome_en)
         return t["nome"] if t and t.get("traduzido") else ""
 
+    def buscar_niveis(self, texto: str, limite: int = 4) -> list[dict]:
+        """Gênero, família e ordem das aves pelo começo do nome científico ("Turdus", "Thraupidae"):
+        para confirmar só até esse nível na busca "Outra espécie"."""
+        q = sem_acento(texto.strip()).lower()
+        if len(q) < 3:
+            return []
+        if not hasattr(self, "_niveis"):
+            self._niveis = {}
+            for t in self.por_cientifico.values():
+                ge = t["cientifico"].split()[0]
+                for nivel, v in (("genero", ge), ("familia", t["familia"]), ("ordem", t["ordem"])):
+                    if v and v.lower() not in self._niveis:
+                        self._niveis[v.lower()] = {
+                            "cientifico": v, "nome": v, "nivel": nivel, "grupo": "aves", "reino": "Animalia",
+                            "classe": "Aves", "ordem": t["ordem"], "familia": "" if nivel == "ordem" else t["familia"],
+                            "genero": ge if nivel == "genero" else ""}
+        achados = sorted((k for k in self._niveis if k.startswith(q)), key=len)[:limite]
+        return [dict(self._niveis[k]) for k in achados]
+
     def buscar(self, texto: str, prioridade: set | None = None, limite: int = 12) -> list[dict]:
         """Busca por nome comum ou científico (sem ligar para acento/maiúscula)."""
         q = sem_acento(texto.strip())

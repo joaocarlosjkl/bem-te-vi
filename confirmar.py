@@ -2724,15 +2724,29 @@ class Catalogo:
             cmd += ["--grupos", ",".join(grupos)]
         if local:
             cmd += ["--local", local] + (["--local-herdado"] if herdado else [])
-        so = d.get("so")  # só uma foto (botão direito > procurar aves de novo), mais sensível
-        if so and os.path.dirname(so):  # foto de subpasta (com "Incluir subpastas"): roda na subpasta
-            pasta, so = os.path.join(pasta, os.path.dirname(so)), os.path.basename(so)
-            cmd[5] = pasta  # [python, -u, -W, ignore, identificar.py, PASTA, ...]
+        # Só algumas fotos (botão direito > Procurar nesta foto / nas N fotos selecionadas), mais sensível.
+        # "so": um nome ou uma lista; no pedido vira um texto só, nomes separados por "|"
+        so = d.get("so")
+        sos = [x for x in (so if isinstance(so, list) else [so] if so else []) if x]
+        if sos:
+            por_sub = {}
+            for a in sos:
+                por_sub.setdefault(os.path.dirname(a), []).append(os.path.basename(a))
+            if len(por_sub) > 1:  # fotos de subpastas diferentes (com "Incluir subpastas"): uma vez em cada
+                rs = [self.identificar(dict(d, caminho=os.path.join(pasta, sub) if sub else pasta, so=nomes))
+                      for sub, nomes in por_sub.items()]
+                ok = [r for r in rs if r.get("ok")]
+                return ok[-1] if ok else rs[0]
+            sub, sos = next(iter(por_sub.items()))
+            if sub:  # foto de subpasta: roda na subpasta
+                pasta = os.path.join(pasta, sub)
+                cmd[5] = pasta  # [python, -u, -W, ignore, identificar.py, PASTA, ...]
+        so = "|".join(sos) or None
         ja_identificada = (catalogo.pasta_dados(pasta) / "resultados.json").exists()
         if so:
-            if not os.path.isfile(os.path.join(pasta, so)) or not ja_identificada:
+            if not ja_identificada or not all(os.path.isfile(os.path.join(pasta, x)) for x in sos):
                 return {"ok": False, "erro": "Foto não encontrada ou pasta ainda não identificada."}
-            cmd += ["--so", so, "--sensivel"]
+            cmd += [a for x in sos for a in ("--so", x)] + ["--sensivel"]
         elif not catalogo.fotos_da_pasta(pasta):  # ex.: "Refazer" com as subpastas juntas (⧉) numa pasta só de subpastas
             return {"ok": False, "erro": "Esta pasta não tem fotos soltas: as fotos estão nas subpastas. "
                                          "Abra a subpasta para identificar."}
@@ -3137,6 +3151,7 @@ def criar_handler(app: Catalogo):
                     p, texto = app.atual, q.get("q", [""])[0]
                     aves = [dict(t, nome=app.tax.nome_pt(t["cientifico"]) or t["nome"])
                             for t in app.tax.buscar(texto, p.prioridade if p else set())]
+                    aves = app.tax.buscar_niveis(texto) + aves  # gênero/família/ordem das aves (só até esse nível)
                     import bioclip_grupos
                     outros = bioclip_grupos.buscar(texto) if bioclip_grupos.instalados() else []
                     import coisas  # objetos e cenas (só com o módulo)
