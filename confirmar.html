@@ -33,6 +33,16 @@ input::placeholder{color:var(--fraco)}
 .lateral.recolhida .bt-lat{display:block}
 .campo-peq{padding:7px 10px;font-size:13px}
 /* Foto sem nenhuma marcação: nada a decidir (sem sugestões nem busca) */
+/* Objetos e cena da foto: só informados (sem quadrado); ✓ vai para as tags, ✗ descarta */
+#coisasFoto{display:flex;flex-wrap:wrap;gap:4px}
+.coisa-it{display:inline-flex;align-items:center;gap:3px;border:1px solid var(--borda2);border-radius:12px;padding:1px 3px 1px 8px;font-size:12px;cursor:default}
+.coisa-it.conf{border-color:var(--verde);color:var(--verde);background:var(--verde-bg2)}
+.coisa-it.rej{opacity:.45}.coisa-it.rej .nm{text-decoration:line-through}
+.coisa-it .cena{color:var(--sub)}
+.coisa-it button{border:0;background:transparent;color:var(--sub);cursor:pointer;font-size:12px;padding:0 3px;border-radius:8px}
+.coisa-it button:hover{background:var(--btn);color:var(--txt)}
+.coisa-it.conf button.c-ok{color:var(--verde)}.coisa-it.rej button.c-rej{color:var(--vermelho)}
+#caixaCoisa{position:absolute;border:2px dashed var(--azul);border-radius:3px;pointer-events:none;z-index:60}
 aside.sem-marc #rotSug,aside.sem-marc #sugestoes,aside.sem-marc #blocoRecentes,aside.sem-marc label.busca,aside.sem-marc #btSeq{display:none !important}
 /* Abas na borda esquerda: cada uma troca o painel da esquerda (clicar na aberta recolhe) */
 .abas{width:34px;flex-shrink:0;border-right:1px solid var(--borda);display:flex;flex-direction:column;gap:2px;padding-top:6px;background:var(--fundo)}
@@ -162,6 +172,7 @@ footer.recolhida .mini,footer.recolhida .legenda{display:none}
 .no{display:flex;align-items:center;gap:4px;padding:5px 6px;border-radius:6px;cursor:pointer;font-size:13px;white-space:nowrap}
 .no:hover{background:var(--card)}
 .no.ativo{background:var(--verde-bg)}
+.no.msel{background:var(--azul-bg);outline:1px solid var(--azul)}
 .no.off{opacity:.5;font-style:italic}
 .no.raiz{font-weight:500;margin-top:6px}
 .no .seta{width:16px;flex-shrink:0;color:var(--sub);background:none;border:0;padding:0;font-size:11px}
@@ -537,6 +548,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     <button type="button" data-aba="aves" data-reino="plantas" title="Plantas: revisar as plantas de todas as pastas" hidden><span class="ic">🌿</span> Plantas</button>
     <button type="button" data-aba="aves" data-reino="fungos" title="Fungos: revisar os fungos de todas as pastas" hidden><span class="ic">🍄</span> Fungos</button>
     <button type="button" data-aba="aves" data-reino="pessoas" title="Pessoas: rostos de todas as pastas, agrupados por semelhança; dê o nome a cada grupo" hidden><span class="ic">👤</span> Pessoas</button>
+    <button type="button" data-aba="aves" data-reino="coisas" title="Coisas: revisar os objetos e as cenas de todas as pastas" hidden><span class="ic">🏷</span> Coisas</button>
   </nav>
   <nav class="lateral" id="lateral" aria-label="Pastas">
     <div class="lat-aves" id="latAves">
@@ -652,6 +664,10 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
         <span class="rot" id="rotAvesFoto">Aves nesta foto (clique ou tecla A para trocar)</span>
         <div class="chips" id="avesFoto"></div>
         <button type="button" class="bt bt-peq bt-verde" id="btTodasAves" hidden title="Cada ave com a espécie que aparece escolhida para ela">✓ Confirmar todas as aves desta foto</button>
+      </div>
+      <div class="col" id="blocoCoisas" style="gap:4px" hidden>
+        <span class="rot">Nesta foto</span>
+        <div id="coisasFoto"></div>
       </div>
       <div class="seq" id="seqInfo" hidden></div>
       <div class="estado-foto" id="estadoFoto" hidden></div>
@@ -1040,6 +1056,7 @@ let OPS = [], REC = [], buscadas = [];  // buscadas: espécies achadas pela busc
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pct = x => x == null ? '' : Math.round(x * 100) + '%';
+const COISAS_G = new Set(['objetos', 'cenas']);  // módulos Objetos e Cenas (não são seres vivos)
 const maiusc = s => s ? s[0].toUpperCase() + s.slice(1) : s;
 const agora = () => { const d = new Date(), p = n => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`; };
@@ -1189,7 +1206,7 @@ function desenharTaxCab() {
     if (!t) taxFiltroE = null;
     else if (!e) e = taxFiltroE;  // sem foto selecionada: mostra o filtro ligado (dá para ver e desligar)
   }
-  taxMostrada = e && e.cientifico && e.grupo !== 'pessoas' ? e : null;  // pessoas: sem classificação
+  taxMostrada = e && e.cientifico && e.grupo !== 'pessoas' && !COISAS_G.has(e.grupo) ? e : null;  // pessoas, objetos e cenas: sem classificação científica
   if (!taxMostrada) { el.innerHTML = ''; return; }
   const gen = e.cientifico.split(' ')[0];
   const cl_ = e.classe || (!e.grupo || e.grupo === 'aves' ? 'Aves' : '');
@@ -1441,6 +1458,7 @@ function desenharArvore() {
   if ($('buscaPasta').value.trim().length >= 2) return;  // mostrando os resultados da busca
   $('arvore').innerHTML = C.raizes.length ? C.raizes.map(r => htmlNo(r, true)).join('')
     : '<p class="ajuda" style="padding:6px">Nenhuma pasta ainda. Clique em “+ Adicionar pasta” e escolha a pasta das suas fotos.</p>';
+  if (selPastas.length) pintarSelPastas();
 }
 async function alternar(c) {
   if (abertos.has(c)) abertos.delete(c);
@@ -1477,6 +1495,9 @@ $('arvore').addEventListener('click', async e => {
   const c = no.dataset.c;
   if (no.dataset.off) { reconectarDisco(c, no.dataset.achado); return; }
   if (e.target.closest('[data-seta]')) { alternar(c); return; }
+  // Ctrl/Shift + clique: seleciona várias pastas (botão direito numa delas = ação para todas)
+  if ((e.ctrlKey || e.shiftKey) && !no.dataset.busca) { selecionarPastas(no, e.shiftKey); return; }
+  limparSelPastas();
   if (e.target.closest('[data-sub]')) {  // liga/desliga "Incluir subpastas" desta pasta e abre
     comSub.has(c) ? comSub.delete(c) : comSub.add(c);
     salvarLS('bemtevi.comSub', [...comSub]);
@@ -1487,6 +1508,45 @@ $('arvore').addEventListener('click', async e => {
   abrirPasta(c);
 });
 
+/* ---------- Várias pastas selecionadas (Ctrl/Shift + clique no menu) ---------- */
+var selPastas = [], ultPasta = null;  // var: desenharArvore pode rodar antes desta linha
+function pintarSelPastas() {
+  document.querySelectorAll('#arvore .no').forEach(n => n.classList.toggle('msel', selPastas.some(c => mesma(c, n.dataset.c))));
+}
+function limparSelPastas() { if (selPastas.length) { selPastas = []; pintarSelPastas(); } }
+function selecionarPastas(no, faixa) {
+  const nos = [...document.querySelectorAll('#arvore .no:not([data-off])')].filter(n => !n.dataset.busca);
+  if (!selPastas.length && C.atual) selPastas = [C.atual];  // a pasta aberta entra junto
+  const c = no.dataset.c;
+  if (faixa && ultPasta) {
+    const a = nos.findIndex(n => mesma(n.dataset.c, ultPasta)), b = nos.findIndex(n => n === no);
+    if (a >= 0 && b >= 0) for (const n of nos.slice(Math.min(a, b), Math.max(a, b) + 1)) if (!selPastas.some(x => mesma(x, n.dataset.c))) selPastas.push(n.dataset.c);
+  } else {
+    const i = selPastas.findIndex(x => mesma(x, c));
+    i >= 0 ? selPastas.splice(i, 1) : selPastas.push(c);
+  }
+  ultPasta = c;
+  pintarSelPastas();
+}
+async function procurarNasPastas(pastas) {
+  const html = `<div class="ajuda" style="margin:0 0 8px">${pastas.map(c => esc(nomeDe(c))).join(' · ')}</div>
+    <div class="ajuda" style="margin:0 0 10px">Pasta já identificada: procura só os grupos marcados que ainda não foram procurados nela (o que já foi feito fica). Pasta nova: identifica tudo, com o local dela (ou o herdado). Uma pasta por vez, na fila.</div>` + seletorGrupos('pv');
+  const resp = perguntar(`Procurar em ${pastas.length} pastas`, html, 'Pôr na fila');
+  if (!await resp) return;
+  const grupos = lerGrupos('pv');
+  if (grupos && !grupos.length) { avisar('Nada marcado', 'Marque pelo menos um grupo em “O que procurar”.'); return; }
+  const erros = [];
+  let ult = null;
+  for (const c of pastas) {
+    const r = await api('/api/identificar', { caminho: c, grupos, varias: true });
+    if (r.ok) ult = r; else erros.push(`${nomeDe(c)}: ${r.erro || 'erro'}`);
+  }
+  if (grupos) C.ultimos_grupos = grupos;
+  limparSelPastas();
+  if (ult) { aposIdentificar(ult); msg(`${pastas.length - erros.length} pasta(s) na fila, uma por vez.`, 'ok'); }
+  if (erros.length) avisar('Algumas pastas não entraram', erros.map(esc).join('<br>'));
+}
+
 /* ---------- Botão direito numa pasta: abre a pasta e mostra o que dá para fazer com ela ---------- */
 const ehRaiz = c => C.raizes.some(r => mesma(r.caminho, c));
 $('arvore').addEventListener('contextmenu', async e => {
@@ -1494,6 +1554,16 @@ $('arvore').addEventListener('contextmenu', async e => {
   if (!no) return;
   e.preventDefault();
   const c = no.dataset.c, x = e.clientX, y = e.clientY;
+  if (selPastas.length > 1 && selPastas.some(s => mesma(s, c))) {  // várias pastas selecionadas: ação para todas
+    const m = $('menuPasta');
+    m.innerHTML = `<button type="button" data-acao="varias">🔍 Procurar nas ${selPastas.length} pastas…</button>`
+      + `<button type="button" data-acao="limpar_sel">✕ Desfazer a seleção</button>`;
+    m.hidden = false;
+    m.style.left = Math.min(x, innerWidth - m.offsetWidth - 8) + 'px';
+    m.style.top = Math.min(y, innerHeight - m.offsetHeight - 8) + 'px';
+    return;
+  }
+  limparSelPastas();
   if (!C.atual || !mesma(C.atual, c)) await abrirPasta(c);  // as ações valem para a pasta aberta
   const rodando = JOB && JOB.rodando, nf = E.identificada ? E.fotos_no_disco : (E.fotos_no_disco || 0);
   // Outra pasta rodando: esta entra na fila. Esta mesma rodando ou já na fila: não repete.
@@ -1532,6 +1602,8 @@ $('menuPasta').addEventListener('click', async e => {
   if (!b || b.disabled) return;
   $('menuPasta').hidden = true;
   const a = b.dataset.acao, c = E.pasta;
+  if (a === 'varias') { procurarNasPastas([...selPastas]); return; }
+  if (a === 'limpar_sel') { limparSelPastas(); return; }
   if (a === 'identificar') pedirIdentificacao();
   else if (a === 'recarregar') atualizarTela();
   else if (a === 'atualizar') atualizarPasta();
@@ -1856,15 +1928,16 @@ const SUBDIV = {
     ['Bryopsida', 'Musgos', '🌱'], ['Pinopsida', 'Coníferas', '🌲'], ['', 'Outras plantas', '🪴']],
   fungos: [['Agaricomycetes', 'Cogumelos e orelhas-de-pau', '🍄'], ['Lecanoromycetes', 'Liquens', '🪨'], ['', 'Outros fungos', '🍄']],
 };
+const divPorGrupo = () => revReino === 'animais' || revReino === 'coisas';  // divisão pelos grupos (Aves, Mamíferos... / Objetos, Cenas)
 const revGrupoItem = it => (it.situacao === 'confirmada' && it.decisao && it.decisao.grupo) || it.g || 'aves';
 const revClasseItem = it => ((it.situacao === 'confirmada' && it.decisao) || (it.sugestoes || [])[0] || {}).classe || '';
 function revSubItem(it) {  // chave da divisão a que o item pertence
-  if (revReino === 'animais') return revGrupoItem(it);
+  if (divPorGrupo()) return revGrupoItem(it);
   const l = SUBDIV[revReino] || [], c = revClasseItem(it);
   return (l.find(x => x[0] && x[0] === c) || l[l.length - 1] || [''])[0] || 'outros';
 }
 function revSubInfo(k) {  // [nome, ícone] da divisão
-  if (revReino === 'animais') return [GRUPO_NOME[k] || k, iconeGrupo(k)];
+  if (divPorGrupo()) return [GRUPO_NOME[k] || k, iconeGrupo(k)];
   const l = SUBDIV[revReino] || [], x = l.find(y => (y[0] || 'outros') === k);
   return x ? [x[1], x[2]] : [k, ''];
 }
@@ -1873,7 +1946,7 @@ function revClasses() {  // divisões presentes (fora os "Não identificados"), 
   if (revReino === 'pessoas') return [];
   const n = new Map();
   for (const it of (REV && REV.itens) || []) if (!it.naoid) { const g = revSubItem(it); n.set(g, (n.get(g) || 0) + 1); }
-  const ordem = revReino === 'animais' ? Object.keys(GRUPO_ICONE) : (SUBDIV[revReino] || []).map(x => x[0] || 'outros');
+  const ordem = divPorGrupo() ? Object.keys(GRUPO_ICONE) : (SUBDIV[revReino] || []).map(x => x[0] || 'outros');
   return [...n.entries()].sort((a, b) => ordem.indexOf(a[0]) - ordem.indexOf(b[0]));
 }
 let revReino = 'animais';  // aba de revisão aberta: Animais, Plantas ou Fungos (todas usam a mesma tela)
@@ -1929,7 +2002,7 @@ function trocarAba(a, reino) {
   if (a === aba && (a !== 'aves' || !reino || reino === revReino)) { recolherMenu(!lat.classList.contains('recolhida')); return; }  // clicar na aberta recolhe/abre
   if (a === 'aves' && reino && reino !== revReino) { revReino = reino; revVista = 'pend'; revSel.clear(); revTax = null; REV = null; }
   REV_VISTAS = ehPessoas() ? REV_VISTAS_PESSOAS : REV_VISTAS_SERES;
-  $('latAvesTit').textContent = { animais: 'ANIMAIS', plantas: 'PLANTAS', fungos: 'FUNGOS', pessoas: 'PESSOAS' }[revReino];
+  $('latAvesTit').textContent = { animais: 'ANIMAIS', plantas: 'PLANTAS', fungos: 'FUNGOS', pessoas: 'PESSOAS', coisas: 'COISAS' }[revReino];
   $('revLimiarCtl').hidden = revReino === 'pessoas';
   aba = a;
   recolherMenu(false);
@@ -1999,13 +2072,13 @@ function desenharArvAves() {
   const dicaEsp = e => e.cientifico && e.cientifico !== e.nome ? `${e.nome} (${e.cientifico})` : e.nome;
   // Animais: "Não identificados" em cima; depois as abas das classes; embaixo, o que é da classe escolhida
   const abasCl = classes.length ? `<div class="abas-classe">${classes.map(([g, n]) =>
-    `<button type="button" class="${g === revClasse ? 'on' : ''}" data-cl="${g}" title="${esc(revSubInfo(g)[0])}${revReino !== 'animais' && g !== 'outros' ? ` (${esc(g)})` : ''}: ${n} marcação(ões)">${revSubInfo(g)[1]} ${esc(revSubInfo(g)[0])}<span class="cont">${n}</span></button>`).join('')}</div>` : '';
+    `<button type="button" class="${g === revClasse ? 'on' : ''}" data-cl="${g}" title="${esc(revSubInfo(g)[0])}${!divPorGrupo() && g !== 'outros' ? ` (${esc(g)})` : ''}: ${n} marcação(ões)">${revSubInfo(g)[1]} ${esc(revSubInfo(g)[0])}<span class="cont">${n}</span></button>`).join('')}</div>` : '';
   const pes = ehPessoas();
   $('arvAves').innerHTML = (pes ? vistas.map(([k, v]) => no(k, v.t, c[k], v.d)).join('')
     : vistas.filter(([k]) => k === 'naoid').map(([k, v]) => no(k, v.t, c[k], v.d)).join('') + abasCl
     + vistas.filter(([k]) => k !== 'naoid').map(([k, v]) => no(k, v.t, c[k], v.d)).join(''))
     + `<div class="rot2">${pes ? `PESSOAS (${esp.length})` : `CONFIRMADAS (${esp.reduce((s, e) => s + e.n, 0)})`}</div>`
-    + (esp.length ? gruposEsp.map(([g, es]) => (revReino !== 'animais' && gruposEsp.length > 1 ? `<div class="rot3">${iconeGrupo(g)} ${esc(GRUPO_NOME[g] || g)}</div>` : '')
+    + (esp.length ? gruposEsp.map(([g, es]) => (!divPorGrupo() && gruposEsp.length > 1 ? `<div class="rot3">${iconeGrupo(g)} ${esc(GRUPO_NOME[g] || g)}</div>` : '')
         + es.map(e => no(e.k, e.nome, e.n, dicaEsp(e))).join('')).join('')
       : '<div class="sub" style="padding:4px 12px;font-size:12px">Nenhuma ainda.</div>');
   $('arvAves').querySelectorAll('.no').forEach(n => n.onclick = () => { revVista = n.dataset.v; revSel.clear(); revAncora = null; desenharArvAves(); desenharRevisao(); });
@@ -3852,6 +3925,7 @@ function painel() {
     }).join('');
     $('avesFoto').querySelectorAll('[data-ave]').forEach(b => b.onclick = () => trocarAve(+b.dataset.ave));
   }
+  desenharCoisas(modo === 'uma' ? f0 : null);
   const nPend = nAves > 1 && !f0.erro ? avesDe(f0).filter((_, i) => !decAve(f0, i + 1)).length : 0;
   $('btTodasAves').hidden = nPend < 2;
   if (nPend > 1) $('btTodasAves').textContent = `✓ Confirmar as ${nPend} ${soAves(f0) ? 'aves' : 'marcações'} desta foto`;
@@ -3982,7 +4056,7 @@ function baseNiveis() {
   const op = OPS.find(o => !o.fora && !o.nivel) || OPS.find(o => !o.nivel);
   const esc_ = escolha && !escolha.especial ? escolha : null;
   const e = esc_ && esc_.base ? esc_.base : esc_ && !esc_.nivel ? esc_ : op || esc_;
-  return e && e.cientifico ? e : null;
+  return e && e.cientifico && !COISAS_G.has(e.grupo) ? e : null;  // objetos e cenas: sem gênero, família...
 }
 function nivelDe(o, n) {
   const ave = !o.grupo || o.grupo === 'aves';
@@ -4227,6 +4301,53 @@ async function decidirOutraAve(status) {
   autoGravar([f.arquivo]);
   if (status === 'limpar') { mostrar(); msg(`Decisão da ave ${aveAtual} desfeita.`, 'ok'); return; }
   seguir(`Ave ${aveAtual}: ` + (status === 'confirmada' ? maiusc(corpo.nome) : rotuloStatus(status, aveAtual).toLowerCase()) + '.');
+}
+
+/* Objetos e cena da foto (módulos Objetos e Cenas): não são marcações; a tela só informa o que existe na
+   foto. ✓ = vai para as tags (Coisas|…, Cenas|…); ✗ = descartado; clicar de novo desfaz. */
+function desenharCoisas(f) {
+  const its = (f && f.coisas) || [];
+  $('blocoCoisas').hidden = !its.length;
+  if (!its.length) { $('coisasFoto').innerHTML = ''; return; }
+  const decs = f.coisas_dec || {};
+  const ord = [...its.filter(x => x.grupo !== 'cenas'), ...its.filter(x => x.grupo === 'cenas')];
+  $('coisasFoto').innerHTML = ord.map(x => {
+    const d = decs[x.id], s = (x.sugestoes || [])[0] || {};
+    const nome = d && d.status === 'confirmada' ? d.nome : s.nome || '?';
+    const cls = d ? (d.status === 'confirmada' ? ' conf' : ' rej') : '';
+    const dica = `${x.grupo === 'cenas' ? 'Cena' : 'Objeto'}: ${maiusc(nome)}${s.classe ? ` (${s.classe})` : ''}${s.score != null && !d ? ` · ${pct(s.score)}` : ''}`;
+    return `<span class="coisa-it${cls}" data-coisa="${esc(x.id)}" title="${esc(dica)}">${x.grupo === 'cenas' ? '<span class="cena">Cena:</span>' : ''}<span class="nm">${esc(maiusc(nome))}</span>`
+      + `<button type="button" class="c-ok" data-st="confirmada" title="${d && d.status === 'confirmada' ? 'Desfazer' : 'Confirmar: vai para as tags'}">✓</button>`
+      + `<button type="button" class="c-rej" data-st="rejeitada" title="${d && d.status === 'rejeitada' ? 'Desfazer' : 'Não está na foto'}">✗</button></span>`;
+  }).join('');
+  $('coisasFoto').querySelectorAll('.coisa-it').forEach(el => {
+    const x = its.find(y => y.id === el.dataset.coisa);
+    el.onmouseenter = () => mostrarCaixaCoisa(x);
+    el.onmouseleave = () => mostrarCaixaCoisa(null);
+    el.querySelectorAll('button').forEach(b => b.onclick = () => {
+      const d = (f.coisas_dec || {})[x.id];
+      decidirCoisa(f, x.id, d && d.status === b.dataset.st ? 'limpar' : b.dataset.st);
+    });
+  });
+}
+function mostrarCaixaCoisa(x) {
+  const velho = $('caixaCoisa');
+  if (velho) velho.remove();
+  if (!x || !x.caixa || modo !== 'uma' || !$('previa').naturalWidth) return;
+  const q = $('quadro').getBoundingClientRect(), r = $('previa').getBoundingClientRect(), [x1, y1, x2, y2] = x.caixa;
+  const el = document.createElement('div');
+  el.id = 'caixaCoisa';
+  el.style.cssText = `left:${r.left - q.left + x1 * r.width}px;top:${r.top - q.top + y1 * r.height}px;width:${(x2 - x1) * r.width}px;height:${(y2 - y1) * r.height}px`;
+  $('quadro').appendChild(el);
+}
+async function decidirCoisa(f, id, status) {
+  const r = await api('/api/coisa_decidir', { arquivo: f.arquivo, id, status });
+  if (!r.ok) { msg(r.erro || 'Erro', 'erro'); return; }
+  f.coisas_dec = r.coisas_dec;
+  E.pendentes_gravar = r.pendentes_gravar;
+  autoGravar([f.arquivo]);
+  if (E.fotos[atual] === f) desenharCoisas(f);
+  agendarTags();
 }
 
 /* Ignorar = tirar a marcação (o quadrado some; botão direito na foto traz de volta).

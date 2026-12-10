@@ -7,6 +7,7 @@ dados/
 dados_grupos/
 dados_estrelas/
 dados_rostos/
+dados_coisas/
 # Instalador montado e o que ele baixa/gera ao instalar
 build/
 python/
