@@ -172,6 +172,7 @@ footer.recolhida .mini,footer.recolhida .legenda{display:none}
 .no{display:flex;align-items:center;gap:4px;padding:5px 6px;border-radius:6px;cursor:pointer;font-size:13px;white-space:nowrap}
 .no:hover{background:var(--card)}
 .no.ativo{background:var(--verde-bg)}
+.no.msel{background:var(--azul-bg);outline:1px solid var(--azul)}
 .no.off{opacity:.5;font-style:italic}
 .no.raiz{font-weight:500;margin-top:6px}
 .no .seta{width:16px;flex-shrink:0;color:var(--sub);background:none;border:0;padding:0;font-size:11px}
@@ -1449,6 +1450,7 @@ function desenharArvore() {
   if ($('buscaPasta').value.trim().length >= 2) return;  // mostrando os resultados da busca
   $('arvore').innerHTML = C.raizes.length ? C.raizes.map(r => htmlNo(r, true)).join('')
     : '<p class="ajuda" style="padding:6px">Nenhuma pasta ainda. Clique em “+ Adicionar pasta” e escolha a pasta das suas fotos.</p>';
+  if (selPastas.length) pintarSelPastas();
 }
 async function alternar(c) {
   if (abertos.has(c)) abertos.delete(c);
@@ -1485,6 +1487,9 @@ $('arvore').addEventListener('click', async e => {
   const c = no.dataset.c;
   if (no.dataset.off) { reconectarDisco(c, no.dataset.achado); return; }
   if (e.target.closest('[data-seta]')) { alternar(c); return; }
+  // Ctrl/Shift + clique: seleciona várias pastas (botão direito numa delas = ação para todas)
+  if ((e.ctrlKey || e.shiftKey) && !no.dataset.busca) { selecionarPastas(no, e.shiftKey); return; }
+  limparSelPastas();
   if (e.target.closest('[data-sub]')) {  // liga/desliga "Incluir subpastas" desta pasta e abre
     comSub.has(c) ? comSub.delete(c) : comSub.add(c);
     salvarLS('bemtevi.comSub', [...comSub]);
@@ -1495,6 +1500,45 @@ $('arvore').addEventListener('click', async e => {
   abrirPasta(c);
 });
 
+/* ---------- Várias pastas selecionadas (Ctrl/Shift + clique no menu) ---------- */
+var selPastas = [], ultPasta = null;  // var: desenharArvore pode rodar antes desta linha
+function pintarSelPastas() {
+  document.querySelectorAll('#arvore .no').forEach(n => n.classList.toggle('msel', selPastas.some(c => mesma(c, n.dataset.c))));
+}
+function limparSelPastas() { if (selPastas.length) { selPastas = []; pintarSelPastas(); } }
+function selecionarPastas(no, faixa) {
+  const nos = [...document.querySelectorAll('#arvore .no:not([data-off])')].filter(n => !n.dataset.busca);
+  if (!selPastas.length && C.atual) selPastas = [C.atual];  // a pasta aberta entra junto
+  const c = no.dataset.c;
+  if (faixa && ultPasta) {
+    const a = nos.findIndex(n => mesma(n.dataset.c, ultPasta)), b = nos.findIndex(n => n === no);
+    if (a >= 0 && b >= 0) for (const n of nos.slice(Math.min(a, b), Math.max(a, b) + 1)) if (!selPastas.some(x => mesma(x, n.dataset.c))) selPastas.push(n.dataset.c);
+  } else {
+    const i = selPastas.findIndex(x => mesma(x, c));
+    i >= 0 ? selPastas.splice(i, 1) : selPastas.push(c);
+  }
+  ultPasta = c;
+  pintarSelPastas();
+}
+async function procurarNasPastas(pastas) {
+  const html = `<div class="ajuda" style="margin:0 0 8px">${pastas.map(c => esc(nomeDe(c))).join(' · ')}</div>
+    <div class="ajuda" style="margin:0 0 10px">Pasta já identificada: procura só os grupos marcados que ainda não foram procurados nela (o que já foi feito fica). Pasta nova: identifica tudo, com o local dela (ou o herdado). Uma pasta por vez, na fila.</div>` + seletorGrupos('pv');
+  const resp = perguntar(`Procurar em ${pastas.length} pastas`, html, 'Pôr na fila');
+  if (!await resp) return;
+  const grupos = lerGrupos('pv');
+  if (grupos && !grupos.length) { avisar('Nada marcado', 'Marque pelo menos um grupo em “O que procurar”.'); return; }
+  const erros = [];
+  let ult = null;
+  for (const c of pastas) {
+    const r = await api('/api/identificar', { caminho: c, grupos, varias: true });
+    if (r.ok) ult = r; else erros.push(`${nomeDe(c)}: ${r.erro || 'erro'}`);
+  }
+  if (grupos) C.ultimos_grupos = grupos;
+  limparSelPastas();
+  if (ult) { aposIdentificar(ult); msg(`${pastas.length - erros.length} pasta(s) na fila, uma por vez.`, 'ok'); }
+  if (erros.length) avisar('Algumas pastas não entraram', erros.map(esc).join('<br>'));
+}
+
 /* ---------- Botão direito numa pasta: abre a pasta e mostra o que dá para fazer com ela ---------- */
 const ehRaiz = c => C.raizes.some(r => mesma(r.caminho, c));
 $('arvore').addEventListener('contextmenu', async e => {
@@ -1502,6 +1546,16 @@ $('arvore').addEventListener('contextmenu', async e => {
   if (!no) return;
   e.preventDefault();
   const c = no.dataset.c, x = e.clientX, y = e.clientY;
+  if (selPastas.length > 1 && selPastas.some(s => mesma(s, c))) {  // várias pastas selecionadas: ação para todas
+    const m = $('menuPasta');
+    m.innerHTML = `<button type="button" data-acao="varias">🔍 Procurar nas ${selPastas.length} pastas…</button>`
+      + `<button type="button" data-acao="limpar_sel">✕ Desfazer a seleção</button>`;
+    m.hidden = false;
+    m.style.left = Math.min(x, innerWidth - m.offsetWidth - 8) + 'px';
+    m.style.top = Math.min(y, innerHeight - m.offsetHeight - 8) + 'px';
+    return;
+  }
+  limparSelPastas();
   if (!C.atual || !mesma(C.atual, c)) await abrirPasta(c);  // as ações valem para a pasta aberta
   const rodando = JOB && JOB.rodando, nf = E.identificada ? E.fotos_no_disco : (E.fotos_no_disco || 0);
   // Outra pasta rodando: esta entra na fila. Esta mesma rodando ou já na fila: não repete.
@@ -1540,6 +1594,8 @@ $('menuPasta').addEventListener('click', async e => {
   if (!b || b.disabled) return;
   $('menuPasta').hidden = true;
   const a = b.dataset.acao, c = E.pasta;
+  if (a === 'varias') { procurarNasPastas([...selPastas]); return; }
+  if (a === 'limpar_sel') { limparSelPastas(); return; }
   if (a === 'identificar') pedirIdentificacao();
   else if (a === 'recarregar') atualizarTela();
   else if (a === 'atualizar') atualizarPasta();

@@ -2611,6 +2611,11 @@ class Catalogo:
         pasta = catalogo.normalizar(d.get("caminho") or "")
         if not os.path.isdir(pasta):
             return {"ok": False, "erro": catalogo.erro_pasta(pasta)}
+        if d.get("varias"):  # várias pastas selecionadas no menu: já identificada = só os grupos novos
+            if (catalogo.pasta_dados(pasta) / "resultados.json").exists():
+                d = dict(d, acrescentar=True, subpastas=False)
+            elif not catalogo.fotos_da_pasta(pasta):
+                d = dict(d, subpastas=True)  # pasta só de subpastas: as subpastas não identificadas
         if d.get("subpastas") and not d.get("so") and not d.get("novas") and not d.get("acrescentar"):
             subs = self.subpastas_a_identificar(pasta)
             r = {"ok": True}
