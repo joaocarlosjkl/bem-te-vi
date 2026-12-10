@@ -143,6 +143,9 @@ VESTIGIOS = {"feather": "pena", "footprint": "pegada", "spider web": "teia de ar
              "egg": "ovo", "fossil": "fóssil", "skeleton": "esqueleto", "antler": "chifre"}
 for _r, _pt in VESTIGIOS.items():
     ROTULOS[_r] = (_pt, "Natureza")
+# Vistos nos testes, sem tradução antes
+ROTULOS.update({"harbor": ("porto", "Construções"), "log": ("lenha", "Natureza"), "wood": ("madeira", "Natureza"),
+                "driftwood": ("madeira", "Natureza"), "plywood": ("compensado", "Outros objetos")})
 _FORA = None
 
 
@@ -233,11 +236,17 @@ def sugerir_objeto(rec, rotulo: str, conf: float, top: int = 3) -> list[dict]:
 
 
 def sugerir_cena(img, top: int = 3) -> list[dict]:
+    """Cenas mais prováveis, sem as que os outros módulos cuidam (bicho, planta, objeto, retrato): numa foto
+    de estrada com um bicho, "Animal" ganhava e a estrada sumia."""
     p = _probs(img, "cenas")
     out = []
-    for i in p.argsort(descending=True)[:top].tolist():
+    for i in p.argsort(descending=True).tolist():
         cat, nome = CENAS[i][0].split("|")
+        if cat in CENA_SEM_MARCA or nome in CENA_SEM_MARCA:
+            continue
         out.append(_item("cenas", nome, cat, p[i], CENAS[i][1]))
+        if len(out) == top:
+            break
     return out
 
 
@@ -295,9 +304,11 @@ def marcacoes(det, img, grupos: list[str], ocupadas: list, top: int = 3) -> list
         menor = img.copy()
         menor.thumbnail((800, 800))
         sug = sugerir_cena(menor, top)
-        if sug and sug[0]["score"] >= MIN_CENA and sug[0]["classe"] not in CENA_SEM_MARCA:
-            out.append({"rec": menor, "conf": None, "caixa": (0, 0, img.width, img.height), "rot": None,
-                        "grupo": "cenas", "sugestoes": sug})
+        # até 2 cenas (fogueira E cabana; estrada E chuva...): cada uma com as outras como alternativa
+        for k, s in enumerate(sug[:2]):
+            if s["score"] >= MIN_CENA:
+                out.append({"rec": menor, "conf": None, "caixa": (0, 0, img.width, img.height), "rot": None,
+                            "grupo": "cenas", "sugestoes": [s] + [x for j, x in enumerate(sug) if j != k]})
     return out
 
 
@@ -308,7 +319,7 @@ def registros(marcas: list[dict], largura: int, altura: int) -> list[dict]:
     for m in marcas:
         cx = m["caixa"]
         if m["grupo"] == "cenas":
-            id_, caixa = "c1", None
+            id_, caixa = f"c{sum(1 for x in out if x['grupo'] == 'cenas') + 1}", None
         else:
             n += 1
             id_ = f"o{n}"
