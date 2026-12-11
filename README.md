@@ -9,7 +9,7 @@ Você só confirma: um clique (ou `Enter`) por foto, ou uma sequência inteira d
 
 > **Versão 2 Beta (de teste).** Instala ao lado da versão 1, com catálogo próprio, e traz:
 > outros grupos além das aves (mamíferos, répteis, anfíbios, peixes, insetos, aracnídeos, plantas,
-> fungos), como módulos que você adiciona em ⚙ Configurações; estrelas automáticas pela beleza
+> fungos), como módulos escolhidos na instalação ou adicionados depois em ⚙ Configurações; estrelas automáticas pela beleza
 > da foto (módulo em ⚙; botão direito na pasta → Classificar); e a espécie gravada pelo Bem-te-vi volta
 > confirmada quando a pasta é aberta de novo. As duas versões gravam nos mesmos `.xmp`:
 > para testar, use pastas de teste ou uma cópia das fotos.
@@ -101,8 +101,8 @@ como estão). Funciona a partir da 0.9.1; antes disso, instale a versão nova po
   o bloco 📝 Metadados no fim da aba Classificação. Seu nome como autor padrão: ⚙ Configurações.
 - **Sequências**: fotos seguidas da mesma ave (até 20 s entre uma e outra e recortes
   parecidos) formam uma sequência; a sugestão usa todas juntas e `Shift+Enter` confirma todas.
-- **Confirmar todas as pendentes** (botão direito na pasta): cada foto com a espécie que aparece
-  escolhida nela; antes, um resumo (ex.: 12 × Pássaro-preto) pede confirmação.
+- **Confirmar um grupo inteiro** (abas da esquerda, ex.: Animais): o botão ✓ ao lado do nome do
+  grupo (ex.: Lavadeira-mascarada, 61 itens) confirma todos de uma vez, depois de perguntar.
 - **Várias aves na mesma foto**: até 10 aves por foto, cada uma com a sua espécie. Botão direito
   na foto: "Identificar de novo esta foto" (mais sensível; com várias fotos selecionadas na grade, "Identificar de novo N fotos") ou "Incluir marcação" (arraste um quadrado sobre a ave);
   sobre um quadrado: "Apagar marcação". "✓ Confirmar as N aves desta foto" (no painel) confirma

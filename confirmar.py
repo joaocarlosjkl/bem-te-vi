@@ -391,6 +391,60 @@ def modulos_extras() -> list[dict]:
         dict(r, chave=k, instalado=k in redes.ligados(), sem_download=True) for k, r in redes.REDES.items()]
 
 
+TAM_DOWNLOAD = {"estrelas": 1_718_000_000, "coisas": 1_537_000_000, "yoloe": 74_300_000}
+
+
+def preparar_modulo(g: str, medir=None, passo=None, tamanhos=None) -> None:
+    """Baixa os dados de um módulo. Usada por ⚙ Adicionar módulo e pela instalação (preparar.py).
+    medir(caminhos, total, texto) = progresso pelo tamanho do que chegou; passo(texto, a, b) -> f(fração)."""
+    from grupos import GRUPOS
+
+    medir = medir or (lambda *a: None)
+    passo = passo or (lambda *a: (lambda f: None))
+    tamanhos = tamanhos or TAM_DOWNLOAD
+
+    def baixar_yoloe():
+        if (AQUI / "yoloe-11l-seg-pf.pt").exists():  # detector dos outros grupos (uma vez só)
+            return
+        import urllib.request
+
+        tmp = AQUI / "yoloe-11l-seg-pf.pt.parcial"
+        tmp.unlink(missing_ok=True)
+        medir([tmp], tamanhos["yoloe"], "Baixando o detector")
+        urllib.request.urlretrieve(
+            "https://github.com/ultralytics/assets/releases/download/v8.4.0/yoloe-11l-seg-pf.pt", tmp)
+        tmp.replace(AQUI / "yoloe-11l-seg-pf.pt")
+
+    if g == "estrelas":  # Estrelas automáticas: o modelo de beleza da foto
+        import classificar
+
+        medir([classificar.PASTA_BELEZA], tamanhos["estrelas"], "Baixando o modelo")
+        classificar.preparar_beleza()
+        return
+    if GRUPOS[g].get("pessoa"):  # Pessoas: só os dois modelos de rosto (~37 MB)
+        import rostos
+
+        passo("Baixando os modelos de rosto")
+        rostos.preparar()
+        return
+    if GRUPOS[g].get("coisa"):  # Objetos e Cenas: o SigLIP 2 (+ o detector, nos objetos)
+        import coisas
+
+        if not coisas.modelo_baixado():
+            medir([coisas.PASTA_DADOS], tamanhos["coisas"], "Baixando o modelo")
+        coisas.preparar()
+        if g == "objetos":
+            baixar_yoloe()
+        return
+    import bioclip_grupos
+
+    bioclip_grupos.preparar(g, progresso=passo("Baixando as espécies do grupo", 0.0, 0.5))
+    import regioes  # listas do Brasil e dos estados + nomes em português
+
+    regioes.preparar(g, progresso=passo("Baixando as listas dos estados", 0.5, 1.0))
+    baixar_yoloe()
+
+
 def modulos_instalados() -> set[str]:
     return {m["chave"] for m in modulos() if m["instalado"]}
 
@@ -2906,95 +2960,138 @@ class Catalogo:
                     self._fechar_residente()
 
     # ---- Módulos (grupos de seres vivos): ⚙ Configurações > Adicionar módulo ----
-    MODULO = {"rodando": None, "erro": None, "feitos": [], "fila": []}
+    MODULO = {"rodando": None, "erro": None, "erros": {}, "feitos": [], "fila": [], "progresso": None, "medir": None}
     TRAVA_MODULO = threading.Lock()
+    TENTATIVAS_MODULO = 3      # sem internet: tenta de novo sozinho
+    ESPERA_MODULO = 30         # segundos entre as tentativas
+    # Tamanho de cada download grande (para a barra de progresso: medida pelo que já chegou na pasta)
+    TAM_MODULO = TAM_DOWNLOAD
+
+    @staticmethod
+    def _tamanho(caminho: Path) -> int:
+        if caminho.is_file():
+            return caminho.stat().st_size
+        tot = 0
+        for raiz, _, arqs in os.walk(caminho):
+            for a in arqs:
+                try:
+                    tot += os.path.getsize(os.path.join(raiz, a))
+                except OSError:
+                    pass
+        return tot
+
+    def _progresso_modulo(self):
+        """{"texto", "pct"} do módulo que está baixando (pct = None quando não dá para medir)."""
+        M = self.MODULO
+        pr = dict(M["progresso"] or {})
+        med = M["medir"]
+        if med:
+            caminhos, base, total = med
+            feito = sum(self._tamanho(c) for c in caminhos if c.exists()) - base
+            pr["pct"] = max(0.0, min(0.99, feito / total))
+            pr["mb"] = f"{max(0, feito) / 1e6:,.0f} de {total / 1e6:,.0f} MB".replace(",", ".")
+        return pr or None
+
+    @staticmethod
+    def _erro_simples(e: Exception) -> tuple[str, bool]:
+        """(mensagem para a pessoa, é falta de internet?)"""
+        txt = str(e)
+        rede = any(s in txt.lower() for s in ("connection", "internet", "hub", "timed out", "timeout", "urlopen",
+                                                "getaddrinfo", "failed to download", "temporary failure", "10060",
+                                                "10054", "11001", "remote end closed", "max retries", "ssl"))
+        rede = rede or isinstance(e, (OSError, TimeoutError)) and not isinstance(e, (FileNotFoundError, PermissionError))
+        if rede:
+            return "sem conexão com a internet (ou o site não respondeu). Confira a internet e clique em Tentar de novo.", True
+        return txt, False
 
     def modulo(self, d: dict):
         """Baixa/prepara os dados de um grupo (vetores do modelo + detector), em segundo plano.
         Pedir outro enquanto um baixa = entra na fila (um por vez, na ordem). {"acao": "tirar"} tira da fila.
-        {"acao": "estado"} só devolve a situação."""
+        {"acao": "estado"} só devolve a situação. Sem internet: tenta de novo sozinho (3 vezes)."""
         M = self.MODULO
         estado = lambda: {"ok": True, "rodando": M["rodando"], "fila": list(M["fila"]), "erro": M["erro"],
+                          "erros": dict(M["erros"]), "progresso": self._progresso_modulo() if M["rodando"] else None,
                           "feitos": len(M["feitos"]), "modulos": modulos(), "extras": modulos_extras()}
         acao = d.get("acao")
-        if acao not in ("adicionar", "tirar"):
+        if acao not in ("adicionar", "tirar", "todos"):
             return estado()
         from grupos import GRUPOS
 
-        g = d.get("chave")
         extras = {m["chave"]: m for m in modulos_extras()}
-        if (g not in GRUPOS and g not in extras) or g == "aves":
-            return {"ok": False, "erro": "módulo desconhecido"}
+        if acao == "todos":  # "Instalar todos" = só os grupos de seres vivos (Espécies)
+            chaves = [m["chave"] for m in modulos() if not m["instalado"]
+                      and not GRUPOS[m["chave"]].get("pessoa") and not GRUPOS[m["chave"]].get("coisa")]
+        else:
+            chaves = [d.get("chave")]
+        for g in chaves:
+            if (g not in GRUPOS and g not in extras) or g == "aves":
+                return {"ok": False, "erro": "módulo desconhecido"}
+        comecar = None
         with self.TRAVA_MODULO:
-            if acao == "tirar":
-                if g in M["fila"]:
-                    M["fila"].remove(g)
-                return estado()
-            if g == M["rodando"] or g in M["fila"]:
-                return estado()
-            if extras.get(g, {}).get("sem_download"):  # redes (WikiAves...): nada a baixar, só liga
-                import redes
+            for g in chaves:
+                if acao == "tirar":
+                    if g in M["fila"]:
+                        M["fila"].remove(g)
+                    continue
+                if g == M["rodando"] or g in M["fila"]:
+                    continue
+                M["erros"].pop(g, None)
+                if extras.get(g, {}).get("sem_download"):  # redes (WikiAves...): nada a baixar, só liga
+                    import redes
 
-                redes.ligar(g)
-                M["feitos"].append(g)
-                return estado()
-            if M["rodando"]:
-                M["fila"].append(g)
-                return estado()
-            M.update(rodando=g, erro=None)
+                    redes.ligar(g)
+                    M["feitos"].append(g)
+                    continue
+                if M["rodando"] or comecar:
+                    M["fila"].append(g)
+                    continue
+                comecar = g
+                M.update(rodando=g, erro=None, progresso={"texto": "Começando…"}, medir=None)
+        if not comecar:
+            return estado()
+
+        def internet_liberada():
+            # O "sem internet" da identificação nunca vale para os downloads (era o defeito de 10/12)
+            for k in ("HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE"):
+                os.environ.pop(k, None)
+            hc = sys.modules.get("huggingface_hub.constants")
+            if hc is not None:
+                hc.HF_HUB_OFFLINE = False
+
+        def medir(caminhos: list, total: int, texto: str):
+            M["medir"] = (caminhos, sum(self._tamanho(c) for c in caminhos if c.exists()), total)
+            M["progresso"] = {"texto": texto}
+
+        def passo(texto: str, a: float = 0.0, b: float = 1.0):
+            """Progresso por etapas (fração 0–1 dentro de [a, b])."""
+            M["medir"] = None
+            M["progresso"] = {"texto": texto, "pct": a}
+            return lambda f: M.__setitem__("progresso", {"texto": texto, "pct": a + (b - a) * max(0.0, min(1.0, f))})
+
+        def preparar_uma_vez(g):
+            internet_liberada()
+            preparar_modulo(g, medir, passo, self.TAM_MODULO)
 
         def preparar(g):
-            if g in extras:  # Estrelas automáticas: o modelo de beleza da foto
+            nome = extras[g]["nome"] if g in extras else GRUPOS[g]["nome"]
+            for tentativa in range(1, self.TENTATIVAS_MODULO + 1):
                 try:
-                    import classificar
-
-                    classificar.preparar_beleza()
+                    preparar_uma_vez(g)
                     M["feitos"].append(g)
+                    return
                 except Exception as e:
-                    M["erro"] = f"{extras[g]['nome']}: {e}"
-                return
-            if GRUPOS[g].get("pessoa"):  # Pessoas: só os dois modelos de rosto (~37 MB)
-                try:
-                    import rostos
-
-                    rostos.preparar()
-                    M["feitos"].append(g)
-                except Exception as e:
-                    M["erro"] = f"{GRUPOS[g]['nome']}: {e}"
-                return
-            if GRUPOS[g].get("coisa"):  # Objetos e Cenas: o SigLIP 2 (+ o detector, nos objetos)
-                try:
-                    import coisas
-
-                    coisas.preparar()
-                    if g == "objetos" and not (AQUI / "yoloe-11l-seg-pf.pt").exists():
-                        import urllib.request
-
-                        tmp = AQUI / "yoloe-11l-seg-pf.pt.parcial"
-                        urllib.request.urlretrieve(
-                            "https://github.com/ultralytics/assets/releases/download/v8.4.0/yoloe-11l-seg-pf.pt", tmp)
-                        tmp.replace(AQUI / "yoloe-11l-seg-pf.pt")
-                    M["feitos"].append(g)
-                except Exception as e:
-                    M["erro"] = f"{GRUPOS[g]['nome']}: {e}"
-                return
-            try:
-                import bioclip_grupos
-
-                bioclip_grupos.preparar(g)
-                import regioes  # lista do Brasil do grupo (as dos estados vêm quando forem usadas)
-
-                regioes.preparar(g)
-                if not (AQUI / "yoloe-11l-seg-pf.pt").exists():  # detector dos outros grupos (uma vez só)
-                    import urllib.request
-
-                    tmp = AQUI / "yoloe-11l-seg-pf.pt.parcial"
-                    urllib.request.urlretrieve(
-                        "https://github.com/ultralytics/assets/releases/download/v8.4.0/yoloe-11l-seg-pf.pt", tmp)
-                    tmp.replace(AQUI / "yoloe-11l-seg-pf.pt")
-                M["feitos"].append(g)
-            except Exception as e:
-                M["erro"] = f"{GRUPOS[g]['nome']}: {e}"
+                    print(f"Módulo {g}: tentativa {tentativa}: {e}", flush=True)  # detalhe técnico só no log
+                    texto, rede = self._erro_simples(e)
+                    if rede and tentativa < self.TENTATIVAS_MODULO:
+                        for s in range(self.ESPERA_MODULO, 0, -1):
+                            M["medir"] = None
+                            M["progresso"] = {"texto": f"Sem conexão. Tento de novo em {s} s "
+                                                       f"(tentativa {tentativa + 1} de {self.TENTATIVAS_MODULO})"}
+                            time.sleep(1)
+                        continue
+                    M["erro"] = f"{nome}: {texto}"
+                    M["erros"][g] = texto
+                    return
 
         def rodar_fila():
             g = M["rodando"]
@@ -3002,7 +3099,7 @@ class Catalogo:
                 preparar(g)
                 with self.TRAVA_MODULO:
                     g = M["fila"].pop(0) if M["fila"] else None
-                    M["rodando"] = g
+                    M.update(rodando=g, progresso={"texto": "Começando…"} if g else None, medir=None)
 
         threading.Thread(target=rodar_fila, daemon=True).start()
         return estado()

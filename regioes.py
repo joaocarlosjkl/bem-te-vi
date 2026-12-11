@@ -458,14 +458,16 @@ def completar_nomes(obj) -> None:
             completar_nomes(v)
 
 
-def preparar(grupo: str) -> None:
+def preparar(grupo: str, progresso=None) -> None:
     """Ao instalar o módulo: deixa prontas as listas do Brasil e de TODOS os estados (para identificar
     sem internet depois) e os nomes em português. Lista que não baixar agora é baixada quando for usada."""
     if tem_lista(grupo):
         lista(grupo, None)
         _CACHE.pop("nomes", None)
     if grupo in CHAVES_GBIF:
-        for uf in UF_GADM:
+        for i, uf in enumerate(UF_GADM):
+            if progresso:
+                progresso(i / len(UF_GADM))
             if not _arq_gbif(grupo, uf).exists():
                 try:
                     _baixar_gbif(grupo, uf)

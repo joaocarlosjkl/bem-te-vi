@@ -28,6 +28,9 @@ OutputBaseFilename=Bem-te-vi-2-beta-instalador
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
+; Janela maior: a licença completa (abaixo do resumo) ficava numa caixa apertada demais para ler
+WizardSizePercent=140,150
+WizardResizable=yes
 SetupIconFile=..\bem-te-vi.ico
 UninstallDisplayIcon={app}\bem-te-vi.ico
 ArchitecturesAllowed=x64compatible
@@ -57,6 +60,73 @@ Filename: "{app}\python\python.exe"; Parameters: """{app}\preparar.py"""; Workin
 Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\janela.pyw"""; WorkingDir: "{app}"; Description: "Abrir o Bem-te-vi 2 (Beta)"; Flags: postinstall nowait skipifsilent
 
 [Code]
+var
+  PaginaModulos: TWizardPage;
+  ListaModulos: TNewCheckListBox;
+
+// Módulos (o que o programa identifica além das aves). Chaves iguais às do programa (grupos.py / confirmar.py).
+const
+  NMOD = 13;
+
+function ChaveModulo(i: Integer): String;
+begin
+  case i of
+    1: Result := 'mamiferos';   2: Result := 'repteis';   3: Result := 'anfibios';
+    4: Result := 'peixes';      5: Result := 'insetos';   6: Result := 'aracnideos';
+    7: Result := 'invertebrados'; 8: Result := 'plantas'; 9: Result := 'fungos';
+    10: Result := 'pessoas';    11: Result := 'objetos';  12: Result := 'cenas';
+    13: Result := 'estrelas';
+  else Result := '';
+  end;
+end;
+
+procedure CriarPaginaModulos();
+begin
+  PaginaModulos := CreateCustomPage(wpSelectDir, 'Módulos',
+    'Escolha o que o Bem-te-vi vai saber identificar, além das aves (que vêm sempre). Os marcados já ficam prontos para usar. Dá para adicionar outros depois, em ⚙ Configurações > Identificação.');
+  ListaModulos := TNewCheckListBox.Create(PaginaModulos);
+  ListaModulos.Parent := PaginaModulos.Surface;
+  ListaModulos.Left := 0;
+  ListaModulos.Top := 0;
+  ListaModulos.Width := PaginaModulos.SurfaceWidth;
+  ListaModulos.Height := PaginaModulos.SurfaceHeight;
+  // índice 0 = "todos os seres vivos" (marcar marca os de baixo); 1..9 dentro dele
+  ListaModulos.AddCheckBox('Todos os seres vivos', '', 0, False, True, True, True, nil);
+  ListaModulos.AddCheckBox('Mamíferos', '10 MB', 1, False, True, False, True, nil);
+  ListaModulos.AddCheckBox('Répteis', '14 MB', 1, False, True, False, True, nil);
+  ListaModulos.AddCheckBox('Anfíbios', '9 MB', 1, False, True, False, True, nil);
+  ListaModulos.AddCheckBox('Peixes', '36 MB', 1, False, True, False, True, nil);
+  ListaModulos.AddCheckBox('Insetos', '410 MB', 1, False, True, False, True, nil);
+  ListaModulos.AddCheckBox('Aracnídeos', '25 MB', 1, False, True, False, True, nil);
+  ListaModulos.AddCheckBox('Outros invertebrados', '130 MB', 1, False, True, False, True, nil);
+  ListaModulos.AddCheckBox('Plantas', '540 MB', 1, False, True, False, True, nil);
+  ListaModulos.AddCheckBox('Fungos', '80 MB', 1, False, True, False, True, nil);
+  ListaModulos.AddCheckBox('Pessoas (rostos)', '37 MB', 0, False, True, False, True, nil);
+  ListaModulos.AddCheckBox('Objetos', '1,6 GB', 0, False, True, False, True, nil);
+  ListaModulos.AddCheckBox('Cenas', '1,5 GB (o mesmo de Objetos)', 0, False, True, False, True, nil);
+  ListaModulos.AddCheckBox('Estrelas automáticas', '1,7 GB', 0, False, True, False, True, nil);
+end;
+
+// Antes de copiar os arquivos: grava os escolhidos em modulos.txt (o preparar.py baixa depois)
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  i: Integer;
+  Txt: String;
+begin
+  if CurStep = ssInstall then
+  begin
+    Txt := '';
+    for i := 1 to NMOD do
+      if ListaModulos.Checked[i] then
+        Txt := Txt + ChaveModulo(i) + #13#10;
+    ForceDirectories(ExpandConstant('{app}'));
+    if Txt = '' then
+      DeleteFile(ExpandConstant('{app}\modulos.txt'))
+    else
+      SaveStringToFile(ExpandConstant('{app}\modulos.txt'), Txt, False);
+  end;
+end;
+
 // Tela de aceite: resumo em português bem visível; a licença completa fica logo abaixo.
 procedure InitializeWizard();
 var
@@ -98,6 +168,9 @@ begin
 
   WizardForm.LicenseMemo.Top := Resumo.Top + Resumo.Height + ScaleY(10);
   WizardForm.LicenseMemo.Height := Fim - WizardForm.LicenseMemo.Top;
+  WizardForm.LicenseMemo.Anchors := [akLeft, akTop, akRight, akBottom];
+  Resumo.Anchors := [akLeft, akTop, akRight];
+  CriarPaginaModulos();
 end;
 
 // O PyTorch tem arquivos com caminho comprido; o Windows (sem "caminhos longos") para em 260 letras.
@@ -126,3 +199,4 @@ Type: filesandordirs; Name: "{app}\dados_estrelas"
 Type: filesandordirs; Name: "{app}\dados_rostos"
 Type: filesandordirs; Name: "{app}\dados_coisas"
 Type: files; Name: "{app}\instalado.ok"
+Type: files; Name: "{app}\modulos.txt"

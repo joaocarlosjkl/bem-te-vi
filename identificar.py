@@ -44,7 +44,9 @@ def _modelo_ja_baixado() -> bool:
 
 # Modelo já baixado: funciona sem internet e não perde tempo conferindo versão no site do modelo.
 # Tem que vir antes de qualquer import do huggingface (ele lê isso ao ser importado).
-if _modelo_ja_baixado():
+# SÓ quando este arquivo é o programa rodando (a identificação): importado pelo programa principal, isso
+# deixava o programa todo "sem internet" e o download dos módulos (Objetos, Cenas, Estrelas) falhava.
+if __name__ == "__main__" and _modelo_ja_baixado():
     os.environ.setdefault("HF_HUB_OFFLINE", "1")
 
 from PIL import Image
@@ -477,6 +479,8 @@ def main(argv=None, checar=None):
     ap.add_argument("--so", action="append", help="refaz só esta foto (nome do arquivo) numa pasta já identificada; pode repetir")
     ap.add_argument("--lista", type=Path,
                     help="arquivo de texto com os nomes das fotos a identificar (uma por linha); usado pelos testes")
+    ap.add_argument("--sem-juiz", action="store_true",
+                    help="não conferir as marcações com os grupos instalados que não foram pedidos (testes)")
     ap.add_argument("--sem-memoria", action="store_true",
                     help="não usar a memória das confirmações (fotos que o usuário já confirmou)")
     ap.add_argument("--memoria-exclui-pasta", action="store_true",
@@ -604,6 +608,12 @@ def main(argv=None, checar=None):
                                          local["uf"] if local else None, args.limiar_lista,
                                          args.conf_fora) if outros else None
     procurados = [g for g in grupos_pedidos if g == "aves"] + outros + coisas_ped + (["pessoas"] if com_pessoas else [])
+    # Confere cada marcação contra TODOS os grupos instalados (ver bioclip_grupos.Juiz): borboleta com só
+    # aves pedidas não vira ave. Guardado no processo residente (a amostra dos grupos é montada uma vez).
+    vivos_pedidos = (["aves"] if com_aves else []) + outros
+    juiz = (bioclip_grupos.Juiz(sugestor.clf, vivos_pedidos) if vivos_pedidos else None) if not args.sem_juiz else None
+    if juiz:
+        print("Conferindo cada marcação com todos os grupos instalados.")
     print(f"Identificando: {', '.join(GRUPOS[g]['nome'] for g in procurados)}.")
 
     # Memória: as fotos que o usuário já confirmou ajudam a sugerir (ver memoria.py)
@@ -662,15 +672,23 @@ def main(argv=None, checar=None):
             achados_outros = (detectar_outros(detector_outros, img, ids_outros, [cx for _, _, cx in achadas],
                                               min(args.conf_ave, 0.25)) if detector_outros and outros else [])
             m_aves, m_outros = [], []
+            fora_do_pedido = 0
             for rec, cf, cx in achadas:
                 p_a, eh, v_a = sugestor.analisar(rec)
+                if juiz and juiz.fora(v_a):  # é de um grupo que não foi pedido (inseto, planta...): não marca
+                    fora_do_pedido += 1
+                    continue
                 # O detector de aves às vezes marca borboleta, folha...: o modelo decide o grupo
                 if geral and geral.grupo(v_a, "aves") != "aves":
                     m_outros.append({"rec": rec, "conf": cf, "caixa": cx, "rot": None, "vetor": v_a})
                 else:
                     m_aves.append({"rec": rec, "conf": cf, "caixa": cx, "p": p_a, "eh": eh, "vetor": v_a})
             for rec, cf, cx, rot in achados_outros:
-                m_outros.append({"rec": rec, "conf": cf, "caixa": cx, "rot": rot, "vetor": geral.vetor(rec)})
+                v_o = geral.vetor(rec)
+                if juiz and juiz.fora(v_o):
+                    fora_do_pedido += 1
+                    continue
+                m_outros.append({"rec": rec, "conf": cf, "caixa": cx, "rot": rot, "vetor": v_o})
             area = lambda m: (m["caixa"][2] - m["caixa"][0]) * (m["caixa"][3] - m["caixa"][1])
             m_outros.sort(key=area, reverse=True)
             # Objetos e cena (coisas.py): depois dos seres vivos, sem cair em cima deles
@@ -682,7 +700,12 @@ def main(argv=None, checar=None):
                 p_a, eh, v_a = sugestor.analisar(img) if com_aves else (None, None, None)
                 if geral:
                     v_a = v_a if v_a is not None else geral.vetor(img)
-                if com_aves and (not geral or geral.grupo(v_a) == "aves"):
+                inteira_fora = bool(juiz and (fora_do_pedido or juiz.fora(v_a)))  # ex.: só insetos na foto
+                if inteira_fora and com_aves:  # fica sem marcação (como "nenhuma ave")
+                    m_aves.append({"rec": img, "conf": None, "caixa": None, "p": p_a, "eh": eh, "vetor": v_a})
+                elif inteira_fora and geral:
+                    m_outros.append({"rec": img, "conf": None, "caixa": None, "rot": None, "vetor": v_a})
+                elif com_aves and (not geral or geral.grupo(v_a) == "aves"):
                     m_aves.append({"rec": img, "conf": None, "caixa": None, "p": p_a, "eh": eh, "vetor": v_a})
                 elif geral and geral.certeza_grupo(v_a) >= FOTO_INTEIRA_MIN:
                     # a foto inteira vira a marcação (planta que ocupa a foto, por exemplo): quadrado = a foto toda
@@ -1002,6 +1025,11 @@ def acrescentar_grupos(args, checar_pausa):
         uf = (res.get("local") or {}).get("uf")
         vivos = [g for g in novos if g not in COISAS]
         geral = bioclip_grupos.Classificador(_bioclip(), vivos, uf, args.limiar_lista, args.conf_fora) if vivos else None
+    juiz = None
+    if geral and not args.sem_juiz:  # ver bioclip_grupos.Juiz: os grupos da pasta (antigos + novos) são os pedidos
+        da_pasta = [g for g in dict.fromkeys(list(res.get("grupos") or ["aves"]) + novos)
+                    if g in GRUPOS and g not in COISAS and not GRUPOS[g].get("pessoa")]
+        juiz = bioclip_grupos.Juiz(_bioclip(), da_pasta)
     achar_rostos = _modelo("rostos", rostos.Rostos) if com_pessoas else None
     memoria_rostos = rostos.Memoria() if com_pessoas else None
     vetores_rostos = {}
@@ -1037,6 +1065,8 @@ def acrescentar_grupos(args, checar_pausa):
             novas = []
             for rec, cf, cx, rot in achados:
                 v = geral.vetor(rec)
+                if juiz and juiz.fora(v):  # de um grupo que não foi pedido: não marca
+                    continue
                 top = geral.sugerir(v, args.top, ROTULOS_DETECTOR.get(rot))
                 if top and top[0]["grupo"] in novos and top[0].get("score", 0) >= MIN_MARCA_OUTROS:
                     novas.append((rec, cf, cx, rot, top, dict(geral.ultimo)))

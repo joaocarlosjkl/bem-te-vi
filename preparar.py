@@ -7,6 +7,7 @@ Baixa o que o programa precisa e que não vem dentro do instalador:
   3. listas de espécies (GBIF, todos os estados), nomes (eBird) e municípios (IBGE)
   4. modelo que acha as aves (YOLO11)
   5. modelo que sugere a espécie (BioCLIP 2)
+  6. os módulos escolhidos na instalação (modulos.txt, escrito pelo instalador)
 Pode rodar de novo a qualquer hora ("Reparar instalação"): o que já foi baixado é pulado.
 Depois disso o programa funciona sem internet.
 """
@@ -21,7 +22,8 @@ from pathlib import Path
 AQUI = Path(__file__).parent
 URL_VC = "https://aka.ms/vs/17/release/vc_redist.x64.exe"
 INDICE_TORCH = "https://download.pytorch.org/whl/cpu"
-PASSOS = 5
+ARQ_MODULOS = AQUI / "modulos.txt"  # módulos marcados na tela do instalador (um por linha)
+PASSOS = 6 if ARQ_MODULOS.exists() else 5
 # Mesmo lugar que o identificar.py usa quando instalado: modelos\ dentro da pasta do programa
 if (AQUI / "python").is_dir():
     os.environ.setdefault("HF_HOME", str(AQUI / "modelos"))
@@ -89,6 +91,40 @@ def bioclip():
     classificador()  # baixa o modelo e só os dados das aves (ver bioclip_aves.py)
 
 
+def modulos():
+    """Módulos marcados na instalação. Um que falhar não estraga a instalação: dá para adicionar
+    depois em ⚙ Configurações > Identificação."""
+    if not ARQ_MODULOS.exists():
+        return
+    escolhidos = [x.strip() for x in ARQ_MODULOS.read_text(encoding="utf-8").split() if x.strip()]
+    if not escolhidos:
+        return
+    titulo(6, "Módulos escolhidos")
+    sys.path.insert(0, str(AQUI))
+    import confirmar
+
+    nomes = {m["chave"]: m for m in confirmar.modulos() + confirmar.modulos_extras()}
+    faltou = []
+    for k in escolhidos:
+        m = nomes.get(k)
+        if not m or m.get("sem_download"):
+            continue
+        if m["instalado"]:
+            print(f"  {m['nome']}: já está.")
+            continue
+        print(f"  {m['nome']}{' (' + m['tamanho'] + ')' if m.get('tamanho') else ''}...", flush=True)
+        for tentativa in range(3):
+            try:
+                confirmar.preparar_modulo(k)
+                break
+            except Exception as e:  # noqa: BLE001
+                print(f"    não consegui ({e})", flush=True)
+        else:
+            faltou.append(m["nome"])
+    if faltou:
+        print("  Não consegui baixar: " + ", ".join(faltou) + ". Adicione depois em ⚙ Configurações > Identificação.")
+
+
 def pausa():
     if not os.environ.get("BEMTEVI_SEM_PAUSA"):  # (testes automáticos do instalador)
         input("\nTecle Enter para fechar.")
@@ -97,7 +133,7 @@ def pausa():
 def main():
     print("Bem-te-vi: preparando o programa. Deixe esta janela aberta até o fim.")
     try:
-        for passo in (bibliotecas, runtime_vc, dados, yolo, bioclip):
+        for passo in (bibliotecas, runtime_vc, dados, yolo, bioclip, modulos):
             passo()
     except Exception as e:  # noqa: BLE001 — qualquer falha vira uma mensagem simples
         print(f"\nERRO: {e}")
