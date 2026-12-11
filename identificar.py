@@ -51,6 +51,10 @@ if __name__ == "__main__" and _modelo_ja_baixado():
 
 from PIL import Image
 
+# Fotos de celular de 200 megapixels (16320x12240) passam do limite padrão do Pillow (179 Mpx, proteção contra
+# arquivo malicioso) e ficavam sem prévia e sem identificação: limite de 1 bilhão de pixels
+Image.MAX_IMAGE_PIXELS = 1_000_000_000
+
 # O ultralytics instala pacotes sozinho quando acha que falta algum: aqui nunca (o ambiente é o do programa)
 os.environ.setdefault("YOLO_AUTOINSTALL", "False")
 
@@ -90,6 +94,9 @@ def abrir_imagem(caminho: Path, reduzir: int | None = None) -> Image.Image:
             return Image.fromarray(raw.postprocess(half_size=True)).convert("RGB")
     if flip in ROTACAO_RAW:
         img = img.rotate(ROTACAO_RAW[flip], expand=True)
+    # A prévia embutida traz a marca de orientação da câmera; a foto já foi girada acima. Sem tirar a marca, o
+    # detector (ultralytics) girava de novo: em foto vertical as marcações saíam fora do lugar.
+    img.info.pop("exif", None)
     return img
 
 
@@ -236,6 +243,8 @@ def detectar_outros(detector, img: Image.Image, ids: list[int], aves: list, conf
         w, h = x2 - x1, y2 - y1
         caixa = (int(max(0, x1 - w * margem)), int(max(0, y1 - h * margem)),
                  int(min(img.width, x2 + w * margem)), int(min(img.height, y2 + h * margem)))
+        if caixa[2] <= caixa[0] or caixa[3] <= caixa[1]:  # fora da foto: não derruba a foto inteira
+            continue
         out.append((img.crop(caixa), cf, caixa, rot))
     return out
 

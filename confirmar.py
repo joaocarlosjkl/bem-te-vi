@@ -30,6 +30,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
+from PIL import Image
+
+# Fotos de celular de 200 megapixels (16320x12240) passam do limite padrão do Pillow (179 Mpx, proteção contra
+# arquivo malicioso) e ficavam sem prévia e sem identificação: limite de 1 bilhão de pixels
+Image.MAX_IMAGE_PIXELS = 1_000_000_000
+
 import atualizar
 import catalogo
 import copia
