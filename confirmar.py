@@ -2863,7 +2863,10 @@ class Catalogo:
         p = subprocess.Popen([sys.executable, "-u", "-W", "ignore", str(AQUI / "identificar.py"), "--residente"],
                              cwd=AQUI, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
-                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                             # prioridade baixa: a identificação usa todo o processador, mas a tela (e o resto
+                             # do computador) passa na frente; sozinha ela continua na mesma velocidade
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                             | getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0))
         self.res_proc = p
         threading.Thread(target=self._acompanhar, args=(p,), daemon=True).start()
         return p
