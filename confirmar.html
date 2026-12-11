@@ -1625,11 +1625,12 @@ function selecionarPastas(no, faixa) {
 }
 async function procurarNasPastas(pastas) {
   const html = `<div class="ajuda" style="margin:0 0 8px">${pastas.map(c => esc(nomeDe(c))).join(' · ')}</div>
-    <div class="ajuda" style="margin:0 0 10px">Pasta já identificada: identifica só os grupos marcados que ainda não foram identificados nela (o que já foi feito fica). Pasta nova: identifica tudo, com o local dela (ou o herdado). Uma pasta por vez, na fila.</div>` + seletorGrupos('pv');
+    <div class="ajuda" style="margin:0 0 10px">Pasta já identificada: identifica só os grupos marcados que ainda não foram identificados nela (o que já foi feito fica). Pasta nova: identifica tudo, com o local dela (ou o herdado). Uma pasta por vez, na fila.</div>` + seletorGrupos('pv') + seletorOutros('pv');
   const resp = perguntar(`Identificar ${pastas.length} pastas`, html, 'Pôr na fila');
   if (!await resp) return;
-  const grupos = lerGrupos('pv');
-  if (grupos && !grupos.length) { avisar('Nada marcado', 'Marque pelo menos um grupo em “O que identificar”.'); return; }
+  const esp = lerGrupos('pv'), outros = lerOutros('pv');
+  if (esp && !esp.length) { avisar('Nada marcado', 'Marque pelo menos um grupo em “O que identificar”.'); return; }
+  const grupos = outros.length ? [...(esp || ['aves']), ...outros] : esp;
   const erros = [];
   let ult = null;
   for (const c of pastas) {
@@ -2795,6 +2796,23 @@ function lerGrupos(pre) {
   const c = document.getElementById(pre + 'Grupos');
   return c ? [...c.querySelectorAll('input:checked')].map(i => i.value) : null;
 }
+/* Pessoas e coisas na mesma janela das espécies, separados (para identificar tudo de uma vez).
+   `feitos`: os que a pasta já tem (aparecem marcados e travados). Vêm marcados como da última vez. */
+function seletorOutros(pre, feitos = []) {
+  lerModulos();
+  const mods = (C && C.modulos || []).filter(m => m.instalado && !ehEspecie(m.chave));
+  if (!mods.length) return '';
+  const ult = new Set((C.ultimos_grupos || []).filter(g => !ehEspecie(g)));
+  return `<b style="color:var(--txt)">👤🏷 Também identificar</b><div class="sel-grupos" id="${pre}Outros">` +
+    mods.map(m => {
+      const ja = feitos.includes(m.chave);
+      return `<label title="${ja ? 'Já identificado nesta pasta' : esc(m.nome)}"><input type="checkbox" value="${m.chave}"${ja || ult.has(m.chave) ? ' checked' : ''}${ja ? ' disabled' : ''}> ${m.icone} ${esc(m.nome)}</label>`;
+    }).join('') + `</div><div style="height:12px"></div>`;
+}
+function lerOutros(pre) {
+  const c = document.getElementById(pre + 'Outros');
+  return c ? [...c.querySelectorAll('input:checked:not(:disabled)')].map(i => i.value) : [];
+}
 
 /* tipo: 'especies' (padrão), 'pessoas' ou 'coisas': pasta de festa pode ter só pessoas e coisas;
    as espécies podem ser identificadas depois (e vice-versa) */
@@ -2813,7 +2831,7 @@ async function pedirIdentificacao(tipo = 'especies') {
     ? `<label class="linha" style="gap:6px;margin:0 0 4px"><input type="checkbox" id="piSub" checked> Também as subpastas ainda não identificadas: <b>${subs.length}</b> pasta(s), <b>${nSub}</b> foto(s)</label>${listaSub}<div style="height:12px"></div>`
     : `<div class="ajuda" style="margin:0 0 4px">Uma pasta por vez, na ordem; cada uma entra na fila.</div>${listaSub}<div style="height:12px"></div>`;
   const lm = E.local_manual, antes = lm ? lm.rotulo : (C.ultimo_local || '');
-  const html = blocoSub + (pes ? '' : seletorGrupos('pi', null, tipo)) + `<b style="color:var(--txt)">📍 Onde estas fotos foram feitas?</b>` + seletorLocal('pi') +
+  const html = blocoSub + (pes ? '' : seletorGrupos('pi', null, tipo)) + (tipo === 'especies' ? seletorOutros('pi') : '') + `<b style="color:var(--txt)">📍 Onde estas fotos foram feitas?</b>` + seletorLocal('pi') +
     `<div class="ajuda" style="margin:4px 0 12px">Vale para as fotos sem GPS (as com GPS usam o GPS).${tipo === 'especies' ? ' As sugestões vêm das espécies registradas nesse estado. Sem estado: lista do Brasil todo.' : ''}${subs.length ? ' As subpastas herdam este local, menos as que têm local próprio.' : ''}</div>` +
     (lm && lm.herdado_de ? `<div class="ajuda" style="margin:0 0 12px">Veio da pasta <b>${esc(nomeDe(lm.herdado_de))}</b>.</div>` : '') +
     (tipo !== 'especies' ? `<div class="ajuda" style="margin:0 0 8px">${pes ? 'Acha os rostos e sugere o nome pelas pessoas que você já confirmou.' : 'Objetos (carro, cadeira, ninho…) e cenas (praia, estrada de terra…).'} As espécies podem ser identificadas depois, no botão direito.</div>` : '') +
@@ -2826,7 +2844,13 @@ async function pedirIdentificacao(tipo = 'especies') {
   $('piUf').focus();
   $('piCid').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('pgOk').click(); } });
   if (!await resp) return;
-  const local = lerSeletor('pi'), grupos = pes ? ['pessoas'] : lerGrupos('pi'), comSub = subs.length > 0 && (!n || $('piSub').checked);
+  const local = lerSeletor('pi'), comSub = subs.length > 0 && (!n || $('piSub').checked);
+  let grupos = pes ? ['pessoas'] : lerGrupos('pi');
+  if (tipo === 'especies') {  // só aves instalado: lerGrupos devolve null (= aves)
+    const outros = lerOutros('pi');
+    if (outros.length) grupos = [...(grupos || ['aves']), ...outros];
+  }
+  if (grupos && !grupos.some(ehEspecie) && tipo === 'especies') { avisar('Nada marcado', 'Marque pelo menos um grupo em “O que identificar”.'); return; }
   if (grupos && !grupos.length) { avisar('Nada marcado', 'Marque pelo menos um grupo em “O que identificar”.'); return; }
   if (local && local !== herdado) {  // o local escolhido fica marcado na pasta (a tag é gravada depois de identificar)
     const rl = await enviarLocal(local);
@@ -2836,7 +2860,7 @@ async function pedirIdentificacao(tipo = 'especies') {
   }
   const r = await api('/api/identificar', { caminho: E.pasta, local, grupos, subpastas: comSub });
   if (r.ok && local) { C.ultimo_local = local; lembrarLocalTela(local); }
-  if (r.ok && grupos && tipo === 'especies') C.ultimos_grupos = grupos;
+  if (r.ok && grupos && tipo === 'especies') C.ultimos_grupos = grupos;  // inclui pessoas/coisas marcados
   if (!r.ok) { avisar('Não deu para identificar', emHtml(r.erro || 'Erro')); return; }
   aposIdentificar(r);
   desenharVazio();
@@ -3126,7 +3150,7 @@ async function refazerIdentificacao() {
       <label style="display:flex;gap:8px;align-items:flex-start"><input type="radio" name="rfDec" value="apagar"><span><b>Apagar</b>: todas voltam a ficar pendentes, e a espécie gravada sai também do .xmp das fotos (estrelas, local e marcações à mão ficam).</span></label>
     </div>`;
   const jaEsp = (E.grupos || ['aves']).filter(ehEspecie);
-  const html = seletorGrupos('rf', jaEsp.length ? jaEsp : null) + `<b style="color:var(--txt)">📍 Local das fotos</b>` + seletorLocal('rf') +
+  const html = seletorGrupos('rf', jaEsp.length ? jaEsp : null) + seletorOutros('rf', (E.grupos || []).filter(g => !ehEspecie(g))) + `<b style="color:var(--txt)">📍 Local das fotos</b>` + seletorLocal('rf') +
     `<div class="ajuda" style="margin:4px 0 12px">Vale para as fotos sem GPS (as com GPS usam o GPS). Sem estado: lista de espécies do Brasil todo.</div>` +
     opcoes + emHtml(texto);
   const resp = perguntar(`Identificar as espécies${jaEsp.length ? ' de novo' : ''} nas ${E.fotos_no_disco} fotos?`, html, 'Identificar');
@@ -3135,7 +3159,7 @@ async function refazerIdentificacao() {
   $('rfCid').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('pgOk').click(); } });
   if (!await resp) return;
   const local = lerSeletor('rf'), escolhidos = lerGrupos('rf');
-  const extras = (E.grupos || []).filter(g => !ehEspecie(g));  // pessoas/coisas já feitos ficam
+  const extras = [...(E.grupos || []).filter(g => !ehEspecie(g)), ...lerOutros('rf')];  // pessoas/coisas: os já feitos ficam, os marcados entram
   const grupos = escolhidos ? [...escolhidos, ...extras] : extras.length ? ['aves', ...extras] : null;
   if (escolhidos && !escolhidos.length) { avisar('Nada marcado', 'Marque pelo menos um grupo em “O que identificar”.'); return; }
   // Grupo novo marcado (e nenhum tirado): procura só ele, o que já foi feito fica (aves, decisões, marcações)
