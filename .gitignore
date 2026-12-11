@@ -24,3 +24,6 @@ Backup.bat
 
 # copias do catalogo antes de testar ramos
 catalogo_copia_*/
+
+# Listas que vao dentro do instalador (ferramentas/listas_embutidas.py)
+listas_embutidas/

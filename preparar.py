@@ -4,7 +4,8 @@ Bem-te-vi: preparação depois de instalar (o instalador roda isto sozinho).
 Baixa o que o programa precisa e que não vem dentro do instalador:
   1. bibliotecas Python (versões exatas de requirements-lock.txt; PyTorch só de processador)
   2. runtime do Visual C++ da Microsoft, se faltar no Windows (pede permissão de administrador)
-  3. listas de espécies (GBIF, todos os estados), nomes (eBird) e municípios (IBGE)
+  3. nomes das aves (eBird); as listas de espécies e municípios já vêm no instalador
+     (só são baixadas se faltarem)
   4. modelo que acha as aves (YOLO11)
   5. modelo que sugere a espécie (BioCLIP 2)
   6. os módulos escolhidos na instalação (modulos.txt, escrito pelo instalador)
@@ -56,7 +57,8 @@ def runtime_vc():
 
 
 def dados():
-    titulo(3, "Listas de aves e cidades (GBIF, eBird e IBGE)")
+    # IBGE e GBIF já vêm no instalador (listas_embutidas); aqui só o eBird é baixado (e o que faltar)
+    titulo(3, "Nomes das aves (eBird) e listas de espécies")
     sys.path.insert(0, str(AQUI))
     import localidade
     import taxonomia

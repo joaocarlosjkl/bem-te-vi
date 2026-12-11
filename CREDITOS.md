@@ -52,6 +52,10 @@ Learning*. NeurIPS 2025. https://arxiv.org/abs/2505.23883
 - **IBGE**: lista de municípios e malha municipal (para transformar GPS em cidade). Dados
   públicos abertos (Lei 12.527/2011). Fonte: IBGE, https://servicodados.ibge.gov.br
 
+As listas do GBIF, da Flora e Funga, do Catálogo da Fauna, do Wikidata e do IBGE vão dentro do
+instalador (com a data e a versão de cada uma em `dados\listas_versoes.json`). A lista do eBird
+não vai: a instalação baixa.
+
 ## Programas e bibliotecas
 
 | O quê | Licença |
