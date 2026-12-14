@@ -1038,7 +1038,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <li>Clicar no nome só escolhe; o <b>✓</b> confirma.</li>
       <li>⚠ = fácil de confundir com outra espécie.</li>
       <li>📚 = parecida com fotos que você já confirmou.</li>
-      <li>🚩 = marcar para conferir depois.</li>
+      <li>🚩 = marcar para conferir depois (vale para a marcação escolhida, não para a foto toda).</li>
       <li>Depois do ✓, vai para a próxima pendente (muda em <b>⚙ Configurações</b>).</li>
       <li>Foto com várias aves: <b>✓ Confirmar as N aves desta foto</b>, no painel.</li>
       <li><b>✗ Rejeitar</b> (<kbd>R</kbd>): vai para Não identificados, na aba Animais.</li>
@@ -3648,7 +3648,7 @@ function posicionarCaixa() {
     const ok = nomeMostrado && !d;  // decidida: só o nome (para mudar: Ctrl+Z)
     const zi = 1 + avesDe(f).filter(b => b.caixa && (b.caixa[2] - b.caixa[0]) * (b.caixa[3] - b.caixa[1]) > (x2 - x1) * (y2 - y1)).length;  // menor = por cima
     return `<div class="caixa${k === aveAtual ? '' : ' outra'}${d && d.status === 'rejeitada' ? ' rej' : ''}" data-ave="${k}" title="${k === aveAtual ? '' : 'Clique para escolher esta ave'}" style="z-index:${zi};left:${r.left - q.left + x1 * r.width}px;top:${r.top - q.top + y1 * r.height}px;width:${(x2 - x1) * r.width}px;height:${(y2 - y1) * r.height}px">
-      <span data-ave="${k}">${a.grupo === 'pessoas' ? `<span class="nm-rosto" data-nomeave="${k}" title="Clique para digitar o nome">${esc(rotuloAve(f, k))}</span>` : esc(rotuloAve(f, k))}${ok ? `<button type="button" class="ok-cx" data-okave="${k}" title="Confirmar (Enter)">✓</button>` : ''}${d ? '' : `<button type="button" class="ok-cx rej-cx" data-rejave="${k}" title="Rejeitar (R): Não identificado">✗</button><button type="button" class="ok-cx ign-cx" data-ignave="${k}" title="Ignorar (I): tira a marcação">⊘</button>`}</span></div>`;
+      <span data-ave="${k}">${conferirAve(f, k) ? '🚩 ' : ''}${a.grupo === 'pessoas' ? `<span class="nm-rosto" data-nomeave="${k}" title="Clique para digitar o nome">${esc(rotuloAve(f, k))}</span>` : esc(rotuloAve(f, k))}${ok ? `<button type="button" class="ok-cx" data-okave="${k}" title="Confirmar (Enter)">✓</button>` : ''}${d ? '' : `<button type="button" class="ok-cx rej-cx" data-rejave="${k}" title="Rejeitar (R): Não identificado">✗</button><button type="button" class="ok-cx ign-cx" data-ignave="${k}" title="Ignorar (I): tira a marcação">⊘</button>`}</span></div>`;
   }).join('');
   ajustarEtiquetas(q);
 }
@@ -4269,7 +4269,7 @@ function painel() {
     $('avesFoto').innerHTML = avesDe(f0).map((_, i) => {
       const k = i + 1, d = decAve(f0, k);
       return `<button type="button" class="chip${k === aveAtual ? ' sel' : ''}" data-ave="${k}">
-        <span class="tecla" style="background:${d ? COR[d.status] : 'var(--borda)'};color:${d ? 'var(--verde-esc)' : 'inherit'}">${k}</span>${esc(rotuloAve(f0, k).replace(/^\d+: /, ''))}</button>`;
+        <span class="tecla" style="background:${d ? COR[d.status] : 'var(--borda)'};color:${d ? 'var(--verde-esc)' : 'inherit'}">${k}</span>${conferirAve(f0, k) ? '🚩 ' : ''}${esc(rotuloAve(f0, k).replace(/^\d+: /, ''))}</button>`;
     }).join('');
     $('avesFoto').querySelectorAll('[data-ave]').forEach(b => b.onclick = () => trocarAve(+b.dataset.ave));
   }
@@ -4461,21 +4461,25 @@ const estDe = f => f.estrelas != null ? f.estrelas : (f.estrelas_xmp > 0 ? f.est
 const estPendente = f => f.estrelas != null && ((f.gravada && f.gravada.estrelas) ?? null) !== f.estrelas;
 const textoEst = n => n > 0 ? '★'.repeat(n) : '';
 
-/* ---------- Marcador "🚩 Conferir depois" (independente da resposta) ---------- */
+/* ---------- Marcador "🚩 Conferir depois" (por marcação; independente da resposta) ----------
+   f.conferir = ids das marcações com 🚩, ou null */
+const conferirAve = (f, k) => (f.conferir || []).includes(idAve(f, k));
 function desenharConferir() {
-  const al = alvos(), on = al.length > 0 && al.every(i => E.fotos[i].conferir);
+  const al = alvos(), on = al.length > 0 && al.every(i => modo === 'uma' ? conferirAve(E.fotos[i], aveAtual) : E.fotos[i].conferir);
   $('btConferir').classList.toggle('on', on);
   $('btConferir').innerHTML = (on ? '🚩 Marcada' : '🚩 Conferir') + ' <kbd>?</kbd>';
-  $('btConferir').title = on ? 'Marcada para conferir depois. Clique (ou ?) para desmarcar.' : 'Marcar para conferir depois (tecla ?). Não muda a resposta.';
+  $('btConferir').title = on ? 'Marcada para conferir depois. Clique (ou ?) para desmarcar.' : (modo === 'uma' ? 'Marcar esta marcação' : 'Marcar') + ' para conferir depois (tecla ?). Não muda a resposta.';
 }
 async function alternarConferir() {
   const al = alvos();
   if (!al.length) return;
-  const valor = !al.every(i => E.fotos[i].conferir);
-  const r = await api('/api/conferir', { arquivos: al.map(i => E.fotos[i].arquivo), valor });
+  const uma = modo === 'uma', f0 = E.fotos[al[0]];
+  const valor = uma ? !conferirAve(f0, aveAtual) : !al.every(i => E.fotos[i].conferir);
+  const r = await api('/api/conferir', { arquivos: al.map(i => E.fotos[i].arquivo), valor, ave: uma ? idAve(f0, aveAtual) : null });
   if (!r.ok) { msg(r.erro || 'Erro', 'erro'); return; }
-  al.forEach(i => { E.fotos[i].conferir = valor; });
+  al.forEach(i => { E.fotos[i].conferir = r.conferir[E.fotos[i].arquivo]; });
   desenharConferir(); pintarFila();
+  if (modo === 'uma') { const e = escolha; painel(); escolha = e; marcarEscolha(); posicionarCaixa(); }  // a espécie escolhida fica
   if (modo === 'grade') atualizarGrade();
   msg(valor ? `🚩 Marcada(s) para conferir depois (${al.length}).` : 'Marcação “conferir” tirada.', 'ok');
 }

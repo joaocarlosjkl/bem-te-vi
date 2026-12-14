@@ -679,7 +679,8 @@ class Pasta:
         # Quadrados automáticos que o usuário apagou ("não é ave"): {caminho: ["1", "3"]}. Só somem da tela.
         self.arq_apagadas = self.saida / "aves_apagadas.json"
         self.apagadas = ler_json(self.arq_apagadas, {})
-        # Marcador "🚩 Conferir depois": independente da resposta (dá para confirmar e marcar)
+        # Marcador "🚩 Conferir depois", por marcação: {caminho: ["1", "m1"...]} (true = de antes, quando era
+        # da foto: vale para a 1ª). Independente da resposta (dá para confirmar e marcar)
         self.arq_conferir = self.saida / "conferir.json"
         self.conferir = ler_json(self.arq_conferir, {})
         # Estrelas dadas na tela (0 a 5), por caminho; vão para o XMP no "Gravar tags"
@@ -927,11 +928,11 @@ class Pasta:
             f["xmp_especie"] = ix.get("especie")
             f["estrelas_xmp"] = ix.get("estrelas")
             f["estrelas"] = self.estrelas.get(f["caminho"])
-            f["conferir"] = bool(self.conferir.get(f["caminho"]))
             f["decisao"] = self.decisoes.get(f["caminho"])
             f["decisoes_extras"] = self.extras.get(f["caminho"], {})
             f["coisas_dec"] = self.coisas_dec.get(f["caminho"], {})
             f["aves"] = self.aves_da_foto(f["caminho"])
+            f["conferir"] = self._conferir(f["caminho"], f["aves"])
             if self.apagadas.get(f["caminho"]):  # a foto passa a valer pelo que sobrou
                 p = f["aves"][0]
                 f.update(caixa=p["caixa"], recorte=p.get("recorte"), conf_deteccao=p.get("conf"))
@@ -1199,20 +1200,39 @@ class Pasta:
                 "pendentes_gravar": len(self._a_gravar())}
 
     def marcar_conferir(self, d: dict):
-        """Liga/desliga o marcador "Conferir depois" de uma ou várias fotos (não vai para o XMP)."""
+        """Liga/desliga o marcador "Conferir depois" (não vai para o XMP): de uma marcação ("ave": id) ou,
+        sem "ave", da 1ª marcação de cada foto (desligar tira de todas)."""
         caminhos = {f["arquivo"]: f["caminho"] for f in self.resultados["fotos"]}
         arquivos = d.get("arquivos") or []
         if not arquivos or any(a not in caminhos for a in arquivos):
             raise ValueError("foto desconhecida")
         liga = bool(d.get("valor"))
+        ave = str(d["ave"]) if d.get("ave") else None
+        out = {}
         for a in arquivos:
+            c = caminhos[a]
+            aves = self.aves_da_foto(c)
+            ids = self._conferir(c, aves) or []
+            alvo = ave or aves[0]["id"]
             if liga:
-                self.conferir[caminhos[a]] = True
+                ids = [x["id"] for x in aves if x["id"] in ids or x["id"] == alvo]
             else:
-                self.conferir.pop(caminhos[a], None)
+                ids = [x for x in ids if x != alvo] if ave else []
+            if ids:
+                self.conferir[c] = ids
+            else:
+                self.conferir.pop(c, None)
+            out[a] = ids or None
         with TRAVA:
             salvar_json(self.arq_conferir, self.conferir)
-        return {"ok": True, "conferir": {a: liga for a in arquivos}}
+        return {"ok": True, "conferir": out}
+
+    def _conferir(self, caminho: str, aves: list[dict]) -> list[str] | None:
+        """Marcações da foto com 🚩 (só as que ainda existem), ou None."""
+        v = self.conferir.get(caminho)
+        if not v:
+            return None
+        return [aves[0]["id"]] if v is True else [a["id"] for a in aves if a["id"] in v] or None
 
     def info_foto(self, caminho: str) -> dict:
         """Aba 📝: o que vale para a foto em cada campo. O escolhido na tela (ainda não gravado ou já
