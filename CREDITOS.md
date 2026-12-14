@@ -30,6 +30,8 @@ Learning*. NeurIPS 2025. https://arxiv.org/abs/2505.23883
   aves do Brasil pelo Comitê Brasileiro de Registros Ornitológicos – segunda edição*. Ornithology
   Research, 29(2). https://doi.org/10.1007/s43388-021-00058-x (planilha:
   https://zenodo.org/records/5138368; resoluções: http://www.cbro.org.br/resolucoes/)
+  As aves de criação, de gaiola e invasoras que não estão nessa lista (`aves_exoticas.csv`) não são
+  do CBRO: lista própria, com parte dos nomes do iNaturalist.
 - **GBIF** (Global Biodiversity Information Facility): ocorrências de aves e, nos módulos, dos
   outros animais por estado, usadas para montar as listas de espécies esperadas. Fonte:
   [GBIF.org](https://www.gbif.org). Os registros vêm de muitas instituições, cada uma com a sua

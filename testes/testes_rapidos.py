@@ -1292,6 +1292,26 @@ def marcacoes_regras_de_tamanho_rosto_e_planta(d: Path):
     assert metadados.agrupar(datas, [a, b, a], especies=["x", "x", None]) == [0, 0, 0]  # a 3ª parece com a 1ª
 
 
+@teste
+def aves_exoticas_com_nome_popular(d: Path):
+    """Criação, gaiola e invasoras fora do CBRO têm nome em português; as outras de fora, só o científico."""
+    import csv as _csv
+
+    import taxonomia as T
+
+    t = T.Taxonomia()
+    L = list(_csv.DictReader(open(T.ARQ_EXOTICAS, encoding="utf-8"), delimiter=";"))
+    assert len({l["nome"] for l in L}) == len({l["cientifico"] for l in L}) == len(L)
+    cbro = list(_csv.DictReader(open(T.ARQ_CBRO, encoding="utf-8"), delimiter=";"))
+    assert not {l["nome"] for l in L} & {l["nome"] for l in cbro} and not {l["cientifico"] for l in L} & {l["cientifico"] for l in cbro}
+    assert not {l["cientifico"] for l in L} & set(t.sinonimos)
+    faltam = [l["cientifico"] for l in L if t.nome_pt(l["cientifico"]) != l["nome"]]
+    assert not faltam, faltam
+    assert t.nome_pt("Turdus migratorius") == "" and t.buscar("calopsita")[0]["cientifico"] == "Nymphicus hollandicus"
+    s = [{"cientifico": "Gallus gallus", "nome": "Gallus gallus", "nome_pt": False}]
+    assert t.atualizar_nomes(s) == 1 and s[0]["nome"] == "galinha-doméstica" and s[0]["nome_pt"]
+
+
 def main():
     print("Bem-te-vi: testes rápidos")
     res = rodar()

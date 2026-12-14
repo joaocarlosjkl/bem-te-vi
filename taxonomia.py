@@ -37,6 +37,7 @@ if os.name == "nt" and not getattr(subprocess.Popen, "_sem_janela", False):
 PASTA_DADOS = Path(__file__).parent / "dados"
 ARQ_CBRO = Path(__file__).parent / "aves_cbro.csv"
 ARQ_SINONIMOS = Path(__file__).parent / "aves_sinonimos.csv"
+ARQ_EXOTICAS = Path(__file__).parent / "aves_exoticas.csv"  # invasoras, domésticas e de gaiola fora da lista do CBRO
 ARQ_AVES_MODELO = PASTA_DADOS / "bioclip_aves.json"  # o mesmo de bioclip_aves.ARQ_NOMES
 # Opcional: rótulo de cada família na árvore de tags (ex.: Thraupidae;Thraupidae (Sanhaços, Tiês, Saíras))
 ARQ_FAMILIAS = Path(__file__).parent / "familias.csv"
@@ -75,7 +76,10 @@ class Taxonomia:
                 self.por_cientifico[l["cientifico"]] = {
                     "cientifico": l["cientifico"], "nome": l["nome"], "nome_busca": l["nome"],
                     "ordem": l["ordem"], "familia": l["familia"], "traduzido": True}
-        # Aves de fora do Brasil: as que o modelo conhece, só com o nome científico
+        # Aves de fora do Brasil: as que o modelo conhece, só com o nome científico; as exóticas comuns no
+        # Brasil (criação, gaiola, invasoras) com o nome popular (aves_exoticas.csv, feito à mão)
+        with open(ARQ_EXOTICAS, encoding="utf-8") as f:
+            exoticas = {l["cientifico"]: l["nome"] for l in csv.DictReader(f, delimiter=";")}
         if ARQ_AVES_MODELO.exists():
             import json
 
@@ -84,8 +88,8 @@ class Taxonomia:
             for tx, _ in json.loads(ARQ_AVES_MODELO.read_text(encoding="utf-8"))["nomes"]:
                 s = cientifico(tx[5], tx[6])
                 if s not in self.por_cientifico and s not in self.sinonimos:
-                    self.por_cientifico[s] = {"cientifico": s, "nome": s, "nome_busca": s, "ordem": tx[3],
-                                              "familia": tx[4], "traduzido": False}
+                    self.por_cientifico[s] = {"cientifico": s, "nome": exoticas.get(s, s), "nome_busca": exoticas.get(s, s),
+                                              "ordem": tx[3], "familia": tx[4], "traduzido": s in exoticas}
         if ARQ_FAMILIAS.exists():
             with open(ARQ_FAMILIAS, encoding="utf-8-sig") as f:
                 for l in csv.reader(f, delimiter=";"):
@@ -98,7 +102,7 @@ class Taxonomia:
         return self.por_cientifico.get(self.sinonimos.get(cientifico, cientifico))
 
     def nome_pt(self, cientifico: str) -> str:
-        """Nome em português (CBRO), ou "" se a espécie é de fora do Brasil."""
+        """Nome em português (CBRO ou aves_exoticas.csv), ou "" se a espécie é de fora do Brasil."""
         t = self.resolver(cientifico)
         return t["nome"] if t and t.get("traduzido") else ""
 

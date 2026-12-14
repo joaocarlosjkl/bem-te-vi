@@ -173,8 +173,9 @@ da pasta do programa. Nas pastas de fotos só entra o `foto.xmp`
   (80%+) de uma espécie fora da lista, ela aparece em âmbar (possível raridade).
 - **Aprende com você**: numa foto parecida com aves que você já confirmou, a espécie confirmada
   ganha peso (📚). Espécies que o modelo não separa bem (ex.: inhapim × encontro) mostram ⚠.
-- Nomes em português: aves, lista do CBRO; outros animais, iNaturalist; plantas e fungos, Flora e
-  Funga do Brasil. Ave de fora do Brasil aparece só com o nome científico.
+- Nomes em português: aves, lista do CBRO (as de criação, de gaiola e invasoras que não estão nela,
+  lista própria); outros animais, iNaturalist; plantas e fungos, Flora e Funga do Brasil. As outras
+  aves de fora do Brasil aparecem só com o nome científico.
 
 ## Tags gravadas
 
