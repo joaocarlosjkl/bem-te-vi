@@ -27,7 +27,7 @@ standard XMP tags. Runs locally on Windows. Interface in Portuguese.*
   vai na hora para o `.xmp`.
 - Desfazer uma confirmação devolve as tags de ave que a foto tinha antes.
 - As fotos não saem do computador. A internet só é usada para baixar, uma vez, os modelos e
-  as listas públicas (GBIF, eBird, IBGE).
+  as listas públicas que faltarem (GBIF, IBGE).
 
 ## Instalar (Windows 10 ou 11, 64 bits)
 
@@ -41,7 +41,7 @@ o computador". Para continuar: **Mais informações → Executar assim mesmo**.
 
 Logo depois de copiar os arquivos, uma segunda janela baixa o resto, das fontes oficiais (uns
 2,5 GB, uma vez só): as bibliotecas (PyTorch etc.), os modelos YOLO11 e BioCLIP 2, as listas de
-espécies do GBIF, os nomes do eBird e o mapa de municípios do IBGE. Se faltar o runtime do
+espécies do GBIF e o mapa de municípios do IBGE que faltarem. Se faltar o runtime do
 Visual C++ no Windows, ele é baixado do site da Microsoft (o Windows pede permissão). Depois
 disso o programa funciona sem internet. Se a internet cair no meio: menu Iniciar > Bem-te-vi >
 "Reparar instalação".
@@ -173,7 +173,8 @@ da pasta do programa. Nas pastas de fotos só entra o `foto.xmp`
   (80%+) de uma espécie fora da lista, ela aparece em âmbar (possível raridade).
 - **Aprende com você**: numa foto parecida com aves que você já confirmou, a espécie confirmada
   ganha peso (📚). Espécies que o modelo não separa bem (ex.: inhapim × encontro) mostram ⚠.
-- Nomes em português e classificação: taxonomia do eBird (pt_BR).
+- Nomes em português: aves, lista do CBRO; outros animais, iNaturalist; plantas e fungos, Flora e
+  Funga do Brasil. Ave de fora do Brasil aparece só com o nome científico.
 
 ## Tags gravadas
 
@@ -266,8 +267,8 @@ licenças de cada um, está em `CREDITOS.md`.
 - [BioCLIP 2](https://imageomics.github.io/bioclip-2/) (Imageomics): MIT.
 - [Ultralytics YOLO11](https://github.com/ultralytics/ultralytics): AGPL-3.0.
 - [ExifTool](https://exiftool.org/) (Phil Harvey).
-- Dados: [GBIF](https://www.gbif.org/) (ocorrências), [eBird/Clements](https://www.birds.cornell.edu/clementschecklist/)
-  (taxonomia e nomes em português), [IBGE](https://www.ibge.gov.br/) (municípios e malha).
+- Dados: [GBIF](https://www.gbif.org/) (ocorrências), [CBRO](http://www.cbro.org.br/)
+  (nomes e classificação das aves do Brasil), [IBGE](https://www.ibge.gov.br/) (municípios e malha).
 
 <sub>**Isenção de responsabilidade.** O Bem-te-vi é oferecido "como está", sem garantia de nenhum tipo.
 O uso é por conta e risco de quem usa: o autor e os colaboradores não se responsabilizam pelo uso que se

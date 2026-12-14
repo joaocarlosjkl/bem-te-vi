@@ -636,7 +636,14 @@ def main(argv=None, checar=None):
     def sugerir_com_memoria(p_ou_s, vetores, caminho=None):
         """Top do modelo (já com as listas do local) + memória das confirmações -> top final."""
         s = p_ou_s if isinstance(p_ou_s, dict) else sugestor.escolher(p_ou_s, N_CAND)
-        cands = [com_nome(x) for x in s["top"]]
+        cands = []
+        for x in map(com_nome, s["top"]):  # dois nomes do modelo para a mesma espécie do CBRO: soma
+            igual = next((c for c in cands if c["cientifico"] == x["cientifico"]), None)
+            if igual:
+                igual["score"] += x["score"]
+            else:
+                cands.append(x)
+        cands.sort(key=lambda c: -c["score"])
         if memoria is not None and len(memoria):
             cands = misturar(cands, memoria.votos(vetores, ignorar=caminho), args.top)
         return s, cands[: args.top]
@@ -647,14 +654,14 @@ def main(argv=None, checar=None):
     pasta_previas.mkdir(parents=True, exist_ok=True)
 
     def com_nome(item):
-        """Completa com o nome em português e a classificação do eBird (nome científico atual)."""
+        """Completa com o nome em português e a classificação do CBRO (ave de fora: só o científico)."""
         item = dict(item)
         item["cientifico_modelo"] = item["cientifico"]
-        t = tax.resolver(item["cientifico"], item["nome_en"], item.get("familia", ""))
+        t = tax.resolver(item["cientifico"])
         if t:
             item.update(cientifico=t["cientifico"], ordem=t["ordem"], familia=t["familia"])
         pt = tax.nome_pt(item["cientifico"])
-        item["nome"] = pt or item["nome_en"]
+        item["nome"] = pt or item["cientifico"]
         item["nome_pt"] = bool(pt)
         return item
 

@@ -45,7 +45,7 @@ if (-not (Test-Path "$app\python\python.exe")) { throw 'python.exe não ficou em
 Write-Host '3/4 ExifTool'
 Copy-Item $exiftool (Join-Path $app 'exiftool') -Recurse
 
-# Listas de espécies e municípios vão dentro (ferramentas\listas_embutidas.py); o eBird não (termos dele).
+# Listas de espécies e municípios vão dentro (ferramentas\listas_embutidas.py).
 # Avisa se alguma fonte tem versão nova; não para a montagem.
 Write-Host '   Listas (IBGE, GBIF, Flora, Fauna, nomes)'
 $pyDev = Join-Path $raiz '.venv\Scripts\python.exe'

@@ -24,14 +24,12 @@ Learning*. NeurIPS 2025. https://arxiv.org/abs/2505.23883
 
 ## Dados
 
-- **eBird / Clements** (Cornell Lab of Ornithology): nomes em português e classificação das
-  aves. Fonte: [eBird.org](https://ebird.org). Baixados no computador de cada usuário pela API do
-  eBird, para uso pessoal e não comercial, conforme os
-  [termos da API do eBird](https://www.birds.cornell.edu/home/ebird-api-terms-of-use/).
-  A instalação baixa a versão mais recente da lista (em dezembro de 2026, a v2026).
-  Clements, J. F., P. C. Rasmussen, T. S. Schulenberg, M. J. Iliff, J. A. Gerbracht, D. Lepage,
-  A. Spencer, S. M. Billerman, B. L. Sullivan, M. Smith e C. L. Wood. *The eBird/Clements
-  checklist of Birds of the World*. https://www.birds.cornell.edu/clementschecklist/download/
+- **CBRO** (Comitê Brasileiro de Registros Ornitológicos): nomes em português e classificação das
+  aves do Brasil (arquivo `aves_cbro.csv`, tirado da planilha da lista de 2021, com as resoluções
+  de 2025 do comitê). Licença CC BY 4.0. Fonte: Pacheco, J. F. et al. (2021). *Lista comentada das
+  aves do Brasil pelo Comitê Brasileiro de Registros Ornitológicos – segunda edição*. Ornithology
+  Research, 29(2). https://doi.org/10.1007/s43388-021-00058-x (planilha:
+  https://zenodo.org/records/5138368; resoluções: http://www.cbro.org.br/resolucoes/)
 - **GBIF** (Global Biodiversity Information Facility): ocorrências de aves e, nos módulos, dos
   outros animais por estado, usadas para montar as listas de espécies esperadas. Fonte:
   [GBIF.org](https://www.gbif.org). Os registros vêm de muitas instituições, cada uma com a sua
@@ -41,20 +39,20 @@ Learning*. NeurIPS 2025. https://arxiv.org/abs/2505.23883
   CC BY. Fonte: Flora e Funga do Brasil, Jardim Botânico do Rio de Janeiro,
   https://floradobrasil.jbrj.gov.br
 - **Catálogo Taxonômico da Fauna do Brasil** (Jardim Botânico do Rio de Janeiro): estados onde
-  ocorre cada espécie de animal e os nomes populares, nos módulos de animais. Licença CC BY 4.0.
+  ocorre cada espécie de animal, nos módulos de animais. Licença CC BY 4.0.
   Fonte: Brazilian Zoology Group, Catálogo Taxonômico da Fauna do Brasil,
   https://ipt.jbrj.gov.br/jbrj/resource?r=catalogo_taxonomico_da_fauna_do_brasil
-- **iNaturalist**: nomes populares em português das espécies com registro no Brasil (arquivo
+- **iNaturalist**: nomes populares em português dos outros animais com registro no Brasil (e das
+  plantas e fungos que a Flora e Funga não nomeia; arquivo
   `nomes_inaturalist.json`, tirado da taxonomia publicada pelo iNaturalist). Fonte: iNaturalist
   contributors, iNaturalist Taxonomy, https://www.inaturalist.org/taxa
-- **Wikidata**: nomes populares em português dos outros animais (módulos). Licença CC0.
+- **Wikidata**: nomes populares de plantas e fungos que faltam nas outras fontes. Licença CC0.
   Fonte: https://www.wikidata.org
 - **IBGE**: lista de municípios e malha municipal (para transformar GPS em cidade). Dados
   públicos abertos (Lei 12.527/2011). Fonte: IBGE, https://servicodados.ibge.gov.br
 
 As listas do GBIF, da Flora e Funga, do Catálogo da Fauna, do Wikidata e do IBGE vão dentro do
-instalador (com a data e a versão de cada uma em `dados\listas_versoes.json`). A lista do eBird
-não vai: a instalação baixa.
+instalador (com a data e a versão de cada uma em `dados\listas_versoes.json`).
 
 ## Programas e bibliotecas
 

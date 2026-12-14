@@ -1,7 +1,8 @@
 """
 Taxonomia (nomes em português, ordem, família, gênero) e gravação das tags no XMP.
 
-- Nomes e classificação: taxonomia pública do eBird em pt_BR (dados/ebird_taxonomia_pt_BR.csv).
+- Nomes e classificação: lista do CBRO (aves_cbro.csv, ver ferramentas/cbro.py). Ave de fora do Brasil:
+  só o nome científico, com a classificação do modelo.
 - Tags: árvore Biota|<Reino>|<Classe>|<Ordem>|<Família>|<Gênero>|<Nome comum (Nome científico)>
   (ex.: Biota|Animalia|Aves|Turdidae...); níveis científicos, só a espécie com o nome popular
   (Classe > Ordem > Família > Gênero > Espécie), gravada no sidecar `foto.xmp` (nome
@@ -34,10 +35,9 @@ if os.name == "nt" and not getattr(subprocess.Popen, "_sem_janela", False):
     subprocess.Popen = _PopenSemJanela
 
 PASTA_DADOS = Path(__file__).parent / "dados"
-URL_EBIRD = "https://api.ebird.org/v2/ref/taxonomy/ebird?fmt=csv&locale=pt_BR"
-ARQ_EBIRD = PASTA_DADOS / "ebird_taxonomia_pt_BR.csv"
-URL_EBIRD_EN = "https://api.ebird.org/v2/ref/taxonomy/ebird?fmt=csv&locale=en"
-ARQ_EBIRD_EN = PASTA_DADOS / "ebird_taxonomia_en.csv"
+ARQ_CBRO = Path(__file__).parent / "aves_cbro.csv"
+ARQ_SINONIMOS = Path(__file__).parent / "aves_sinonimos.csv"
+ARQ_AVES_MODELO = PASTA_DADOS / "bioclip_aves.json"  # o mesmo de bioclip_aves.ARQ_NOMES
 # Opcional: rótulo de cada família na árvore de tags (ex.: Thraupidae;Thraupidae (Sanhaços, Tiês, Saíras))
 ARQ_FAMILIAS = Path(__file__).parent / "familias.csv"
 
@@ -67,73 +67,75 @@ class Taxonomia:
     def __init__(self):
         self.por_cientifico: dict[str, dict] = {}
         self.rotulo_familia = {}
-        for url, arq in ((URL_EBIRD, ARQ_EBIRD), (URL_EBIRD_EN, ARQ_EBIRD_EN)):
-            if not arq.exists():
-                import urllib.request
+        # Nome antigo, ou de outra fonte (modelo, GBIF, gravado por versões anteriores) -> nome do CBRO
+        with open(ARQ_SINONIMOS, encoding="utf-8") as f:
+            self.sinonimos = {l["nome"]: l["cbro"] for l in csv.DictReader(f, delimiter=";")}
+        with open(ARQ_CBRO, encoding="utf-8") as f:
+            for l in csv.DictReader(f, delimiter=";"):
+                self.por_cientifico[l["cientifico"]] = {
+                    "cientifico": l["cientifico"], "nome": l["nome"], "nome_busca": l["nome"],
+                    "ordem": l["ordem"], "familia": l["familia"], "traduzido": True}
+        # Aves de fora do Brasil: as que o modelo conhece, só com o nome científico
+        if ARQ_AVES_MODELO.exists():
+            import json
 
-                print(f"Baixando taxonomia do eBird ({arq.name}, uma vez só)...")
-                PASTA_DADOS.mkdir(exist_ok=True)
-                try:
-                    urllib.request.urlretrieve(url, arq)
-                except Exception as e:
-                    arq.unlink(missing_ok=True)
-                    print(f"  Não consegui baixar ({e}).")
-        if not ARQ_EBIRD.exists():
-            return
-        # O eBird devolve o nome em inglês quando não há tradução pt_BR: compara com a versão em inglês.
-        ingles = {}
-        self.por_ingles: dict[str, str] = {}  # nome em inglês -> científico (eBird)
-        if ARQ_EBIRD_EN.exists():
-            with open(ARQ_EBIRD_EN, encoding="utf-8") as f:
-                for l in csv.DictReader(f):
-                    ingles[l["SCIENTIFIC_NAME"]] = l["COMMON_NAME"].lower()
-                    if l["CATEGORY"] == "species":
-                        self.por_ingles[l["COMMON_NAME"].lower()] = l["SCIENTIFIC_NAME"]
-        with open(ARQ_EBIRD, encoding="utf-8") as f:
-            for l in csv.DictReader(f):
-                if l["CATEGORY"] != "species":
-                    continue
-                # Alguns nomes vêm com alternativas ("inhapim/rouxinol-do-rio-negro"). A barra
-                # separa níveis na árvore de tags: fica só o primeiro nome.
-                self.por_cientifico[l["SCIENTIFIC_NAME"]] = {
-                    "cientifico": l["SCIENTIFIC_NAME"],
-                    "nome": l["COMMON_NAME"].split("/")[0].strip(),
-                    "nome_busca": l["COMMON_NAME"],
-                    "ordem": l["ORDER"],
-                    "familia": l["FAMILY_SCI_NAME"],
-                    "traduzido": l["COMMON_NAME"].lower() != ingles.get(l["SCIENTIFIC_NAME"], "").lower(),
-                }
+            from grupos import cientifico
+
+            for tx, _ in json.loads(ARQ_AVES_MODELO.read_text(encoding="utf-8"))["nomes"]:
+                s = cientifico(tx[5], tx[6])
+                if s not in self.por_cientifico and s not in self.sinonimos:
+                    self.por_cientifico[s] = {"cientifico": s, "nome": s, "nome_busca": s, "ordem": tx[3],
+                                              "familia": tx[4], "traduzido": False}
         if ARQ_FAMILIAS.exists():
             with open(ARQ_FAMILIAS, encoding="utf-8-sig") as f:
                 for l in csv.reader(f, delimiter=";"):
                     if len(l) >= 2 and l[0].strip() and not l[0].startswith("#"):
                         self.rotulo_familia[l[0].strip()] = l[1].strip()
 
-    def resolver(self, cientifico: str, nome_en: str = "", familia: str = "") -> dict | None:
-        """Registro do eBird da espécie. O BioCLIP às vezes usa um nome científico antigo
-        (ex.: Aratinga aurea, Sturnella superciliaris). Tentativas, em ordem:
-          1. nome científico igual;
-          2. nome em inglês igual (se o 1 falhou, ou se o 1 deu uma espécie sem nome em
-             português e o 2 dá uma com nome em português: caso de espécie desmembrada);
-          3. mesma família e mesmo epíteto (gênero mudou), se houver uma única."""
-        t = self.por_cientifico.get(cientifico)
-        if nome_en and (not t or not t.get("traduzido")):
-            sci = self.por_ingles.get(nome_en.lower())
-            t2 = self.por_cientifico.get(sci) if sci else None
-            if t2 and (not t or t2.get("traduzido")):
-                t = t2
-        if not t and familia and " " in cientifico:
-            epiteto = cientifico.split()[-1]
-            iguais = [x for x in self.por_cientifico.values()
-                      if x["familia"] == familia and x["cientifico"].split()[-1] == epiteto]
-            if len(iguais) == 1:
-                t = iguais[0]
-        return t
+    def resolver(self, cientifico: str) -> dict | None:
+        """Registro da ave: pelo nome do CBRO, por um nome antigo dela (aves_sinonimos.csv) ou, sendo de
+        fora do Brasil, pelo nome do modelo."""
+        return self.por_cientifico.get(self.sinonimos.get(cientifico, cientifico))
 
-    def nome_pt(self, cientifico: str, nome_en: str = "") -> str:
-        """Nome em português, ou "" se o eBird não traduz (espécie de fora do Brasil)."""
-        t = self.resolver(cientifico, nome_en)
+    def nome_pt(self, cientifico: str) -> str:
+        """Nome em português (CBRO), ou "" se a espécie é de fora do Brasil."""
+        t = self.resolver(cientifico)
         return t["nome"] if t and t.get("traduzido") else ""
+
+    def atualizar_nomes(self, obj) -> int:
+        """Põe o nome e a classificação de hoje nas sugestões e decisões de aves guardadas antes
+        (no lugar, em listas e dicionários). Devolve quantas mudaram."""
+        n = 0
+        if isinstance(obj, list):
+            return sum(self.atualizar_nomes(v) for v in obj)
+        if not isinstance(obj, dict):
+            return 0
+        if isinstance(obj.get("cientifico"), str) and obj.get("grupo") in (None, "", "aves") and not obj.get("nivel") \
+                and obj.get("reino") in (None, "", "Animalia") and obj.get("classe") in (None, "", "Aves"):
+            t = self.resolver(obj["cientifico"])
+            novo = {k: t[k] for k in ("cientifico", "nome", "ordem", "familia")} if t else (
+                {"nome": obj["cientifico"]} if obj.get("nome_en") and obj.get("nome") == obj["nome_en"] else {})
+            if "nome_pt" in obj and t:
+                novo["nome_pt"] = t["traduzido"]
+            if any(obj.get(k) != v for k, v in novo.items()):
+                obj.update(novo)
+                n += 1
+        return n + sum(self.atualizar_nomes(v) for v in obj.values() if isinstance(v, (dict, list)))
+
+    def mesmas_especies(self, antes: list[str] | None, agora: list[str]) -> bool:
+        """As tags `antes` e `agora` são das mesmas espécies e só o nome delas mudou?"""
+        import re
+
+        def especies(tags):
+            out = set()
+            for t in tags or []:
+                m = re.search(r"(?:^|\()([A-Z][a-z]+ [a-z\-]+)\)?$", t.split("|")[-1])
+                if m and t.startswith(("Biota|", "Aves|")):
+                    out.add(self.sinonimos.get(m.group(1), m.group(1)))
+            return out
+
+        a = especies(antes)
+        return bool(a) and a == especies(agora)
 
     def buscar_niveis(self, texto: str, limite: int = 4) -> list[dict]:
         """Gênero, família e ordem das aves pelo começo do nome científico ("Turdus", "Thraupidae"):
@@ -207,6 +209,7 @@ class Taxonomia:
         ordem = t.get("ordem") or ordem
         familia = t.get("familia") or familia
         nome_pt = nome_pt or t.get("nome", "")
+        nome_pt = "" if nome_pt == cientifico else nome_pt  # ave de fora do Brasil: só o científico
         genero = cientifico.split()[0]
         rot_fam = self.rotulo_familia.get(familia, familia)
         especie = f"{maiuscula(nome_pt)} ({cientifico})" if nome_pt else cientifico
@@ -238,12 +241,13 @@ def alertas_desmembradas(tax: "Taxonomia") -> dict:
     out = {}
     for modelo, (alt, texto) in DESMEMBRADAS.items():
         t = tax.resolver(alt)
-        if not t:
+        r = tax.resolver(modelo)
+        if not t or (r and r["cientifico"] == t["cientifico"]):  # o nome do modelo já vira a espécie certa
             continue
         a = {"cientifico": t["cientifico"], "nome": tax.nome_pt(t["cientifico"]) or t["nome"],
              "ordem": t.get("ordem", ""), "familia": t.get("familia", ""), "nome_pt": True}
         out[modelo] = {"texto": texto, "alternativa": a}
-        r = tax.resolver(modelo)  # também pelo nome já convertido (o eBird pode ter renomeado)
+        # também pelo nome já convertido
         if r and r["cientifico"] != modelo:
             out[r["cientifico"]] = out[modelo]
     return out

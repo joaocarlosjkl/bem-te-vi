@@ -4,7 +4,7 @@ Bem-te-vi: preparação depois de instalar (o instalador roda isto sozinho).
 Baixa o que o programa precisa e que não vem dentro do instalador:
   1. bibliotecas Python (versões exatas de requirements-lock.txt; PyTorch só de processador)
   2. runtime do Visual C++ da Microsoft, se faltar no Windows (pede permissão de administrador)
-  3. nomes das aves (eBird); as listas de espécies e municípios já vêm no instalador
+  3. as listas de espécies e municípios já vêm no instalador
      (só são baixadas se faltarem)
   4. modelo que acha as aves (YOLO11)
   5. modelo que sugere a espécie (BioCLIP 2)
@@ -57,15 +57,11 @@ def runtime_vc():
 
 
 def dados():
-    # IBGE e GBIF já vêm no instalador (listas_embutidas); aqui só o eBird é baixado (e o que faltar)
-    titulo(3, "Nomes das aves (eBird) e listas de espécies")
+    # IBGE e GBIF já vêm no instalador (listas_embutidas) e os nomes das aves (CBRO) com o programa:
+    # aqui só é baixado o que faltar
+    titulo(3, "Listas de espécies e municípios")
     sys.path.insert(0, str(AQUI))
     import localidade
-    import taxonomia
-
-    taxonomia.Taxonomia()
-    if not taxonomia.ARQ_EBIRD.exists():
-        raise RuntimeError("não consegui baixar a taxonomia do eBird")
     localidade._municipios()
     if not localidade._carregar_malha():
         raise RuntimeError("não consegui baixar o mapa do IBGE")

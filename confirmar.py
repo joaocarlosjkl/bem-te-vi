@@ -658,11 +658,6 @@ class Pasta:
         self.saida = catalogo.pasta_dados(self.pasta).resolve()
         self.tax = tax
         self.resultados = ler_json(self.saida / "resultados.json", None)
-        if self.resultados and any(g != "aves" for g in self.resultados.get("grupos") or []):
-            import regioes  # nomes em português dos outros grupos (pastas identificadas antes deles)
-
-            regioes.completar_nomes(self.resultados.get("fotos"))
-            regioes.completar_nomes(self.resultados.get("sequencias"))
         self.arq_dec = self.saida / "confirmacoes.json"
         self.arq_grav = self.saida / "gravadas.json"
         self.decisoes = ler_json(self.arq_dec, {})
@@ -709,6 +704,7 @@ class Pasta:
         # só uma vez, na 1ª vez que este catálogo a vê; depois vale o que a pessoa decidir (desfazer, apagar...)
         self.arq_xmp_vistas = self.saida / "xmp_conferidas.json"
         self.xmp_vistas = ler_json(self.arq_xmp_vistas, {})
+        self.nomes_de_hoje()
         self.por_caminho = {f["caminho"]: f for f in (self.resultados or {}).get("fotos", [])}
         self.arq_fora = self.saida / "descartadas.json"
         self.coisas_sem_marcacao()  # antes do tirar(): grava o resultados.json inteiro
@@ -729,6 +725,26 @@ class Pasta:
     @property
     def identificada(self) -> bool:
         return bool(self.resultados)
+
+    def nomes_de_hoje(self):
+        """Pastas identificadas antes de a fonte dos nomes mudar (aves: CBRO; outros animais: iNaturalist):
+        sugestões e decisões passam para os nomes de hoje. As tags já gravadas com o nome antigo são
+        trocadas sozinhas (ver estado() e Taxonomia.mesmas_especies)."""
+        if not self.resultados:
+            return
+        import regioes
+
+        def trocar(x):
+            return self.tax.atualizar_nomes(x) + regioes.completar_nomes(x)
+
+        trocar(self.resultados.get("fotos"))
+        trocar(self.resultados.get("sequencias"))
+        mudou_dec, mudou_ex = trocar(self.decisoes), trocar(self.extras)
+        with TRAVA:
+            if mudou_dec:
+                salvar_json(self.arq_dec, self.decisoes)
+            if mudou_ex:
+                salvar_json(self.arq_extras, self.extras)
 
     def coisas_sem_marcacao(self):
         """Objetos e cenas eram marcações (como os bichos) na 1ª versão: passam para o campo "coisas" da foto
@@ -934,7 +950,10 @@ class Pasta:
         por_local = [self.por_caminho[c]["arquivo"] for c, _, tags, _, _ in a_gravar
                      if (tags and self.local_marcado(c)
                          and (not self._decidida(c) or (self.local_manual or {}).get("herdado_de")))
-                     or (tags and self._decidida(c) and tem_arvore_anterior((self.gravadas.get(c) or {}).get("tags")))]
+                     # ... ou gravadas com o nome de antes da mesma espécie (CBRO, iNaturalist)
+                     or (tags and self._decidida(c) and (
+                         tem_arvore_anterior((self.gravadas.get(c) or {}).get("tags"))
+                         or self.tax.mesmas_especies((self.gravadas.get(c) or {}).get("tags"), tags)))]
         return {"pasta": self.pasta, "identificada": True, "local": self.local_pasta(), "fotos_sem_local": sem_local,
                 "local_proprio": self.local_proprio(),
                 "tem_sub": tem_subpastas(self.pasta),
@@ -1397,7 +1416,7 @@ class Pasta:
                                familia=d.get("familia", "") if nivel in ("familia", "genero") else "",
                                genero=d["cientifico"] if nivel == "genero" else "",
                                classe=d.get("classe") or "Aves", filo=d.get("filo") or "Chordata")
-                elif outro:  # mamífero, planta...: a classificação vem do modelo (o eBird é só de aves)
+                elif outro:  # mamífero, planta...: a classificação vem do modelo (o CBRO é só de aves)
                     reg.update({k: outro.get(k, "") for k in ("cientifico", "nome", "ordem", "familia",
                                                               "grupo", "reino", "classe", "genero", "filo")})
                     if outro.get("nivel"):  # identificação parcial: só até o gênero, a família ou a ordem
@@ -1405,7 +1424,7 @@ class Pasta:
                     if outro.get("nome_grupo") and not outro.get("nome_pt"):  # "(efêmeras)": só para mostrar
                         reg["nome_grupo"] = outro["nome_grupo"]
                 else:
-                    t = self.tax.resolver(d["cientifico"], d.get("nome_en", ""))
+                    t = self.tax.resolver(d["cientifico"])
                     reg.update(
                         cientifico=t["cientifico"] if t else d["cientifico"],
                         nome=(self.tax.nome_pt(t["cientifico"]) if t else "") or d.get("nome", ""),
@@ -3253,7 +3272,7 @@ def criar_handler(app: Catalogo):
                 if u.path == "/api/buscar" and q.get("grupo", [""])[0] == "pessoas":  # nomes das pessoas do catálogo
                     import rostos
                     return self._json(rostos.buscar(q.get("q", [""])[0]))
-                if u.path == "/api/buscar":  # aves (eBird) e, com módulos, os outros grupos (espécie, gênero, família, ordem)
+                if u.path == "/api/buscar":  # aves (CBRO) e, com módulos, os outros grupos (espécie, gênero, família, ordem)
                     p, texto = app.atual, q.get("q", [""])[0]
                     aves = [dict(t, nome=app.tax.nome_pt(t["cientifico"]) or t["nome"])
                             for t in app.tax.buscar(texto, p.prioridade if p else set())]

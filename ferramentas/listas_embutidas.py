@@ -1,8 +1,8 @@
 r"""
 Listas que vão DENTRO do instalador (para a instalação não precisar baixá-las):
 municípios e mapa do IBGE, listas de espécies do GBIF (aves e outros grupos; Brasil e cada estado),
-Flora e Funga do Brasil, Catálogo Taxonômico da Fauna do Brasil e nomes do Wikidata.
-O eBird NÃO entra (os termos dele não permitem redistribuir): continua sendo baixado na instalação.
+Flora e Funga do Brasil, Catálogo Taxonômico da Fauna do Brasil e nomes do Wikidata (só plantas e fungos).
+Os nomes das aves (CBRO) e os do iNaturalist vão com o programa.
 
 Ficam em listas_embutidas\ (fora do Git), com versoes.json (de quando e de que versão é cada fonte).
 O montar.ps1 copia para o instalador e roda "conferir" antes, para avisar se há versão nova.
@@ -110,7 +110,7 @@ def atualizar(fonte: str) -> None:
         (regioes._baixar_flora if fonte == "flora" else regioes._baixar_fauna)()
         _gravar_versao(fonte, versao=v)
     elif fonte == "nomes":
-        for g in [g for g in regioes.CHAVES_GBIF] + list(regioes.DA_FLORA):
+        for g in regioes.COM_WIKIDATA:
             regioes._arq_nomes(g).unlink(missing_ok=True)
             regioes._baixar_nomes(g)
         _gravar_versao("nomes")

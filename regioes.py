@@ -7,8 +7,8 @@ Mesma ordem das aves: espécies do ESTADO -> do BRASIL -> qualquer uma ("fora do
   - Animais: Catálogo Taxonômico da Fauna do Brasil (Jardim Botânico do Rio de Janeiro, CC BY), lista
     feita por especialistas com os estados de cada espécie e os nomes populares. Espécie que o catálogo
     não conhece (nome que ele não tem): registros públicos do GBIF no estado / no Brasil.
-  - Nomes em português: Flora e Funga do Brasil / Catálogo da Fauna > iNaturalist (nomes_inaturalist.json,
-    vai junto com o programa) > Wikidata.
+  - Nomes em português: animais, só o iNaturalist (nomes_inaturalist.json, vai junto com o programa);
+    plantas e fungos, Flora e Funga do Brasil > iNaturalist > Wikidata.
 As listas são baixadas uma vez para dados_grupos/listas/ e reaproveitadas depois. Sem internet e
 sem a lista guardada, o grupo fica sem lista (procura entre todas as espécies, como antes).
 """
@@ -307,11 +307,10 @@ def lista(grupo: str, uf: str | None, baixar: bool = True) -> set[str]:
 
 
 # ---------- nomes populares em português ----------
-# Plantas e fungos: Flora e Funga do Brasil. Animais: Wikidata (CC0), pelo nome científico.
+# Animais: só o iNaturalist. Plantas e fungos: Flora e Funga do Brasil > iNaturalist > Wikidata (CC0).
 
 URL_WIKIDATA = "https://query.wikidata.org/sparql"
-POUCOS_NO_MUNDO = ("mamiferos", "repteis", "anfibios", "peixes")  # nomes de todas as espécies do modelo
-# (os outros grupos têm centenas de milhares: só as do modelo com registro no Brasil)
+COM_WIKIDATA = ("plantas", "fungos")
 
 
 def _arq_nomes(grupo: str) -> Path:
@@ -366,8 +365,7 @@ def _baixar_nomes(grupo: str) -> None:
     arq = PASTA_GRUPOS / f"{grupo}.json"
     modelo = {binomio(cientifico(t[5], t[6])) for t, _ in json.loads(arq.read_text(encoding="utf-8"))["nomes"]
               if len(t) > 6} - {None} if arq.exists() else set()
-    # grupos pequenos: todas as espécies do modelo; os grandes: só as do modelo com registro no Brasil
-    binomios = modelo if grupo in POUCOS_NO_MUNDO else modelo & lista(grupo, None)
+    binomios = modelo & lista(grupo, None)  # só as do modelo com registro no Brasil
     from grupos import GRUPOS
 
     print(f"Baixando os nomes em português de {GRUPOS[grupo]['nome'].lower()} (Wikidata, uma vez só)...")
@@ -379,7 +377,8 @@ def _baixar_nomes(grupo: str) -> None:
     print(f"  {len(nomes)} de {len(binomios)} espécies com nome em português.")
 
 
-# Bichos domésticos: no Wikidata o nome em português fica em outro item (ex.: "gado" não é Bos taurus)
+# Bichos domésticos: no iNaturalist o nome é o de uma raça ou de outro país (Bos taurus = "Taurino",
+# cavalo = "Sorraia", porquinho-da-índia = "Cuy")
 NOMES_FIXOS = {
     "Bos taurus": "Boi", "Bos indicus": "Zebu", "Equus caballus": "Cavalo", "Equus asinus": "Jumento",
     "Felis catus": "Gato", "Canis familiaris": "Cachorro", "Canis lupus": "Lobo", "Capra hircus": "Cabra",
@@ -392,14 +391,12 @@ NOMES_FIXOS = {
 def _nomes() -> dict[str, str]:
     if "nomes" not in _CACHE:
         todos = {}
-        for arq in PASTA.glob("nomes_*.json"):
+        for arq in (_arq_nomes(g) for g in COM_WIKIDATA if _arq_nomes(g).exists()):
             # rótulo que é outro nome científico (sinônimo, ex.: "Heraclides thoas") não é nome popular
             todos.update({b: n for b, n in json.loads(arq.read_text(encoding="utf-8")).items()
                           if not _BINOMIO.fullmatch(n.strip())})
-        if ARQ_INAT.exists():  # iNaturalist (vai junto com o programa) vale mais que o Wikidata
+        if ARQ_INAT.exists():  # vai junto com o programa
             todos.update(json.loads(ARQ_INAT.read_text(encoding="utf-8")))
-        if ARQ_FAUNA.exists():  # animais: o nome do Catálogo da Fauna do Brasil vale mais
-            todos.update(_fauna(False).get("nomes", {}))
         if ARQ_FLORA.exists():  # plantas e fungos: o nome da Flora e Funga do Brasil vale mais
             todos.update(nomes_populares_flora())
         todos.update(NOMES_FIXOS)
@@ -441,21 +438,31 @@ def nome_do_grupo(o: dict) -> str:
     return ""
 
 
-def completar_nomes(obj) -> None:
-    """Põe o nome em português nas sugestões dos outros grupos (resultados identificados antes)."""
-    if isinstance(obj, dict):
-        if obj.get("grupo") not in (None, "aves") and obj.get("cientifico") and not obj.get("nome_pt")                 and not obj.get("nivel"):
-            pt = nome_popular(obj["cientifico"])
-            if pt:
-                obj.update(nome=pt, nome_pt=True)
-            elif "nome_grupo" not in obj:
-                obj["nome_grupo"] = nome_do_grupo(obj)
-        for v in obj.values():
-            if isinstance(v, (dict, list)):
-                completar_nomes(v)
-    elif isinstance(obj, list):
-        for v in obj:
-            completar_nomes(v)
+def completar_nomes(obj) -> int:
+    """Põe o nome em português de hoje nas sugestões e decisões dos outros grupos guardadas antes (no
+    lugar, em listas e dicionários). Devolve quantas mudaram."""
+    from grupos import COISAS
+
+    if isinstance(obj, list):
+        return sum(completar_nomes(v) for v in obj)
+    if not isinstance(obj, dict):
+        return 0
+    n, g = 0, obj.get("grupo")
+    if g not in (None, "", "aves", "pessoas") and g not in COISAS and obj.get("cientifico") and not obj.get("nivel"):
+        pt = nome_popular(obj["cientifico"])
+        # Plantas e fungos sem a lista da Flora neste computador: o nome guardado fica
+        if pt or g not in COM_WIKIDATA or ARQ_FLORA.exists():
+            novo = {"nome": pt or obj["cientifico"]}
+            if "nome_pt" in obj:
+                novo["nome_pt"] = bool(pt)
+            if not pt:
+                novo["nome_grupo"] = nome_do_grupo(obj)
+            if any((obj.get(k) or "") != (v or "") for k, v in novo.items()) or (pt and obj.get("nome_grupo")):
+                obj.update(novo)
+                if pt:
+                    obj.pop("nome_grupo", None)
+                n = 1
+    return n + sum(completar_nomes(v) for v in obj.values() if isinstance(v, (dict, list)))
 
 
 def preparar(grupo: str, progresso=None) -> None:
@@ -473,7 +480,7 @@ def preparar(grupo: str, progresso=None) -> None:
                     _baixar_gbif(grupo, uf)
                 except Exception as e:
                     print(f"  Não consegui baixar a lista de {uf} ({e}); fica para quando for usada.")
-    if tem_lista(grupo) and not _arq_nomes(grupo).exists():
+    if grupo in COM_WIKIDATA and not _arq_nomes(grupo).exists():
         try:
             _baixar_nomes(grupo)
         except Exception as e:

@@ -61,6 +61,11 @@ class Memoria:
                         vets.append(v / n)
                         self.especies.append(d)
                         self.caminhos.append(c.lower())
+        if self.especies:  # decisões antigas, com nomes de antes da lista do CBRO
+            from taxonomia import Taxonomia
+
+            self.especies = [dict(d) for d in self.especies]
+            Taxonomia().atualizar_nomes(self.especies)
         self.X = np.stack(vets).astype("float32") if vets else None
 
     def __len__(self):
