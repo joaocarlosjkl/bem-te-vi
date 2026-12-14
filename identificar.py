@@ -58,6 +58,7 @@ Image.MAX_IMAGE_PIXELS = 1_000_000_000
 # O ultralytics instala pacotes sozinho quando acha que falta algum: aqui nunca (o ambiente é o do programa)
 os.environ.setdefault("YOLO_AUTOINSTALL", "False")
 
+import deteccao
 from catalogo import EXT_JPG, EXT_RAW, pasta_dados
 COCO_BIRD = 14  # índice da classe "bird" no COCO
 ROTACAO_RAW = {3: 180, 5: 90, 6: 270}  # rawpy sizes.flip -> graus (sentido anti-horário do PIL)
@@ -109,13 +110,15 @@ def detectar(detector, img: Image.Image, conf_min: float) -> list[tuple[list, fl
     2ª tentativa com a imagem maior (1280 px): ~1 s a mais, só nessas fotos. Vale a que achou mais aves.
     """
     def rodar(lado: int, tam: int):
-        menor = img.copy()
-        menor.thumbnail((lado, lado), Image.LANCZOS)
+        menor = deteccao.reduzida(img, lado)
         esc = img.width / menor.width
-        res = detector.predict(menor, classes=[COCO_BIRD], conf=conf_min, imgsz=tam, verbose=False)[0]
-        if res.boxes is None or len(res.boxes) == 0:
-            return []
-        return [([v * esc for v in cx], cf) for cx, cf in zip(res.boxes.xyxy.tolist(), res.boxes.conf.tolist())]
+        res = detector.predict(menor, classes=[deteccao.PESSOA, COCO_BIRD], conf=conf_min, imgsz=tam, verbose=False)[0]
+        achadas = [([v * esc for v in cx], cf, int(k)) for cx, cf, k in
+                   zip(res.boxes.xyxy.tolist(), res.boxes.conf.tolist(), res.boxes.cls.tolist())] if res.boxes is not None else []
+        if tam == 640:  # as pessoas servem para conferir os rostos (rostos.py)
+            deteccao.guardar_pessoas(img, [cx for cx, cf, k in achadas
+                                           if k == deteccao.PESSOA and cf >= deteccao.CONF_PESSOA])
+        return [(cx, cf) for cx, cf, k in achadas if k == COCO_BIRD]
 
     a = rodar(1600, 640)
     area = lambda c: max(0.0, c[2] - c[0]) * max(0.0, c[3] - c[1])
@@ -128,12 +131,17 @@ def detectar(detector, img: Image.Image, conf_min: float) -> list[tuple[list, fl
 AREA_AVE_PEQUENA = 0.02  # fração da foto: abaixo disso, a detecção tenta de novo com a imagem maior
 
 
+PERTO_DA_MELHOR = 0.85
+
+
 def recortar_aves(detector, img: Image.Image, conf_min: float, conf_extra: float = 0.40,
                   area_min: float = 0.10, max_aves: int = 10, margem: float = 0.15):
     """Recorta as aves da foto, da maior para a menor: [(recorte, confiança, caixa), ...].
     Sem ave detectada: [(img, None, None)] (a foto inteira vai para o classificador).
 
-    A maior é a ave principal. As outras entram se: confiança >= conf_extra, área >= area_min
+    Folha, galho e terra às vezes passam por ave com certeza baixa e caixa grande: havendo alguma ave com
+    certeza >= conf_extra, as abaixo disso saem. A principal é a maior entre as de certeza parecida com a
+    da melhor (PERTO_DA_MELHOR); as maiores e menos certas viram extras. As outras entram se: confiança >= conf_extra, área >= area_min
     da área da maior (ignora as minúsculas do fundo) e não estão quase dentro de outra já
     aceita (o detector às vezes marca a mesma ave duas vezes).
     """
@@ -141,9 +149,16 @@ def recortar_aves(detector, img: Image.Image, conf_min: float, conf_extra: float
     if not itens:
         return [(img, None, None)]
     area = lambda c: max(0.0, c[2] - c[0]) * max(0.0, c[3] - c[1])
+    melhor = max(cf for _, cf in itens)
+    if melhor >= conf_extra:  # com a melhor ave também pouco certa (contraluz, longe), aceita um pouco menos
+        conf_extra = min(conf_extra, max(0.35, 0.6 * melhor))
+        itens = [x for x in itens if x[1] >= conf_extra]
     itens = sorted(itens, key=lambda x: area(x[0]), reverse=True)
-    aceitas = [itens[0]]
-    for cx, conf in itens[1:]:
+    principal = next(x for x in itens if x[1] >= PERTO_DA_MELHOR * melhor)
+    aceitas = [principal]
+    for cx, conf in itens:
+        if cx is principal[0]:
+            continue
         if len(aceitas) >= max_aves or conf < conf_extra or area(cx) < area_min * area(aceitas[0][0]):
             continue
         dentro = False
@@ -208,23 +223,32 @@ def _bioclip():
     return _modelo("bioclip", classificador)
 
 
+def yolo_aves():
+    """O YOLO das aves (também vê pessoas), para conferir os rostos. Já fica carregado quando há aves pedidas."""
+    from ultralytics import YOLO
+
+    return _yolo(YOLO, str(Path(__file__).parent / "yolo11x.pt"))
+
+
 def detectar_outros(detector, img: Image.Image, ids: list[int], aves: list, conf_min: float = 0.25,
                     maximo: int = 10, area_min: float = 0.10, margem: float = 0.10):
     """Seres vivos que não são aves: [(recorte, confiança, caixa, rótulo), ...], do maior para o menor.
     Fica de fora o que cai em cima de uma ave já achada (`aves`: caixas na foto original)."""
     from grupos import ROTULOS_DETECTOR
 
-    menor = img.copy()
-    menor.thumbnail((1600, 1600), Image.LANCZOS)
-    esc = img.width / menor.width
-    res = detector.predict(menor, classes=ids, conf=conf_min, imgsz=640, verbose=False)[0]
-    if res.boxes is None or len(res.boxes) == 0:
-        return []
+    rotulos = deteccao.nomes(detector)
+    meus = {rotulos[i] for i in ids}
     area = lambda c: max(0.0, c[2] - c[0]) * max(0.0, c[3] - c[1])
     inter = lambda a, b: area([max(a[0], b[0]), max(a[1], b[1]), min(a[2], b[2]), min(a[3], b[3])])
-    itens = [([v * esc for v in cx], cf, detector.names[int(k)])
-             for cx, cf, k in zip(res.boxes.xyxy.tolist(), res.boxes.conf.tolist(), res.boxes.cls.tolist())]
+    itens = [x for x in deteccao.caixas_yoloe(detector, img) if x[1] >= conf_min and x[2] in meus]
     itens.sort(key=lambda x: area(x[0]), reverse=True)
+    # Moldura: caixa do tamanho da foto ("orange tree" 98-100%), que escondia a flor, o fruto ou o bicho achados
+    # dentro dela. Havendo algo dentro, vale o de dentro; a moldura fica guardada (ver arrumar_plantas).
+    moldura = next((x for x in itens if area(x[0]) >= MOLDURA * img.width * img.height), None)
+    dentro = [x for x in itens if MOLDURA * img.width * img.height > area(x[0])]
+    if moldura and dentro:
+        itens = sorted(sorted(dentro, key=lambda x: -x[1])[:6], key=lambda x: area(x[0]), reverse=True)
+    img._bemtevi["moldura"] = moldura if moldura and dentro and not aves else None
     aceitas = []
     for cx, cf, rot in itens:
         if ROTULOS_DETECTOR.get(rot) == "aves" and aves:
@@ -247,6 +271,76 @@ def detectar_outros(detector, img: Image.Image, ids: list[int], aves: list, conf
             continue
         out.append((img.crop(caixa), cf, caixa, rot))
     return out
+
+
+MOLDURA = 0.85          # caixa de outro grupo com esta parte da foto = "a foto toda"
+MESMA_PLANTA = 0.80     # semelhança dos recortes para duas flores/frutos serem da mesma planta
+MIN_FOTO_TODA = 0.09    # planta na foto toda: chance mínima da 1ª sugestão (paisagem fica abaixo)
+PLANTAS = ("plantas", "fungos")
+
+
+def arrumar_plantas(marcas: list, img: Image.Image, geral) -> list:
+    """Flores, frutos e folhas da mesma planta viram UMA marcação (cada coco do cacho era uma espécie).
+
+    `marcas`: [{rec, conf, caixa, rot, vetor}]. Planta/fungo com o mesmo tipo visto pelo detector, ou muito
+    parecidos, juntam-se num quadrado só, e a sugestão sai da média deles. Se o detector também tinha visto a
+    planta na foto toda (moldura), vale a sugestão mais certa entre as duas; sem nada que preste dentro dela, volta a ser a marcação."""
+    from grupos import ROTULOS_DETECTOR
+
+    moldura = getattr(img, "_bemtevi", {}).get("moldura")
+    for m in marcas:
+        m["g"] = geral.grupo_sem_aves(m["vetor"], ROTULOS_DETECTOR.get(m["rot"]))
+    plantas = sorted((m for m in marcas if m["g"] in PLANTAS), key=lambda m: -(m["conf"] or 0))
+    resto = [m for m in marcas if m["g"] not in PLANTAS]
+    juntos = []
+    tam = lambda c: (c[2] - c[0]) * (c[3] - c[1])
+    uniao = lambda ms: (min(x["caixa"][0] for x in ms), min(x["caixa"][1] for x in ms),
+                        max(x["caixa"][2] for x in ms), max(x["caixa"][3] for x in ms))
+    for m in plantas:
+        for j in juntos:
+            # longe uma da outra (o quadrado das duas seria quase só fundo): ficam separadas
+            if tam(uniao(j + [m])) <= 4 * sum(tam(x["caixa"]) for x in j + [m]) and any((m["rot"] and m["rot"] == x["rot"]) or float(m["vetor"] @ x["vetor"]) >= MESMA_PLANTA for x in j):
+                j.append(m)
+                break
+        else:
+            juntos.append([m])
+    if moldura:
+        juntos = [j for k, j in enumerate(juntos) if k == 0 or j[0]["conf"] >= 0.5]
+        # bicho achado dentro da moldura com pouca certeza (do detector e da espécie) era galho ou folha
+        resto = [m for m in resto if (m["conf"] or 0) >= 0.5 or geral.sugerir(m["vetor"], 1)[0]["score"] >= 0.3]
+        cx = tuple(int(v) for v in moldura[0])
+        rec = deteccao.reduzida(img)
+        v = geral.vetor(rec)
+        inteira = {"rec": rec, "conf": moldura[1], "caixa": cx, "rot": moldura[2], "vetor": v}
+        if not juntos and not resto:
+            return [inteira]
+    out = []
+    for j in juntos:
+        m = dict(j[0])
+        if len(j) > 1:
+            m["caixa"] = uniao(j)
+            m["rec"] = img.crop(m["caixa"])
+        vs = [x["vetor"] for x in j[:4]]
+        if len(vs) > 1:
+            m["vetores"] = vs
+        if moldura and len(juntos) == 1 and not resto and geral.grupo_sem_aves(v) in PLANTAS:
+            # às vezes a planta se reconhece melhor pela foto toda que pela flor: vale a mais certa
+            a, b = geral.sugerir(vs if len(vs) > 1 else vs[0], 1), geral.sugerir(v, 1)
+            if b[0]["score"] > a[0]["score"]:
+                m["vetor"] = v
+                m.pop("vetores", None)
+        out.append(m)
+    return resto + out
+
+
+def sobra_perto_da_ave(m: dict, top: list, ave: dict) -> bool:
+    """Foto de ave: os outros achados quase sempre são folha, galho ou sujeira. `ave`: {area} da maior ave certa.
+    Compara os tamanhos (bicho ou planta minúsculos perto da ave não fazem sentido) e pede mais certeza."""
+    cx = m["caixa"]
+    area = (cx[2] - cx[0]) * (cx[3] - cx[1])
+    if top and top[0].get("grupo") == "mamiferos":
+        return area < ave["area"]  # boi e cavalo com a garça nas costas ficam
+    return area < 0.2 * ave["area"] or (m["conf"] or 0) < 0.6 or not top or top[0].get("score", 0) < 0.3
 
 
 class Sugestor:
@@ -674,19 +768,24 @@ def main(argv=None, checar=None):
     registros = []  # para o JSON da tela de confirmação
     linhas = []     # para o CSV e o relatório
     inicio = time.time()
+    # Enquanto uma foto é identificada, a próxima já vai sendo lida do disco e as imagens da tela vão sendo gravadas
+    from concurrent.futures import ThreadPoolExecutor
+
+    leitor, gravador, gravacoes = ThreadPoolExecutor(1), ThreadPoolExecutor(2), []
+    proxima = None
     for n, foto in enumerate(fotos, 1):
         checar_pausa()
         t0 = time.time()
+        desta = proxima or leitor.submit(abrir_imagem, foto)
+        proxima = leitor.submit(abrir_imagem, fotos[n]) if n < len(fotos) else None
         try:
-            img = abrir_imagem(foto)
+            img = desta.result()
             pct_caixa = lambda c: [round(c[0] / img.width, 4), round(c[1] / img.height, 4),
                                    round(c[2] / img.width, 4), round(c[3] / img.height, 4)] if c else None
             # Aves (detector de sempre) e outros seres vivos (detector novo). Cada marcação:
             # {rec, conf, caixa, rot, vetor, p (só ave)}; as aves vêm primeiro (a 1ª é a principal).
             achadas = recortar_aves(detector, img, args.conf_ave, args.conf_extra, args.area_min) if com_aves else []
             achadas = [x for x in achadas if x[2] is not None]  # sem ave: nada (a foto inteira é vista abaixo)
-            achados_outros = (detectar_outros(detector_outros, img, ids_outros, [cx for _, _, cx in achadas],
-                                              min(args.conf_ave, 0.25)) if detector_outros and outros else [])
             m_aves, m_outros = [], []
             fora_do_pedido = 0
             for rec, cf, cx in achadas:
@@ -699,12 +798,26 @@ def main(argv=None, checar=None):
                     m_outros.append({"rec": rec, "conf": cf, "caixa": cx, "rot": None, "vetor": v_a})
                 else:
                     m_aves.append({"rec": rec, "conf": cf, "caixa": cx, "p": p_a, "eh": eh, "vetor": v_a})
+            # Só o que é mesmo ave ocupa o lugar: o fruto que o detector de aves achou era motivo para o outro
+            # detector não marcar a planta
+            achados_outros = (detectar_outros(detector_outros, img, ids_outros, [m["caixa"] for m in m_aves],
+                                              min(args.conf_ave, 0.25)) if detector_outros and outros else [])
+            tam = lambda c: (c[2] - c[0]) * (c[3] - c[1])
+            junto = lambda a, b: (max(0, min(a[2], b[2]) - max(a[0], b[0])) * max(0, min(a[3], b[3]) - max(a[1], b[1]))
+                                  > 0.5 * min(tam(a), tam(b)))
             for rec, cf, cx, rot in achados_outros:
+                repetida = next((m for m in m_outros if m["rot"] is None and junto(m["caixa"], cx)), None)
                 v_o = geral.vetor(rec)
+                if repetida:  # os dois detectores acharam o mesmo: fica a caixa em que a espécie sai mais certa
+                    if geral.sugerir(repetida["vetor"], 1)[0]["score"] >= geral.sugerir(v_o, 1, ROTULOS_DETECTOR.get(rot))[0]["score"]:
+                        continue
+                    m_outros.remove(repetida)
                 if juiz and juiz.fora(v_o):
                     fora_do_pedido += 1
                     continue
                 m_outros.append({"rec": rec, "conf": cf, "caixa": cx, "rot": rot, "vetor": v_o})
+            if m_outros:
+                m_outros = arrumar_plantas(m_outros, img, geral)
             area = lambda m: (m["caixa"][2] - m["caixa"][0]) * (m["caixa"][3] - m["caixa"][1])
             m_outros.sort(key=area, reverse=True)
             # Objetos e cena (coisas.py): depois dos seres vivos, sem cair em cima deles
@@ -732,14 +845,12 @@ def main(argv=None, checar=None):
                     m_outros.append({"rec": img, "conf": None, "caixa": None, "rot": None, "vetor": v_a})
             marcas = m_aves + m_outros
 
-            previa = img.copy()
-            previa.thumbnail((1600, 1600))
-            previa.save(pasta_previas / f"{foto.stem}.jpg", quality=85)
+            gravacoes.append(gravador.submit(deteccao.reduzida(img).save, pasta_previas / f"{foto.stem}.jpg", quality=85))
             aves = []
             s = {"eh_ave": None, "lista": None, "massa_lista": 0.0, "alerta_fora": None}
             # Primeiro as sugestões de cada marcação; marcação com certeza muito baixa sai (nos testes eram
             # céu, pedra, galho...). Se nada sobrar, a foto fica sem marcação.
-            calc = []
+            calc, ave_certa = [], {}
             for m in marcas:
                 if "p" in m:  # ave: listas do local + memória das confirmações, como sempre
                     s_k, top_k = sugerir_com_memoria(m["p"], [m["vetor"]], str(foto.resolve()) if not calc else None)
@@ -753,15 +864,27 @@ def main(argv=None, checar=None):
                     extra = {"lista": None, "alerta_fora": None, "grupo": None, "detector": None}
                     minimo = 0
                 else:
-                    top_k = geral.sugerir(m["vetor"], args.top, ROTULOS_DETECTOR.get(m["rot"]))
+                    top_k = geral.sugerir(m.get("vetores") or m["vetor"], args.top, ROTULOS_DETECTOR.get(m["rot"]))
                     s_k = {"eh_ave": None, "massa_lista": 0.0, **geral.ultimo}  # lista usada (estado/Brasil)
                     extra = {**geral.ultimo, "grupo": top_k[0]["grupo"] if top_k else None, "detector": m["rot"]}
                     minimo = MIN_MARCA_OUTROS
-                fraca = m["caixa"] is not None and (not top_k or top_k[0].get("score", 0) < minimo)
+                    if m["caixa"] and area(m) >= MOLDURA * img.width * img.height and top_k and top_k[0]["grupo"] in PLANTAS:
+                        minimo = MIN_FOTO_TODA
+                nota = top_k[0].get("score", 0) if top_k else 0
+                fraca = m["caixa"] is not None and nota < minimo
+                if "p" in m and m["caixa"] is not None:
+                    # galho ou folha tomados por ave: pouca certeza do detector E da espécie; e, perto de uma ave
+                    # bem mais certa, pede-se mais da espécie
+                    melhor = max(x["conf"] or 0 for x in m_aves)
+                    fraca = fraca or (m["conf"] < 0.5 and nota < (0.3 if m["conf"] < 0.3 else 0.25)) or (m["conf"] < 0.6 * melhor and nota < 0.5)
+                    if not fraca and (m["conf"] >= 0.75 or (m["conf"] >= 0.5 and nota >= 0.4)):
+                        ave_certa["area"] = max(ave_certa.get("area", 0), area(m))
+                elif ave_certa and m["caixa"] is not None:
+                    fraca = fraca or sobra_perto_da_ave(m, top_k, ave_certa)
                 calc.append((m, s_k, top_k, extra, fraca))
             fortes = [c for c in calc if not c[4]]
             # Rostos: entram depois dos seres vivos, como marcações do grupo "pessoas"
-            achados_rostos = achar_rostos.achar(img) if achar_rostos else []
+            achados_rostos = achar_rostos.achar(img, yolo_aves) if achar_rostos else []
             if achados_rostos:  # com rosto, a "foto inteira sem quadrado" não fica
                 fortes = [c for c in fortes if c[0]["caixa"] is not None]
             elif not fortes:  # tudo fraco: sem marcação (a 1ª fica, sem quadrado, como "nenhuma ave")
@@ -784,10 +907,10 @@ def main(argv=None, checar=None):
                     vetores_rostos.setdefault(caminho_foto, {})[str(k)] = m["vetor_rosto"]
                 if k > 1 and "p" in m and m.get("vetor") is not None:  # ave extra: o vetor dela, para a memória
                     vetores_extras.setdefault(caminho_foto, {})[str(k)] = [round(x, 4) for x in m["vetor"].tolist()]
-                rec = m["rec"].copy() if m["rec"] is img else m["rec"]
+                rec = deteccao.reduzida(img).copy() if m["rec"] is img else m["rec"]
                 rec.thumbnail((1024, 1024))
                 arq_k = pasta_recortes / (f"{foto.stem}.jpg" if k == 1 else f"{foto.stem}_ave{k}.jpg")
-                rec.save(arq_k, quality=90)
+                gravacoes.append(gravador.submit(rec.save, arq_k, quality=90))
                 aves.append({"caixa": pct_caixa(m["caixa"]), "recorte": f"recortes/{arq_k.name}", "conf": m["conf"],
                              **extra, "sugestoes": top_k})
                 if k == 1:
@@ -840,6 +963,14 @@ def main(argv=None, checar=None):
             probs.append(None)
             vetores.append(None)
 
+    for g in gravacoes:
+        try:
+            g.result()
+        except Exception as e:  # sem a imagem guardada, a tela refaz a partir da foto
+            print(f"Não consegui guardar uma prévia: {e}")
+    leitor.shutdown()
+    gravador.shutdown()
+
     import numpy as np
 
     if anterior and args.so:  # só estas fotos: troca o registro delas e mantém o resto (sequência, decisões...)
@@ -883,7 +1014,10 @@ def main(argv=None, checar=None):
 
     # Sequências (rajadas da mesma ave): a sugestão do grupo usa a média de todas as fotos dele
     gr_fotos = [((r.get("aves") or [{}])[0].get("grupo") or "aves") if "erro" not in r else None for r in registros]
-    nums = agrupar([meta[f]["data"] for f in fotos], vetores, args.seg_seq, args.sim_seq, gr_fotos)
+    sug1 = [(r.get("sugestoes") or [{}])[0] for r in registros]
+    esp_fotos = [x.get("cientifico") if g == "aves" and r.get("caixa") and x.get("score", 0) >= 0.4 else None
+                 for r, g, x in zip(registros, gr_fotos, sug1)]
+    nums = agrupar([meta[f]["data"] for f in fotos], vetores, args.seg_seq, args.sim_seq, gr_fotos, especies=esp_fotos)
     grupos = {}
     for r, g, p, v in zip(registros, nums, probs, vetores):
         r["grupo"] = g
@@ -909,6 +1043,18 @@ def main(argv=None, checar=None):
             "alerta_fora": com_nome(s["alerta_fora"]) if s["alerta_fora"] else None,
             "sugestoes": top_seq,
         }
+    # As outras aves da foto (2ª, 3ª...) seguem a espécie da sequência quando estão em dúvida e ela está entre
+    # as sugestões delas (a tela já faz isso com a principal)
+    for g, itens in grupos.items():
+        x = (seqs.get(str(g)) or {}).get("sugestoes") or []
+        if not x or x[0].get("grupo") or x[0].get("score", 0) < 0.5:
+            continue
+        for r, _, _ in itens:
+            for a in (r.get("aves") or [])[1:]:
+                sg = a["sugestoes"]
+                j = next((i for i, y in enumerate(sg) if y["cientifico"] == x[0]["cientifico"]), 0)
+                if not a.get("grupo") and j and sg[0].get("score", 0) < 0.5:
+                    sg.insert(0, sg.pop(j))
     em_seq = sum(len(s["fotos"]) for s in seqs.values())
     print(f"\nSequências: {len(seqs)} (com {em_seq} fotos); {len(fotos) - em_seq} fotos avulsas.")
 
@@ -1078,15 +1224,26 @@ def acrescentar_grupos(args, checar_pausa):
                                                img.width, img.height)
                 if f["coisas"]:
                     print(f"[{n}/{len(fotos)}] {f['arquivo']}: " + ", ".join(x["sugestoes"][0]["nome"] for x in f["coisas"]))
-            novas = []
+            novas, marcas = [], []
             for rec, cf, cx, rot in achados:
                 v = geral.vetor(rec)
                 if juiz and juiz.fora(v):  # de um grupo que não foi pedido: não marca
                     continue
-                top = geral.sugerir(v, args.top, ROTULOS_DETECTOR.get(rot))
-                if top and top[0]["grupo"] in novos and top[0].get("score", 0) >= MIN_MARCA_OUTROS:
-                    novas.append((rec, cf, cx, rot, top, dict(geral.ultimo)))
-            for r in (achar_rostos.achar(img) if achar_rostos else []):
+                marcas.append({"rec": rec, "conf": cf, "caixa": cx, "rot": rot, "vetor": v})
+            # a maior ave certa da foto (confere as marcações novas, como na identificação completa)
+            certas = [(c[2] - c[0]) * (c[3] - c[1]) * img.width * img.height for a, c in
+                      ((a, a.get("caixa")) for a in aves) if c and (a.get("grupo") or "aves") == "aves"
+                      and ((a.get("conf") or 0) >= 0.75 or ((a.get("conf") or 0) >= 0.5 and a["sugestoes"]
+                                                      and a["sugestoes"][0].get("score", 0) >= 0.4))]
+            for m in (arrumar_plantas(marcas, img, geral) if marcas else []):
+                cx, rot = m["caixa"], m["rot"]
+                top = geral.sugerir(m.get("vetores") or m["vetor"], args.top, ROTULOS_DETECTOR.get(rot))
+                toda = (cx[2] - cx[0]) * (cx[3] - cx[1]) >= MOLDURA * img.width * img.height
+                minimo = MIN_FOTO_TODA if toda and top and top[0]["grupo"] in PLANTAS else MIN_MARCA_OUTROS
+                if (top and top[0]["grupo"] in novos and top[0].get("score", 0) >= minimo
+                        and not (certas and sobra_perto_da_ave(m, top, {"area": max(certas)}))):
+                    novas.append((m["rec"].copy(), m["conf"], cx, rot, top, dict(geral.ultimo)))
+            for r in (achar_rostos.achar(img, yolo_aves) if achar_rostos else []):
                 top = memoria_rostos.sugerir(r["vetor"], args.top, ignorar=f["caminho"])
                 novas.append((rostos.Rostos.recorte(img, r["caixa"]), r["conf"], r["caixa"], None, top,
                               {"lista": None, "alerta_fora": None, "grupo": "pessoas", "vetor_rosto": r["vetor"]}))

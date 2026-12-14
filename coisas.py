@@ -264,21 +264,16 @@ def _ids(det) -> list[int]:
 def achar_objetos(det, img, ocupadas: list) -> list[tuple]:
     """Objetos na foto: [(recorte, conf, caixa em pixels, rótulo)], do mais certo para o menos; um por rótulo.
     Fica de fora o que cai em cima de uma marcação já achada (`ocupadas`: caixas em pixels)."""
-    from PIL import Image
+    import deteccao
 
-    menor = img.copy()
-    menor.thumbnail((1600, 1600), Image.LANCZOS)
-    esc = img.width / menor.width
-    r = det.predict(menor, classes=_ids(det), conf=CONF_OBJ, imgsz=640, verbose=False)[0]
-    if r.boxes is None or len(r.boxes) == 0:
-        return []
+    rotulos = deteccao.nomes(det)
+    meus = {rotulos[i] for i in _ids(det)}
+    achados = [x for x in deteccao.caixas_yoloe(det, img) if x[2] in meus and x[1] >= CONF_OBJ]
     area = lambda c: max(0.0, c[2] - c[0]) * max(0.0, c[3] - c[1])
     inter = lambda a, b: area([max(a[0], b[0]), max(a[1], b[1]), min(a[2], b[2]), min(a[3], b[3])])
     ocupadas = [o for o in ocupadas if area(o) < 0.8 * img.width * img.height]  # a foto inteira (planta, cena) não conta
     vistos, out = set(), []
-    for cx, cf, k in sorted(zip(r.boxes.xyxy.tolist(), r.boxes.conf.tolist(), r.boxes.cls.tolist()), key=lambda x: -x[1]):
-        rot = det.names[int(k)]
-        cx = [v * esc for v in cx]
+    for cx, cf, rot in sorted(achados, key=lambda x: -x[1]):
         if rot in vistos or area(cx) < AREA_OBJ * img.width * img.height:
             continue
         if any(inter(cx, o) > 0.5 * min(area(cx), area(o)) for o in ocupadas):
@@ -301,7 +296,9 @@ def marcacoes(det, img, grupos: list[str], ocupadas: list, top: int = 3) -> list
             out.append({"rec": rec, "conf": cf, "caixa": cx, "rot": rot, "grupo": "objetos",
                         "sugestoes": sugerir_objeto(rec, rot, cf, top)})
     if "cenas" in grupos:
-        menor = img.copy()
+        import deteccao
+
+        menor = deteccao.reduzida(img).copy()
         menor.thumbnail((800, 800))
         sug = sugerir_cena(menor, top)
         # até 2 cenas (fogueira E cabana; estrada E chuva...): cada uma com as outras como alternativa

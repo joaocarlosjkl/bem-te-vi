@@ -1231,6 +1231,67 @@ def outros_grupos_lista_do_estado_depois_brasil(d: Path):
     assert torch.equal(q, p) and info["lista"] is None
 
 
+@teste
+def marcacoes_regras_de_tamanho_rosto_e_planta(d: Path):
+    """Folha não vira a ave principal; rosto só onde há pessoa; flores da mesma planta viram uma marcação; a
+    caixa do tamanho da foto dá lugar ao que está dentro; sequência junta a mesma espécie."""
+    from datetime import timedelta
+
+    import torch
+    from PIL import Image
+
+    import identificar as I
+    import metadados
+    import rostos
+
+    img = Image.new("RGB", (1000, 1000))
+    antes = I.detectar
+    try:
+        I.detectar = lambda det, im, conf: [([0, 0, 400, 400], 0.28), ([500, 500, 700, 700], 0.91)]
+        r = I.recortar_aves(None, img, 0.25)
+        assert len(r) == 1 and r[0][1] == 0.91, r  # a folha grande e fraca sai
+        I.detectar = lambda det, im, conf: [([0, 0, 400, 400], 0.28)]
+        assert I.recortar_aves(None, img, 0.25)[0][1] == 0.28  # sozinha, fica
+        I.detectar = lambda det, im, conf: [([0, 0, 300, 300], 0.88), ([500, 500, 700, 700], 0.91)]
+        assert I.recortar_aves(None, img, 0.25)[0][1] == 0.88  # duas certas: a principal é a maior
+    finally:
+        I.detectar = antes
+
+    assert rostos._dentro((10, 10, 20, 20), (0, 0, 50, 50)) == 1 and rostos._dentro((10, 10, 20, 20), (60, 60, 90, 90)) == 0
+
+    class Geral:
+        def grupo_sem_aves(self, v, dica=None):
+            return "plantas" if float(v[0]) > 0 else "insetos"
+
+        def vetor(self, im):
+            return torch.tensor([1.0, 0.0])
+
+        def sugerir(self, v, k=1, dica=None):
+            return [{"score": 0.1, "grupo": "insetos"}]
+
+    flor = lambda cx, cf, v=(1.0, 0.0), rot="flower": {"rec": img, "conf": cf, "caixa": cx, "rot": rot, "vetor": torch.tensor(v)}
+    img._bemtevi = {"moldura": None}
+    out = I.arrumar_plantas([flor((0, 0, 100, 100), .5), flor((100, 100, 200, 200), .6), flor((800, 800, 900, 900), .4), flor((400, 0, 500, 100), .9, (-1.0, 0.0), "bug")], img, Geral())
+    assert sorted(m["caixa"] for m in out) == [(0, 0, 200, 200), (400, 0, 500, 100), (800, 800, 900, 900)], out
+    img._bemtevi = {"moldura": ([0, 0, 1000, 1000], 0.7, "orange tree")}
+    out = I.arrumar_plantas([flor((0, 0, 100, 100), .5)], img, Geral())
+    assert [m["caixa"] for m in out] == [(0, 0, 100, 100)] and "vetores" not in out[0], out
+    out = I.arrumar_plantas([flor((0, 0, 100, 100), .3, (-1.0, 0.0), "bug")], img, Geral())  # bicho duvidoso: volta a foto toda
+    assert [m["caixa"] for m in out] == [(0, 0, 1000, 1000)], out
+
+    m = lambda cx, cf: {"caixa": cx, "conf": cf}
+    assert I.sobra_perto_da_ave(m((0, 0, 10, 10), .9), [{"grupo": "insetos", "score": .9}], {"area": 10000})
+    assert not I.sobra_perto_da_ave(m((0, 0, 90, 90), .9), [{"grupo": "plantas", "score": .9}], {"area": 10000})
+    assert I.sobra_perto_da_ave(m((0, 0, 90, 90), .9), [{"grupo": "mamiferos", "score": .9}], {"area": 10000})
+    assert not I.sobra_perto_da_ave(m((0, 0, 300, 300), .9), [{"grupo": "mamiferos", "score": .1}], {"area": 10000})
+
+    t = datetime(2026, 1, 1)
+    a, b = torch.tensor([1.0, 0.0]), torch.tensor([0.0, 1.0])
+    datas = [t + timedelta(seconds=5 * i) for i in range(3)]
+    assert metadados.agrupar(datas, [a, b, a]) == [0, 1, 2]
+    assert metadados.agrupar(datas, [a, b, a], especies=["x", "x", None]) == [0, 0, 0]  # a 3ª parece com a 1ª
+
+
 def main():
     print("Bem-te-vi: testes rápidos")
     res = rodar()

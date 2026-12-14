@@ -29,6 +29,7 @@ MODELOS = {
 }
 LADO = 1600           # a foto é reduzida a este tamanho para achar os rostos (maior não melhorou no teste)
 CONF_MIN = 0.6        # certeza mínima do YuNet para contar como rosto
+CONF_SOZINHO = 0.85   # sem uma pessoa em volta, só rosto com esta certeza (medido: 28 de 28 falsos saem, 126 de 126 certos ficam)
 LADO_MIN = 24         # rosto menor que isto (em px, na foto reduzida) fica de fora
 MAXIMO = 30           # rostos por foto, no máximo
 SEMELHANCA_MIN = 0.45  # abaixo disso o nome não é sugerido (teste: 140 sugeridos, 130 certos)
@@ -57,6 +58,12 @@ def preparar() -> None:
     print("  Pessoas: pronto.")
 
 
+def _dentro(a, b) -> float:
+    """Parte da caixa `a` que está dentro da `b` (0 a 1)."""
+    i = max(0, min(a[2], b[2]) - max(a[0], b[0])) * max(0, min(a[3], b[3]) - max(a[1], b[1]))
+    return i / max((a[2] - a[0]) * (a[3] - a[1]), 1)
+
+
 class Rostos:
     """Acha os rostos de uma foto e calcula o vetor de cada um."""
 
@@ -67,11 +74,19 @@ class Rostos:
         self.det = cv2.FaceDetectorYN.create(str(PASTA / "yunet.onnx"), "", (320, 320), CONF_MIN, 0.3, 5000)
         self.rec = cv2.FaceRecognizerSF.create(str(PASTA / "sface.onnx"), "")
 
-    def achar(self, img) -> list[dict]:
-        """img = foto (PIL, já girada). [{caixa (px da foto), conf, vetor (lista)}], do maior para o menor."""
+    def achar(self, img, detector=None) -> list[dict]:
+        """img = foto (PIL, já girada). [{caixa (px da foto), conf, vetor (lista)}], do maior para o menor.
+        `detector`: função que devolve o YOLO das aves, que também vê pessoas. Rosto onde ele não vê uma
+        pessoa era bico, borboleta, folha, galho: só fica com certeza muito alta (CONF_SOZINHO)."""
         cv2 = self.cv2
         esc = min(1.0, LADO / max(img.size))
-        menor = img.resize((round(img.width * esc), round(img.height * esc))) if esc < 1 else img
+        if esc < 1:
+            import deteccao
+
+            menor = deteccao.reduzida(img, LADO)  # a mesma cópia reduzida dos detectores
+            esc = menor.width / img.width
+        else:
+            menor = img
         im = cv2.cvtColor(np.asarray(menor.convert("RGB")), cv2.COLOR_RGB2BGR)
         h, w = im.shape[:2]
         self.det.setInputSize((w, h))
@@ -85,6 +100,11 @@ class Rostos:
             x, y, fw, fh = (float(a) / esc for a in f[:4])
             out.append({"caixa": (max(0, int(x)), max(0, int(y)), min(img.width, int(x + fw)), min(img.height, int(y + fh))),
                         "conf": round(float(f[-1]), 3), "vetor": [round(float(a), 5) for a in v]})
+        if out and detector is not None:
+            import deteccao
+
+            ps = deteccao.pessoas(detector(), img)
+            out = [r for r in out if r["conf"] >= CONF_SOZINHO or any(_dentro(r["caixa"], p) > 0.5 for p in ps)]
         out.sort(key=lambda r: -(r["caixa"][2] - r["caixa"][0]) * (r["caixa"][3] - r["caixa"][1]))
         return out[:MAXIMO]
 

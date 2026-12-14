@@ -301,6 +301,7 @@ class Classificador:
             self.nomes += n
             self.grupo_de += [g] * len(n)
         self.escala = float(clf.model.logit_scale.detach().exp())
+        self._p = (None, None)  # último vetor e as chances dele
         self.limiar, self.conf_fora = limiar, conf_fora
         self.ultimo = {"lista": None, "alerta_fora": None}  # da última sugestão (lista usada, aviso)
         self.listas = {}  # grupo -> [(rótulo, posições na lista geral)]
@@ -333,6 +334,8 @@ class Classificador:
         torch = self.torch
         if isinstance(vetor, (list, tuple)):  # várias fotos (sequência): média das probabilidades de cada uma
             p = sum(self._massas(v)[0] for v in vetor) / len(vetor)
+        elif self._p[0] is vetor:  # a mesma marcação passa aqui 2 ou 3 vezes (grupo, certeza, espécie)
+            p = self._p[1]
         else:
             with torch.no_grad():
                 logits = []
@@ -340,6 +343,7 @@ class Classificador:
                     for a in range(0, m.shape[1], self.PEDACO):
                         logits.append(self.escala * (vetor @ m[:, a:a + self.PEDACO].float()))
                 p = torch.softmax(torch.cat(logits), 0)
+            self._p = (vetor, p)
         massas, ini = {}, 0
         for g, m in zip(self.grupos, self.mats):
             if g not in sem:
@@ -351,6 +355,11 @@ class Classificador:
         """O grupo mais provável (entre todos, aves incluídas se pedidas)."""
         _, massas = self._massas(vetor, dica)
         return max(massas, key=lambda x: massas[x][2])
+
+    def grupo_sem_aves(self, vetor, dica: str | None = None) -> str | None:
+        """O grupo mais provável, fora as aves (o mesmo que o `sugerir` escolhe)."""
+        _, massas = self._massas(vetor, dica, sem=("aves",))
+        return max(massas, key=lambda x: massas[x][2]) if massas else None
 
     def certeza_grupo(self, vetor, dica=None) -> float:
         """Parte das probabilidades (fora as aves) que ficou no grupo mais provável."""
