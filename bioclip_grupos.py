@@ -198,6 +198,13 @@ _VETORES: dict = {}  # (arquivo, data) -> (vetores float16, nomes), carregados u
 # Grupos em que a lista do Brasil não serve de reserva para a do estado: a do Brasil dos peixes é quase toda
 # de peixes do mar (tubarão sugerido para rio do interior). Com o estado escolhido, fica a lista dele.
 SO_DO_ESTADO = {"peixes"}
+# Mamíferos do mar (focas, baleias, golfinhos do mar, peixe-boi marinho): fora das sugestões nos estados sem
+# litoral (foca e orca apareciam em Minas). Boto e tucuxi (rios) continuam.
+SEM_LITORAL = {"AC", "AM", "RO", "RR", "TO", "MT", "MS", "GO", "DF", "MG"}
+FAMILIAS_DO_MAR = {"Phocidae", "Otariidae", "Odobenidae", "Balaenidae", "Balaenopteridae", "Eschrichtiidae",
+                   "Neobalaenidae", "Delphinidae", "Phocoenidae", "Physeteridae", "Kogiidae", "Ziphiidae",
+                   "Monodontidae", "Dugongidae"}
+DO_RIO = {"Sotalia fluviatilis"}
 
 
 class Juiz:
@@ -320,6 +327,13 @@ class Classificador:
                         self.listas.setdefault(g, []).append((rotulo, torch.tensor(pos)))
                         print(f"  Lista de {GRUPOS[g]['nome'].lower()} pronta: {rotulo} ({len(pos)} espécies)")
             ini += n
+        # estado sem litoral: mamíferos do mar não entram
+        self.do_mar = None
+        if uf and uf.upper() in SEM_LITORAL:
+            from grupos import cientifico as _cient
+            pos = [i for i, (tx, _) in enumerate(self.nomes) if self.grupo_de[i] == "mamiferos" and len(tx) > 6
+                   and tx[4] in FAMILIAS_DO_MAR and _cient(tx[5], tx[6]) not in DO_RIO]
+            self.do_mar = torch.tensor(pos) if pos else None
 
     def __bool__(self):
         return any(g != "aves" for g in self.grupos)
@@ -393,6 +407,9 @@ class Classificador:
         do grupo; senão a do Brasil; senão todas ("fora do esperado"). Dentro da lista as chances são
         reescaladas para somar o mesmo que o grupo inteiro. Espécie de fora da lista com chance muito alta:
         aviso (raridade?)."""
+        if g == "mamiferos" and self.do_mar is not None:
+            p = p.clone()
+            p[self.do_mar] = 0
         listas = self.listas.get(g)
         if not listas:
             return p, {"lista": None, "alerta_fora": None}

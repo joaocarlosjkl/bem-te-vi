@@ -378,6 +378,12 @@ aside{flex:1 1 300px;min-width:0;max-width:400px;display:flex;flex-direction:col
 .sug-cab .resp-ic{margin-top:0}
 .sug-cab .resp-ic button{width:32px;height:24px;font-size:14px}
 .sug-lista{display:flex;flex-direction:column;gap:5px;overflow-y:auto;scrollbar-width:thin}
+/* Altura FIXA (pedido do João): o número de sugestões, nomes longos e os níveis não mudam a posição dos botões */
+.sug-lista{height:154px;flex-shrink:0}
+.sug-lista .sug{height:48px;flex-shrink:0;box-sizing:border-box}
+.sug-lista .nomes b,.sug-lista .nomes i{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#sugestoes .niveis{height:44px;align-content:flex-start;overflow-y:auto;scrollbar-width:thin}
+#sugestoes{height:208px;flex-shrink:0}
 .local-bt{display:flex;align-items:center;gap:6px;background:transparent;border:0;padding:0;color:inherit;font:inherit;cursor:pointer;text-align:left}
 .local-bt:hover b{text-decoration:underline}
 #resumoPasta{gap:6px;font-size:13px}
@@ -2747,18 +2753,23 @@ function desenharVazio() {
   t.dataset.fila = posFila ? String(posFila) : '';
   const lm = E.local_manual;
   t.innerHTML = `<h2>${esc(nomeDe(E.pasta))}</h2>
-    <p class="sub">${n} foto(s). ${posFila ? `<b style="color:var(--txt)">Na fila para identificar (posição ${posFila}).</b> Começa sozinha quando chegar a vez.` : 'Ainda sem sugestões de espécie.'}</p>
+    <p class="sub">${n} foto(s). ${posFila ? `<b style="color:var(--txt)">Na fila para identificar (posição ${posFila}).</b> Começa sozinha quando chegar a vez.` : 'Ainda não identificada.'}</p>
     <div class="linha" style="gap:6px"><span>📍</span><b style="font-weight:500">${lm ? esc(lm.rotulo) : 'Local não escolhido'}</b>
       ${lm && lm.herdado_de ? `<span class="rot">herdado de “${esc(nomeDe(lm.herdado_de))}”</span>` : ''}</div>
     ${posFila ? `<div class="linha"><button class="bt" type="button" data-tirarfila="${esc(E.pasta)}">Tirar da fila</button></div>` : `
-    <button class="bt bt-verde" type="button" id="btIdentificar">🔍 ${j && j.rodando ? `Pôr na fila (${n} fotos)…` : `Identificar as ${n} fotos…`}</button>
-    <span class="ajuda">Antes de começar, você escolhe o local. Cerca de 1,5 s por foto; dá para pausar. Só lê as fotos, nada é gravado nelas.</span>`}
+    <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-start">
+    <button class="bt bt-verde" type="button" id="btIdentificar">🔍 ${j && j.rodando ? `Pôr na fila: espécies (${n} fotos)…` : `Identificar espécies (${n} fotos)…`}</button>
+    ${temPessoas() ? '<button class="bt" type="button" id="btIdPes">👤 Identificar pessoas…</button>' : ''}
+    ${temCoisas() ? '<button class="bt" type="button" id="btIdCoi">🏷 Identificar coisas…</button>' : ''}</div>
+    <span class="ajuda">Antes de começar, você escolhe o que identificar e o local. Dá para pausar. Só lê as fotos, nada é gravado nelas.</span>`}
     ${dicaMidias()}<div class="msg" id="msgMid"></div>
     ${j && j.rodando && !posFila ? `<p class="ajuda">Agora está identificando: ${esc(nomeDe(j.pasta))}. Esta pasta entra na fila e começa sozinha depois.</p>` : ''}
     <div class="msg erro" id="msgId">${falhou ? 'A última tentativa deu erro:' : ''}</div>
     ${falhou ? `<div class="log">${esc((j.ultimas || []).join('\n'))}</div>` : ''}`;
   if (posFila) return;
-  $('btIdentificar').onclick = pedirIdentificacao;
+  $('btIdentificar').onclick = () => pedirIdentificacao();
+  if ($('btIdPes')) $('btIdPes').onclick = () => pedirIdentificacao('pessoas');
+  if ($('btIdCoi')) $('btIdCoi').onclick = () => pedirIdentificacao('coisas');
 }
 
 /* Identificar a pasta (1ª vez): sempre pergunta o local antes (já vem o da pasta ou o último usado) */
@@ -4112,7 +4123,7 @@ $('previa').onload = () => { posicionarCaixa(); posGrande(); };
 
 /* ---------- Nome do rosto digitado na própria etiqueta ----------
    Enter confirma (a pessoa escolhida na lista, ou o texto digitado = pessoa nova); Esc fecha */
-let nrAchados = [], nrAtivo = 0, nrTimer = null;
+let nrAchados = [], nrAtivo = 0, nrTimer = null, nrQ = null;  // nrQ = texto da lista mostrada
 function abrirNomeRosto(k) {
   if (k !== aveAtual) trocarAve(k);
   const sp = $('caixas').querySelector(`.caixa[data-ave="${k}"] > span`);
@@ -4123,7 +4134,7 @@ function abrirNomeRosto(k) {
   box.style.top = (r.top - q.top) + 'px';
   box.dataset.ave = k;
   inp.value = d && d.status === 'confirmada' ? d.nome : '';
-  nrAchados = []; $('nomeRostoSug').hidden = true;
+  nrAchados = []; nrQ = null; $('nomeRostoSug').hidden = true;
   box.hidden = false;
   inp.focus(); inp.select();
   if (!inp.value) nrBuscar();
@@ -4145,8 +4156,9 @@ async function nrBuscar() {
     if ($('nomeRostoIn').value.trim().replace(/\s+/g, ' ') !== nome) return;  // já digitou outra coisa
     if (!l.some(t => t.nome.toLowerCase() === nome.toLowerCase()))
       l.push({ cientifico: nome, nome, grupo: 'pessoas', nome_pt: true, score: null, nova: true });
+    l.sort((a, b) => (b.nome.toLowerCase() === nome.toLowerCase()) - (a.nome.toLowerCase() === nome.toLowerCase()));  // o nome exato primeiro
   }
-  nrAchados = l; nrAtivo = 0; nrPintar();
+  nrAchados = l; nrAtivo = 0; nrQ = nome; nrPintar();
 }
 async function nrConfirmar(t) {
   if (!t) return;
@@ -4164,6 +4176,8 @@ $('nomeRostoIn').addEventListener('keydown', e => {
   else if (e.key === 'Enter') {
     e.preventDefault();
     const nome = $('nomeRostoIn').value.trim().replace(/\s+/g, ' ');
+    // Lista de outro texto (ex.: as sugestões do rosto, antes de digitar): não vale; vale o que foi digitado
+    if (nrQ !== nome) { clearTimeout(nrTimer); nrConfirmar(nome ? { nome } : null); return; }
     nrConfirmar(nrAchados[nrAtivo] || (nome ? { nome } : null));
   } else if (e.key === 'Escape') { e.preventDefault(); fecharNomeRosto(); }
 });
@@ -4413,13 +4427,12 @@ function desenharSugestoes() {
   const html = semDeteccao(E.fotos[atual]) && modo === 'uma' && !outraAve() ? ''
     : (especies || (marcaPessoa() ? '<div class="sub">Rosto ainda sem nome: digite o nome em “Nome da pessoa” (tecla 4).</div>'
       : '<div class="sub">Sem sugestões. Digite o nome em “Outra espécie”.</div>'))
-      + (temAlvo ? htmlNiveis : '');
+      + (temAlvo && htmlNiveis ? htmlNiveis : '<div class="niveis"></div>');
   $('sugestoes').innerHTML = html;
   $('sugIc').innerHTML = temAlvo && html ? linhaEspecial() : '';
   $('sugIc').querySelectorAll('.resp-ic button').forEach(b => b.onclick = () => decidir(b.dataset.r));
   // Mostra 3 sugestões; as outras, rolando a lista
   const sl = $('sugLista'), rs = sl ? sl.querySelectorAll('.sug') : [];
-  if (sl) sl.style.maxHeight = rs.length > 3 ? (rs[3].offsetTop - rs[0].offsetTop - 5) + 'px' : '';
   const deI = b => b.dataset.e ? especial(b.dataset.e) : (+b.dataset.i === -1 ? extra : OPS[+b.dataset.i]);
   $('sugestoes').querySelectorAll('.sug').forEach(b => b.onclick = e => {
     const o = deI(b);
@@ -5033,7 +5046,7 @@ const rotNivel = o => o.nivel ? ` <span class="nivel">(${NIVEL_TAX[o.nivel].toLo
 /* Sem nome próprio em português: o nome do grupo mais próximo, ex. "Hexagenia albivitta (efêmeras)" */
 const nomeGrupo = o => o && o.nome_grupo && !o.nome_pt ? ` (${o.nome_grupo})` : '';
 /* ---------- Busca de outra espécie ---------- */
-let timerBusca;
+let timerBusca, buscaQ = null;  // buscaQ = texto da lista de pessoas mostrada
 $('busca').addEventListener('input', () => {
   clearTimeout(timerBusca);
   const q = $('busca').value.trim();
@@ -5042,9 +5055,11 @@ $('busca').addEventListener('input', () => {
     if (marcaPessoa()) {  // rosto: pessoas já no catálogo + "Nova pessoa" com o texto digitado
       const nome = q.replace(/\s+/g, ' ');
       resultadosBusca = await api('/api/buscar?grupo=pessoas&q=' + encodeURIComponent(nome));
+      if ($('busca').value.trim().replace(/\s+/g, ' ') !== nome) return;  // já digitou outra coisa
       if (!resultadosBusca.some(t => t.nome.toLowerCase() === nome.toLowerCase()))
         resultadosBusca.push({ cientifico: nome, nome, grupo: 'pessoas', nome_pt: true, score: null, nova: true });
-      ativoBusca = 0; desenharBusca(); return;
+      resultadosBusca.sort((a, b) => (b.nome.toLowerCase() === nome.toLowerCase()) - (a.nome.toLowerCase() === nome.toLowerCase()));
+      buscaQ = nome; ativoBusca = 0; desenharBusca(); return;
     }
     resultadosBusca = await api('/api/buscar?q=' + encodeURIComponent(q));
     ativoBusca = resultadosBusca.length ? 0 : -1;
@@ -5074,7 +5089,17 @@ function escolherBusca(i) {
 $('busca').addEventListener('keydown', e => {
   if (e.key === 'ArrowDown' && resultadosBusca.length) { ativoBusca = Math.min(ativoBusca + 1, resultadosBusca.length - 1); desenharBusca(); e.preventDefault(); }
   else if (e.key === 'ArrowUp' && resultadosBusca.length) { ativoBusca = Math.max(ativoBusca - 1, 0); desenharBusca(); e.preventDefault(); }
-  else if (e.key === 'Enter') { e.preventDefault(); if (ativoBusca >= 0) escolherBusca(ativoBusca); }
+  else if (e.key === 'Enter') {
+    e.preventDefault();
+    const nome = $('busca').value.trim().replace(/\s+/g, ' ');
+    // Pessoa: lista ainda de um texto anterior = vale o nome digitado
+    if (marcaPessoa() && nome && buscaQ !== nome) {
+      clearTimeout(timerBusca);
+      resultadosBusca = [{ cientifico: nome, nome, grupo: 'pessoas', nome_pt: true, score: null, nova: true }];
+      escolherBusca(0); return;
+    }
+    if (ativoBusca >= 0) escolherBusca(ativoBusca);
+  }
   else if (e.key === 'Escape') { fecharBusca(); $('busca').blur(); }
   e.stopPropagation();
 });

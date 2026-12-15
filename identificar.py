@@ -164,7 +164,9 @@ def recortar_aves(detector, img: Image.Image, conf_min: float, conf_extra: float
         dentro = False
         for ax, _ in aceitas:
             inter = [max(cx[0], ax[0]), max(cx[1], ax[1]), min(cx[2], ax[2]), min(cx[3], ax[3])]
-            if area(inter) > 0.6 * area(cx):
+            # a nova quase toda dentro de uma aceita, ou uma aceita (não minúscula) quase toda dentro da nova:
+            # a mesma ave marcada duas vezes (a corruíra com uma caixa justa e outra larga)
+            if area(inter) > 0.6 * area(cx) or (area(inter) > 0.8 * area(ax) and area(ax) >= 0.3 * area(cx)):
                 dentro = True
                 break
         if not dentro:
@@ -330,7 +332,28 @@ def arrumar_plantas(marcas: list, img: Image.Image, geral) -> list:
                 m["vetor"] = v
                 m.pop("vetores", None)
         out.append(m)
-    return resto + out
+    return sem_dentro(resto + out, geral)
+
+
+def sem_dentro(marcas: list, geral) -> list:
+    """Mesmo bicho/planta marcado duas vezes, uma caixa dentro da outra (a abelha, a planta com a flor):
+    do mesmo grupo e a menor >= 70% dentro da maior, fica a marcação em que a espécie sai mais certa.
+    Bicho bem menor que o outro (inseto num boi) continua; planta dentro de planta sai sempre."""
+    tam = lambda c: max(0.0, c[2] - c[0]) * max(0.0, c[3] - c[1])
+    nota = lambda m: geral.sugerir(m.get("vetores") or m["vetor"], 1)[0]["score"]
+    ms = sorted(marcas, key=lambda m: -tam(m["caixa"]))
+    fora = set()
+    for i, a in enumerate(ms):
+        for j in range(i + 1, len(ms)):
+            b = ms[j]
+            if i in fora or j in fora or a.get("g") != b.get("g") or not a["caixa"] or not b["caixa"]:
+                continue
+            ca, cb = a["caixa"], b["caixa"]
+            inter = tam([max(ca[0], cb[0]), max(ca[1], cb[1]), min(ca[2], cb[2]), min(ca[3], cb[3])])
+            if inter < 0.7 * tam(cb) or (a["g"] not in PLANTAS and tam(cb) < 0.3 * tam(ca)):
+                continue
+            fora.add(j if nota(a) >= nota(b) else i)
+    return [m for k, m in enumerate(ms) if k not in fora]
 
 
 def sobra_perto_da_ave(m: dict, top: list, ave: dict) -> bool:
