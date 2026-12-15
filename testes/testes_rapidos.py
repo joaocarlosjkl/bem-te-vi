@@ -400,6 +400,31 @@ def especie_gravada_pelo_bemtevi_volta_confirmada(d):
 
 @teste
 @com_catalogo_temporario
+def jpg_exportado_com_tags_dentro_volta_confirmado_sem_gravar(d):
+    """JPG exportado por um programa de fotos, com a espécie DENTRO do arquivo (qualquer árvore): volta
+    confirmado, conta como gravado e nada é gravado (nem o .xmp é criado)."""
+    p = pasta_de_teste(d, ["x.CR3"])
+    fotos = Path(p.pasta)
+    j = jpg_de_teste(fotos, "exp.jpg")
+    exif([f"-XMP-lr:HierarchicalSubject+={VELHA}", "-overwrite_original", str(j)])
+    area = C.catalogo.pasta_dados(fotos)
+    r = json.loads((area / "resultados.json").read_text(encoding="utf-8"))
+    r["fotos"].append({"arquivo": "exp.jpg", "caminho": str(j), "aves": [{"caixa": [0, 0, 9, 9], "sugestoes": []}]})
+    (area / "resultados.json").write_text(json.dumps(r), encoding="utf-8")
+    p = C.Pasta(str(fotos), TAX)
+    p.info_xmp(ler_fotos=True)  # lê de dentro das fotos (na tela: em segundo plano / na identificação)
+    antes = sha(j)
+    est = p.estado()
+    dec = {f["arquivo"]: f["decisao"] for f in est["fotos"]}
+    assert dec["exp.jpg"] and dec["exp.jpg"]["origem"] == "jpg", dec["exp.jpg"]
+    assert dec["x.CR3"] is None
+    assert not p._a_gravar(), p._a_gravar()
+    assert not j.with_suffix(".xmp").exists() and sha(j) == antes
+    assert C.Pasta(str(fotos), TAX).estado()["reconhecidas"] == 0  # só uma vez
+
+
+@teste
+@com_catalogo_temporario
 def refazer_com_apagar_tira_as_decisoes_e_a_especie_do_xmp(d):
     p = pasta_de_teste(d, ["a.CR3", "b.CR3", "c.CR3"])
     ca, cb, cc = sorted(p.por_caminho)

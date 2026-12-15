@@ -989,7 +989,7 @@ class Pasta:
         `ler_fotos`: relê de dentro das fotos as que mudaram (lento); senão usa só o que já foi lido.
         """
         from metadados import ler_dentro_das_fotos
-        from taxonomia import especie_das_tags, ler_xmp_varios, listar_arquivos
+        from taxonomia import especie_das_tags, ler_xmp_varios, listar_arquivos, pode_gravar_dentro
 
         chave = lambda p: os.path.normcase(os.path.abspath(str(p)))
         candidatos = self.candidatos_xmp()
@@ -1016,9 +1016,20 @@ class Pasta:
             a = dentro.get(chave(c))
             if a and especie is None:  # ex.: JPG exportado com as tags dentro
                 especie = especie_das_tags(a.get("tags", []), self.tax)
+                if especie and pode_gravar_dentro(Path(c)):  # todas as espécies de dentro (reconhecer_xmp)
+                    tags_d = [t.replace("/", "|") for t in a.get("tags", [])]
+                    folhas = [t for t in tags_d if not any(u.startswith(t + "|") for u in tags_d)]
+                    es = [e for t in folhas if (e := especie_das_tags([t], self.tax))]
+                    out_dentro = list({e["cientifico"]: e for e in es}.values())
+                else:
+                    out_dentro = None
+            else:
+                out_dentro = None
             if a and a["estrelas"] is not None:
                 fontes.append((a["mtime"], -2, a["estrelas"]))
             out[c] = {"especie": especie, "estrelas": max(fontes)[2] if fontes else None}
+            if out_dentro:
+                out[c]["dentro"] = out_dentro
             if bemtevi:
                 out[c]["bemtevi"] = bemtevi
         return out
@@ -1054,7 +1065,37 @@ class Pasta:
             self.gravadas[c] = {"tags": ja, "estrelas": None, "dentro": grava_dentro(Path(c)),
                                 "xmp": str(sidecar(Path(c))), "em": agora, "origem": "xmp"}
             n += 1
-        if novas:
+        # JPG exportado por um programa de fotos (já editado, com as tags DENTRO do arquivo): a espécie de
+        # dentro volta confirmada e conta como gravada; nada é gravado por causa disso (nem o .xmp é criado)
+        vistas_d = []
+        for c, ix in info.items():
+            if not ix.get("dentro") or ("dentro:" + c) in self.xmp_vistas:
+                continue
+            vistas_d.append("dentro:" + c)
+            if (c in self.decisoes or self.extras.get(c) or c in self.gravadas
+                    or self.apagadas.get(c) or self.manuais.get(c)):
+                continue
+            aves = self.aves_da_foto(c)
+            ix_aves = [a for a in aves if a.get("grupo") in (None, "aves")] or aves
+            par = casar_especies(ix["dentro"], ix_aves) if aves[0].get("caixa") else None
+            if not par and not aves[0].get("caixa") and len(ix["dentro"]) == 1:
+                par = {aves[0]["id"]: ix["dentro"][0]}  # nada marcado: a espécie fica para a foto
+            if not par:
+                continue
+            for id_, e in par.items():
+                reg = {"status": "confirmada", "em": agora, "origem": "jpg",
+                       **{k: e[k] for k in ("cientifico", "nome", "ordem", "familia") if k in e}}
+                if id_ == aves[0]["id"]:
+                    self.decisoes[c] = reg
+                else:
+                    self.extras.setdefault(c, {})[id_] = reg
+            self.gravadas[c] = {"tags": self._tags(self.decisoes.get(c), c), "estrelas": self.estrelas.get(c),
+                                "dentro": grava_dentro(Path(c)), "xmp": str(sidecar(Path(c))), "em": agora,
+                                "origem": "jpg"}
+            n += 1
+        if vistas_d:
+            self.xmp_vistas.update(dict.fromkeys(vistas_d, agora))
+        if novas or vistas_d:
             self.xmp_vistas.update(dict.fromkeys(novas, agora))
             with TRAVA:
                 if n:

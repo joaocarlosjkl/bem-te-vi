@@ -209,6 +209,8 @@ Campos: `digiKam:TagsList`, `MicrosoftPhoto:LastKeywordXMP`, `lr:hierarchicalSub
   identificar a pasta de novo, sem regravar nada: por exemplo, depois de formatar o computador sem
   cópia de segurança, ou com fotos vindas de outro computador. Com várias aves na foto, cada espécie
   vai para a ave que a tem entre as sugestões; na dúvida, a foto fica pendente.
+- JPG exportado por um programa de fotos (já editado, com as tags dentro do arquivo): a espécie de
+  dentro volta **confirmada** e nada é gravado por causa disso (nem o `.xmp` é criado).
 - Rótulo próprio para a família (ex.: `Thraupidae (Sanhaços, Tiês, Saíras)`): preencha
   `familias.csv`.
 

@@ -1270,8 +1270,8 @@ async function carregar(semFiltro) {
   marcarBotaoBusca();
   if (E.busca) $('avisoNovas').hidden = true;
   if (E.reconhecidas)  // fotos com a espécie já gravada pelo Bem-te-vi no .xmp (ex.: computador formatado)
-    msg(E.reconhecidas === 1 ? '1 foto já tinha a espécie gravada pelo Bem-te-vi: voltou confirmada.'
-      : `${E.reconhecidas} fotos já tinham a espécie gravada pelo Bem-te-vi: voltaram confirmadas.`, 'ok');
+    msg(E.reconhecidas === 1 ? '1 foto já tinha a espécie gravada: voltou confirmada.'
+      : `${E.reconhecidas} fotos já tinham a espécie gravada: voltaram confirmadas.`, 'ok');
   // Filtro "Nesta pasta" ligado: vale também para a pasta que acabou de abrir
   if (!semFiltro && !E.busca && escopo === 'pasta' && temCrit(critB())) buscar();
   else if (!E.busca && !temCrit(critB())) $('bInfo').textContent = '';
