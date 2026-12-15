@@ -1339,6 +1339,38 @@ def pessoas_no_xmp_com_regiao_do_rosto(d: Path):
     assert [g["Name"] for g in r["RegionInfo"]["RegionList"]] == ["Outro"] and "HierarchicalSubject" not in r
 
 
+@teste
+def pessoas_antigas_lidas_e_tiradas_do_xmp(d: Path):
+    """Pessoas de antes (Pessoas|Grupo|Nome + rostos com nome de outro programa): lidas na posição certa da foto
+    girada; ao gravar com tirar_pessoas saem os grupos antigos e os rostos antigos, ficam Pessoas|Nome, o rosto
+    de agora e as outras tags."""
+    import confirmar as C2
+    import taxonomia as T
+
+    f = d / "festa.jpg"
+    Image.new("RGB", (600, 400), "gray").save(f)
+    T.rodar_exiftool(["-overwrite_original", "-IFD0:Orientation#=6", str(f)])
+    x = d / "festa.xmp"
+    T.rodar_exiftool(["-o", str(x), "-XMP-lr:HierarchicalSubject=Pessoas|Família Ana|Ana",
+                      "-XMP-lr:HierarchicalSubject=Pessoas|Família Ana", "-XMP-lr:HierarchicalSubject=Brasil|MG",
+                      "-XMP-dc:Subject=Ana", "-XMP-dc:Subject=Família Ana", "-XMP-dc:Subject=Pessoas", "-XMP-dc:Subject=MG",
+                      "-XMP-mwg-rs:RegionInfo={RegionList=[{Area={X=0.7,Y=0.7,W=0.2,H=0.2,Unit=normalized},Name=Ana,Type=Face},"
+                      "{Area={X=0.2,Y=0.2,W=0.1,H=0.1,Unit=normalized},Name=Festa,Type=Face}]}", str(f)])
+    lido = T.ler_pessoas_antigas([str(f)])[str(f)]
+    assert lido["ori"] == 6 and set(lido["tags"]) == {"Pessoas|Família Ana|Ana", "Pessoas|Família Ana"}
+    ana = next(r for r in lido["regioes"] if r["nome"] == "Ana")
+    assert all(abs(a - b) < 1e-3 for a, b in zip(ana["caixa"], [0.2, 0.6, 0.4, 0.8])), ana  # como no teste acima
+    e = C2._estrutura_pessoas(lido["tags"], [r["nome"] for r in lido["regioes"]])
+    assert "ana" in e["grafia"] and e["grupos"] == {e["grafia"]["ana"]: ["Família Ana"]}
+    T.gravar_xmp(f, ["Pessoas", "Pessoas|Ana"], [], None, regioes=[{"nome": "Ana", "caixa": ana["caixa"]}],
+                 regioes_antes=[], tirar_pessoas=True)
+    r = json.loads(T.rodar_exiftool(["-j", "-struct", "-XMP-mwg-rs:RegionInfo", "-XMP-lr:HierarchicalSubject",
+                                     "-XMP-dc:Subject", str(x)]).stdout)[0]
+    assert set(r["HierarchicalSubject"]) == {"Pessoas", "Pessoas|Ana", "Brasil|MG"}, r
+    assert set(r["Subject"]) == {"Pessoas", "Ana", "MG"}, r
+    assert [g["Name"] for g in r["RegionInfo"]["RegionList"]] == ["Ana"], r
+
+
 def main():
     print("Bem-te-vi: testes rápidos")
     res = rodar()

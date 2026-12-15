@@ -847,10 +847,114 @@ def caixa_guardada(caixa, orientacao) -> tuple:
     return min(xs), min(ys), max(xs), max(ys)
 
 
-def args_regioes(foto: Path, xmp: Path, regioes: list, antes: list, exiftool: str | None = None) -> list[str]:
+def caixa_da_tela(caixa, orientacao) -> list:
+    """O contrário de caixa_guardada: caixa da imagem gravada no arquivo (sem girar) -> da foto como aparece."""
+    x1, y1, x2, y2 = caixa
+    if orientacao == 3:
+        pts = [(1 - x1, 1 - y1), (1 - x2, 1 - y2)]
+    elif orientacao == 6:
+        pts = [(1 - y1, x1), (1 - y2, x2)]
+    elif orientacao == 8:
+        pts = [(y1, 1 - x1), (y2, 1 - x2)]
+    else:
+        pts = [(x1, y1), (x2, y2)]
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    return [round(min(xs), 4), round(min(ys), 4), round(max(xs), 4), round(max(ys), 4)]
+
+
+def eh_tag_pessoa(niveis) -> bool:
+    return bool(niveis) and niveis[0] == "Pessoas"
+
+
+def tags_pessoas_a_remover(existentes: dict[str, list[str]], campos: dict | None = None) -> list[str]:
+    """Argumentos do exiftool que tiram as tags de pessoa que já estão no .xmp (Pessoas e tudo embaixo,
+    com os grupos antigos: Pessoas|Família...|Nome). No dc:Subject saem os nomes soltos desses níveis, se
+    nenhuma outra tag que fica usar o mesmo nome. As de agora (Pessoas|Nome) são postas de novo depois."""
+    campos = campos or CAMPOS_TAGS
+    caminhos = set()
+    for campo, sep in campos.items():
+        if sep and sep != "*":
+            caminhos |= {tuple(t.split(sep)) for t in existentes.get(campo, [])}
+    sair = {c for c in caminhos if eh_tag_pessoa(c)}
+    niveis_ficam = {n for c in caminhos - sair for n in c}
+    soltos = {n for c in sair for n in c} - niveis_ficam
+    args = []
+    for campo, sep in campos.items():
+        for v in existentes.get(campo, []):
+            if (sep is None or sep == "*") and v in soltos:
+                args.append(f"-{campo}-={v}")
+            elif sep and sep != "*" and eh_tag_pessoa(v.split(sep)):
+                args.append(f"-{campo}-={v}")
+    return args
+
+
+def sem_tags_pessoas(existentes: dict[str, list[str]]) -> dict[str, list[str]]:
+    """As mesmas tags sem as de pessoa (e sem os nomes soltos delas): para não trazer do outro sidecar."""
+    tirar = set(tags_pessoas_a_remover(existentes))
+    return {campo: [v for v in vs if f"-{campo}-={v}" not in tirar] for campo, vs in existentes.items()}
+
+
+def ler_pessoas_antigas(fotos: list[str], exiftool: str | None = None) -> dict:
+    """Pessoas que já estão nos .xmp das fotos (de outros programas ou de antes): tags Pessoas|...
+    e rostos com nome (regiões MWG e as do formato da Microsoft). Só leitura.
+    {foto: {"tags": ["Pessoas|...", ...], "regioes": [{"nome", "caixa" (como aparece), "fonte"}], "ori": n}}"""
+    import json
+
+    def lista(v):
+        return v if isinstance(v, list) else ([] if v is None else [v])
+
+    xmps = {}
+    for c in fotos:
+        for x in (os.path.splitext(c)[0] + ".xmp", c + ".xmp"):
+            if os.path.exists(x):
+                xmps.setdefault(c, []).append(x)
+    if not xmps:
+        return {}
+    oris = {}
+    r = rodar_exiftool(["-j", "-n", "-q", "-q", "-Orientation", *xmps], exiftool)  # orientação da própria foto
+    for d in json.loads(r.stdout or "[]"):
+        oris[os.path.normcase(os.path.abspath(d.get("SourceFile", "")))] = int(d.get("Orientation") or 1)
+    todos = [x for xs in xmps.values() for x in xs]
+    r = rodar_exiftool(["-j", "-n", "-q", "-q", "-struct", "-XMP-mwg-rs:RegionInfo", "-XMP-MP:RegionInfo",
+                        "-XMP-lr:HierarchicalSubject", "-XMP-digiKam:TagsList", *todos], exiftool)
+    lidos = {os.path.normcase(os.path.abspath(d.get("SourceFile", ""))): d for d in json.loads(r.stdout or "[]")}
+    out = {}
+    for c, xs in xmps.items():
+        ori = oris.get(os.path.normcase(os.path.abspath(c)), 1)
+        tags, regs = [], []
+        for x in xs:
+            d = lidos.get(os.path.normcase(os.path.abspath(x)), {})
+            ts = [str(t) for t in lista(d.get("HierarchicalSubject"))] + [str(t).replace("/", "|") for t in lista(d.get("TagsList"))]
+            tags += [t for t in ts if eh_tag_pessoa(t.split("|"))]
+            for g in lista((d.get("RegionInfo") or {}).get("RegionList") if isinstance(d.get("RegionInfo"), dict) else None):
+                a, nome = g.get("Area") or {}, str(g.get("Name") or "").strip()
+                try:
+                    cx, cy, w, h = (float(a[k]) for k in ("X", "Y", "W", "H"))
+                except (KeyError, TypeError, ValueError):
+                    continue
+                if nome and (g.get("Type") or "Face") == "Face":
+                    regs.append({"nome": nome, "caixa": caixa_da_tela((cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2), ori),
+                                 "fonte": "mwg"})
+            mp = d.get("RegionInfoMP") or {}
+            for g in lista(mp.get("Regions") if isinstance(mp, dict) else None):
+                nome = str(g.get("PersonDisplayName") or "").strip()
+                try:
+                    x0, y0, w, h = (float(v) for v in str(g.get("Rectangle")).split(","))
+                except (TypeError, ValueError):
+                    continue
+                if nome:
+                    regs.append({"nome": nome, "caixa": caixa_da_tela((x0, y0, x0 + w, y0 + h), ori), "fonte": "mp"})
+        if tags or regs:
+            out[c] = {"tags": list(dict.fromkeys(tags)), "regioes": regs, "ori": ori}
+    return out
+
+
+def args_regioes(foto: Path, xmp: Path, regioes: list, antes: list, exiftool: str | None = None,
+                 limpar: bool = False) -> list[str]:
     """Argumentos para gravar as regiões de rosto com o nome (XMP-mwg-rs:RegionInfo).
     `regioes`: [{"nome", "caixa"}] confirmadas agora; `antes`: caixas que gravamos da outra vez.
     Regiões que já estavam no .xmp (de outros programas) ficam, a não ser as que caem no mesmo rosto.
+    `limpar`: os rostos antigos já foram lidos pelo programa (pessoas importadas): todos saem.
     [] = nada muda."""
     r = rodar_exiftool(["-j", "-n", "-Orientation", "-Composite:ImageSize", str(foto)], exiftool)
     try:
@@ -878,7 +982,8 @@ def args_regioes(foto: Path, xmp: Path, regioes: list, antes: list, exiftool: st
             return False
         return any(b[0] <= cx <= b[2] and b[1] <= cy <= b[3] for b in [c for _, c in nossas] + velhas)
 
-    ficam = [g for g in existentes if not mesmo_rosto(g.get("Area") or {})]
+    ficam = [g for g in existentes if not mesmo_rosto(g.get("Area") or {})
+             and not (limpar and (g.get("Name") or (g.get("Type") or "Face") == "Face"))]
     if not nossas and len(ficam) == len(existentes):
         return []
     lista = ficam + [{"Area": {"X": round((b[0] + b[2]) / 2, 6), "Y": round((b[1] + b[3]) / 2, 6),
@@ -896,7 +1001,8 @@ def gravar_xmp(foto: Path, novas: list[str], antigas: list[str], pasta_backup: P
                exiftool: str | None = None, pasta_extra: Path | None = None,
                estrelas: int | None = None, mexer_tags: bool = True, limpar_aves: bool = True,
                ao_tirar_aves=None, info: dict | None = None, padrao: dict | None = None,
-               regioes: list | None = None, regioes_antes: list | None = None) -> str:
+               regioes: list | None = None, regioes_antes: list | None = None,
+               tirar_pessoas: bool = False) -> str:
     """Grava as tags (e as estrelas) no sidecar foto.xmp. RAW nunca é alterado; JPG recebe
     o mesmo também dentro do arquivo só se GRAVAR_DENTRO_DO_JPG (desligado).
 
@@ -908,6 +1014,9 @@ def gravar_xmp(foto: Path, novas: list[str], antigas: list[str], pasta_backup: P
     `info`: {campo: texto} de CAMPOS_INFO escolhidos na tela ("" = apagar o campo).
     `padrao`: {"autor", "copyright"} de Configurações: entram só se a foto ainda não tem esse campo,
     e só quando o .xmp já vai ser gravado por outro motivo (nunca troca o autor de outra pessoa).
+
+    `tirar_pessoas`: as pessoas antigas da foto (tags Pessoas|... com os grupos e rostos com nome) já foram
+    lidas pelo programa: saem do .xmp; ficam só as de agora (Pessoas|Nome e os rostos confirmados).
 
     `antigas`: tags que NÓS gravamos antes e devem sair (ex.: local trocado).
     Tags de ave que já estejam no .xmp saem sempre (ver tags_ave_a_remover): a foto fica só
@@ -938,6 +1047,8 @@ def gravar_xmp(foto: Path, novas: list[str], antigas: list[str], pasta_backup: P
         if xmp.exists():
             tags_extra, estrelas_extra = ler_xmp(extra, exiftool, info_extra)
             aves_antes += tags_ave_da_foto(tags_extra)
+            if tirar_pessoas:
+                tags_extra = sem_tags_pessoas(tags_extra)
             tags += tags_sem_ave(tags_extra, incluir_aves=not (mexer_tags and limpar_aves))
         else:
             shutil.copy2(extra, xmp)  # guarda tudo o que o outro tinha (nota, rótulos, rostos...)
@@ -957,10 +1068,15 @@ def gravar_xmp(foto: Path, novas: list[str], antigas: list[str], pasta_backup: P
     if estrelas is None and estrelas_atuais is None and estrelas_extra is not None:
         estrelas = estrelas_extra
     tags += _operacoes(tags_atuais, novas, antigas, estrelas, mexer_tags, jpg=False, limpar_aves=limpar_aves)
+    if tirar_pessoas:
+        tags += tags_pessoas_a_remover(tags_atuais)
     info = {k: texto_info(v) for k, v in (info or {}).items() if k in CAMPOS_INFO}
     info = {k: v for k, v in info.items() if v != info_atual.get(k, "")}  # o que já está igual não é regravado
     # Rostos com nome (só quando a foto tem pessoa confirmada agora ou tinha da outra vez)
-    reg = args_regioes(foto, xmp, regioes or [], regioes_antes or [], exiftool) if (regioes or regioes_antes) else []
+    reg = (args_regioes(foto, xmp, regioes or [], regioes_antes or [], exiftool, limpar=tirar_pessoas)
+           if (regioes or regioes_antes or tirar_pessoas) else [])
+    if tirar_pessoas and xmp.exists():
+        reg.append("-XMP-MP:RegionInfo=")  # rostos no formato da Microsoft: já lidos pelo programa
     if not xmp.exists() and not ((mexer_tags and novas) or estrelas or any(info.values()) or reg):
         if grava_dentro(foto) and mexer_tags:  # ex.: "sem ave" sem local: ainda limpa as aves do JPG
             gravar_dentro_do_jpg(foto, novas, antigas, pasta_backup, estrelas_escolhidas, mexer_tags, exiftool)

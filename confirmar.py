@@ -705,6 +705,11 @@ class Pasta:
         # só uma vez, na 1ª vez que este catálogo a vê; depois vale o que a pessoa decidir (desfazer, apagar...)
         self.arq_xmp_vistas = self.saida / "xmp_conferidas.json"
         self.xmp_vistas = ler_json(self.arq_xmp_vistas, {})
+        # Pessoas que a foto já tinha no .xmp (tags Pessoas|Grupo|...|Nome e rostos com nome, de outros programas):
+        # lidas uma vez (importar_pessoas_xmp) e guardadas aqui; ao gravar, saem do .xmp e ficam as de agora.
+        # {caminho: {"em", "tags", "regioes", "sem_rosto": [nomes sem rosto marcado], "ignorados": [...]}}
+        self.arq_pes_xmp = self.saida / "pessoas_xmp.json"
+        self.pes_xmp = ler_json(self.arq_pes_xmp, {})
         self.nomes_de_hoje()
         self.por_caminho = {f["caminho"]: f for f in (self.resultados or {}).get("fotos", [])}
         self.arq_fora = self.saida / "descartadas.json"
@@ -921,6 +926,7 @@ class Pasta:
 
         info_xmp = self.info_xmp()
         reconhecidas = self.reconhecer_xmp(info_xmp)  # espécie já gravada pelo Bem-te-vi: volta confirmada
+        pessoas_lidas = self.importar_pessoas_xmp()  # pessoas marcadas antes (outros programas): voltam com o nome
         fotos = []
         for f in self.resultados["fotos"]:
             f = dict(f)
@@ -954,6 +960,8 @@ class Pasta:
                      # ... ou gravadas com o nome de antes da mesma espécie (CBRO, iNaturalist)
                      # ... ou só os nomes das pessoas mudaram (gravados no .xmp a partir de 15/12; nome trocado)
                      or (tags and self._so_pessoas_mudou(c, tags))
+                     # ... ou as pessoas antigas (grupos e rostos de antes) ainda não saíram do .xmp
+                     or (tags is not None and self._limpar_pessoas(c))
                      or (tags and self._decidida(c) and (
                          tem_arvore_anterior((self.gravadas.get(c) or {}).get("tags"))
                          or self.tax.mesmas_especies((self.gravadas.get(c) or {}).get("tags"), tags)))]
@@ -968,7 +976,7 @@ class Pasta:
                 # fotos que entraram na pasta depois da identificação ("Atualizar pasta")
                 "novas": len(set(no_disco) - {f["arquivo"] for f in self.resultados["fotos"]}),
                 "fotos": fotos, "pendentes_gravar": len(a_gravar), "local_por_gravar": por_local,
-                "reconhecidas": reconhecidas}
+                "reconhecidas": reconhecidas, "pessoas_lidas": pessoas_lidas}
 
     def info_xmp(self, ler_fotos: bool = False) -> dict:
         """O que já existe em cada foto (feito antes em outro programa ou na câmera):
@@ -1054,6 +1062,102 @@ class Pasta:
                     salvar_json(self.arq_grav, self.gravadas)
                 salvar_json(self.arq_xmp_vistas, self.xmp_vistas)
         return n
+
+    def _limpar_pessoas(self, caminho: str) -> bool:
+        """A foto tinha pessoas de antes no .xmp (já lidas pelo programa) que ainda não saíram de lá."""
+        d = self.pes_xmp.get(caminho) or {}
+        return bool(d.get("tags") or d.get("regioes")) and not (self.gravadas.get(caminho) or {}).get("pessoas_xmp")
+
+    def importar_pessoas_xmp(self) -> int:
+        """Pessoas que as fotos já tinham no .xmp (tags Pessoas|Grupo|...|Nome e rostos com nome, de outros
+        programas ou de antes): cada foto uma vez, quando a pasta já foi identificada com Pessoas.
+        Rosto achado agora no mesmo lugar de um rosto com nome = confirmado com esse nome; rosto antigo sem rosto
+        achado = marcação à mão já com o nome; nome só na tag (sem rosto) = não entra; mesmo nome em dois rostos = os dois, com 🚩.
+        Os grupos de cima (Família..., Amigos...) viram grupos do programa (pessoas.json). Rostos com nome que
+        não é de pessoa (nome de grupo, de evento) não entram. Tudo o que havia fica guardado em pessoas_xmp.json.
+        Devolve quantas fotos ganharam pessoas."""
+        from taxonomia import ler_pessoas_antigas, sem_acento as chave
+
+        if not self.resultados or "pessoas" not in (self.resultados.get("grupos") or []):
+            return 0
+        novas = [c for c in self.por_caminho if c not in self.pes_xmp]
+        if not novas:
+            return 0
+        lidos = ler_pessoas_antigas(novas)
+        agora = datetime.now().isoformat(timespec="seconds")
+        estrutura = _estrutura_pessoas([t for d in lidos.values() for t in d["tags"]],
+                                       [r["nome"] for d in lidos.values() for r in d["regioes"]])
+        eh_pessoa, grafia, grupos = estrutura["eh_pessoa"], estrutura["grafia"], estrutura["grupos"]
+        n_fotos = 0
+        for c in novas:
+            d = lidos.get(c)
+            if not d:
+                self.pes_xmp[c] = {"em": agora}
+                continue
+            ps = [tuple(t.split("|")) for t in d["tags"]]
+            nomes_tag = list(dict.fromkeys(grafia[chave(p[-1])] for p in ps if len(p) >= 2 and eh_pessoa(p)))
+            aves = self.aves_da_foto(c)
+            ex = self.extras.get(c) or {}
+
+            def dec_de(a):
+                return self.decisoes.get(c) if a["id"] == aves[0]["id"] else ex.get(a["id"])
+
+            livres = [a for a in aves if a.get("grupo") == "pessoas" and a.get("caixa") and not dec_de(a)]
+            ja = {chave((dec_de(a) or {}).get("nome") or "") for a in aves if (dec_de(a) or {}).get("grupo") == "pessoas"}
+            usados, ignorados, novos_reg, por_nome, conferir = set(), [], {}, {}, set()
+            for r in d["regioes"]:
+                k = chave(r["nome"])
+                if k not in grafia:
+                    ignorados.append(r["nome"])
+                    continue
+                if k in ja:
+                    continue
+                repetido = k in usados  # o mesmo nome em dois rostos da foto: os dois entram, com 🚩 para conferir
+                usados.add(k)
+                nome = grafia[k]
+                melhor, nota = None, 0.0
+                for a in livres:
+                    nt = _sobreposicao(r["caixa"], a["caixa"])
+                    if nt > nota:
+                        melhor, nota = a, nt
+                reg = {"status": "confirmada", "em": agora, "origem": "xmp", "cientifico": nome, "nome": nome,
+                       "grupo": "pessoas"}
+                if melhor is not None and nota >= 0.4:
+                    livres.remove(melhor)
+                    id_ = melhor["id"]
+                else:  # rosto marcado antes que a identificação não achou (de perfil, pequeno, de costas...)
+                    lista = self.manuais.setdefault(c, [])
+                    n = max([int(m["id"][1:]) for m in lista] + [0]) + 1
+                    lista.append({"id": f"m{n}", "caixa": r["caixa"], "grupo": "pessoas", "origem": "xmp"})
+                    id_ = f"m{n}"
+                novos_reg[id_] = reg
+                por_nome.setdefault(k, []).append(id_)
+                if repetido:
+                    conferir.update(por_nome[k])
+            primeira = self.aves_da_foto(c)[0]["id"]  # marcações à mão podem virar a 1ª (foto sem nada achado)
+            for id_, reg in novos_reg.items():
+                if id_ == primeira and not self.decisoes.get(c):
+                    self.decisoes[c] = reg
+                else:
+                    self.extras.setdefault(c, {})[id_] = reg
+            if conferir:
+                atual = self.conferir.get(c)
+                atual = ["1"] if atual is True else list(atual or [])
+                self.conferir[c] = atual + [i for i in sorted(conferir) if i not in atual]
+            # nomes só na tag, sem rosto (o lote todo marcado com as mesmas pessoas): não entram
+            sem_rosto = [n for n in nomes_tag if chave(n) not in usados and chave(n) not in ja]
+            self.pes_xmp[c] = {"em": agora, "tags": d["tags"], "regioes": d["regioes"], "sem_rosto": sem_rosto,
+                               "ignorados": list(dict.fromkeys(ignorados))}
+            n_fotos += bool(novos_reg)
+        if grupos:
+            _juntar_grupos(grupos)
+        with TRAVA:
+            salvar_json(self.arq_dec, self.decisoes)
+            salvar_json(self.arq_extras, self.extras)
+            salvar_json(self.arq_manuais, self.manuais)
+            salvar_json(self.arq_pes_xmp, self.pes_xmp)
+            salvar_json(self.arq_conferir, self.conferir)
+        return n_fotos
 
     def candidatos_xmp(self) -> dict:
         """Sidecars possíveis de cada foto: foto.xmp e foto.CR3.xmp (texto, sem Path: com milhares
@@ -1645,7 +1749,9 @@ class Pasta:
             # JPG gravado antes só no sidecar (antes de 29/11): grava de novo, agora também por dentro
             refazer = bool(grav) and not grav.get("dentro") and grava_dentro(Path(caminho))
             devolver = self._devolver(caminho)
-            if self._decidida(caminho) or self._tags_coisas(caminho):  # ave/bicho/planta e/ou objeto, cena
+            limpar = self._limpar_pessoas(caminho)
+            # (pessoas antigas já tiradas: a foto continua com o que foi gravado junto, ex.: o local)
+            if self._decidida(caminho) or self._tags_coisas(caminho) or limpar or grav.get("pessoas_xmp"):  # ave/bicho/planta, objeto, cena, pessoas antigas
                 tags = self._tags(dec, caminho)
                 tags += self._local_de_antes(caminho, grav)
             elif self.local_marcado(caminho):
@@ -1654,7 +1760,7 @@ class Pasta:
                 tags = []  # decisão desfeita (Del, "não identificada"...) depois de gravada: as tags que gravamos saem
             else:
                 tags = None
-            if tags is not None and grav.get("tags") == tags and not refazer and not devolver:
+            if tags is not None and grav.get("tags") == tags and not refazer and not devolver and not limpar:
                 tags = None
             est = self.estrelas.get(caminho)
             if est is not None and grav.get("estrelas") == est and not refazer:
@@ -1712,7 +1818,8 @@ class Pasta:
                                  estrelas=est, mexer_tags=tags is not None, limpar_aves=self._tem_especie(arq),
                                  ao_tirar_aves=lambda ts, c=arq: self._guardar_aves_antes(c, ts),
                                  info=inf, padrao=padrao,
-                                 regioes=pes, regioes_antes=antes.get("regioes") if pes is not None else None)
+                                 regioes=pes, regioes_antes=antes.get("regioes") if pes is not None else None,
+                                 tirar_pessoas=tags is not None and self._limpar_pessoas(arq))
                 if devolver:
                     self.aves_antes.pop(arq, None)
                     with TRAVA:
@@ -1723,6 +1830,8 @@ class Pasta:
                                       "info": {**(antes.get("info") or {}), **inf},
                                       "regioes": [x["caixa"] for x in pes if x.get("caixa")] if pes is not None else antes.get("regioes"),
                                       "xmp": xmp, "em": datetime.now().isoformat(timespec="seconds")}
+                if antes.get("pessoas_xmp") or (tags is not None and arq in self.pes_xmp):
+                    self.gravadas[arq]["pessoas_xmp"] = True  # as pessoas antigas já saíram do .xmp
                 feitas.append(arq)
             except Exception as e:
                 erros.append(f"{arq}: {e}")
@@ -1732,6 +1841,78 @@ class Pasta:
                 "backup": "; ".join(str(b) for b in sorted(backups) if b.exists()),
                 "feitas": {self.por_caminho[c]["arquivo"]: self.gravadas[c] for c in feitas},
                 "pendentes_gravar": len(self._a_gravar())}
+
+
+def _sobreposicao(a, b) -> float:
+    """Quanto as duas caixas se cobrem: área em comum / área da menor (0 a 1)."""
+    w = min(a[2], b[2]) - max(a[0], b[0])
+    h = min(a[3], b[3]) - max(a[1], b[1])
+    if w <= 0 or h <= 0:
+        return 0.0
+    menor = min((a[2] - a[0]) * (a[3] - a[1]), (b[2] - b[0]) * (b[3] - b[1]))
+    return w * h / menor if menor > 0 else 0.0
+
+
+GRUPO_ANTIGO = ("familia", "parentes", "irmaos", "ignorad", "amigos", "comunidade", "trabalho")
+
+
+def _estrutura_pessoas(tags: list[str], nomes_rosto: list[str]) -> dict:
+    """Lê a árvore antiga de pessoas (Pessoas|Grupo|...|Nome). Nível logo abaixo de Pessoas = grupo (Família...,
+    Amigos); nível com outros embaixo = grupo, a não ser que tenha rosto marcado com esse nome (então é uma
+    pessoa: Pessoas|Família|Pedro|Ana). Os grupos de cada pessoa = os níveis de grupo acima dela até a
+    1ª pessoa do caminho. Grafia: a que o catálogo já tem, senão a da tag."""
+    from taxonomia import sem_acento as chave
+
+    caminhos = {tuple(t.split("|")) for t in tags}
+    caminhos = {c for c in caminhos if len(c) >= 2 and c[0] == "Pessoas"}
+    com_filhos = {c[:i] for c in caminhos for i in range(2, len(c))}
+    rosto = {chave(n) for n in nomes_rosto}
+
+    def eh_pessoa(no: tuple) -> bool:
+        if len(no) == 2 or chave(no[-1]).startswith(GRUPO_ANTIGO) or " e " in chave(no[-1]):
+            return False  # logo abaixo de Pessoas, "Família...", "Irmãos", "Ana e Pedro": grupos
+        return no not in com_filhos or chave(no[-1]) in rosto
+
+    grafia = {}
+    try:
+        import rostos
+
+        for n in rostos.pessoas_do_catalogo():
+            grafia.setdefault(chave(n), n)
+    except Exception:
+        pass
+    grupos = {}
+    for c in sorted(caminhos, key=len):
+        if not eh_pessoa(c):
+            continue
+        nome = grafia.setdefault(chave(c[-1]), c[-1])
+        if any(eh_pessoa(c[:i + 1]) for i in range(1, len(c) - 1)):
+            continue  # embaixo de outra pessoa (Pedro|Ana): os grupos vêm de onde ela está sozinha
+        for g in c[1:-1]:
+            if g not in grupos.setdefault(nome, []):
+                grupos[nome].append(g)
+    return {"eh_pessoa": eh_pessoa, "grafia": grafia, "grupos": {n: g for n, g in grupos.items() if g}}
+
+
+def _juntar_grupos(grupos: dict):
+    """Grupos lidos das tags antigas ({nome: [grupos]}) entram na ficha de cada pessoa (pessoas.json), sem tirar nada."""
+    from taxonomia import sem_acento
+
+    arq = catalogo.PASTA_CATALOGO / "pessoas.json"
+    with TRAVA:
+        p = ler_json(arq, {})
+        fichas, lista = p.setdefault("pessoas", {}), p.setdefault("grupos", [])
+        por_chave = {sem_acento(n): n for n in fichas}
+        g_chave = {sem_acento(g): g for g in lista}
+        for nome, gs in grupos.items():
+            f = fichas.setdefault(por_chave.get(sem_acento(nome), nome), {})
+            for g in gs:
+                g = g_chave.setdefault(sem_acento(g), g)
+                if g not in lista:
+                    lista.append(g)
+                if g not in f.setdefault("grupos", []):
+                    f["grupos"].append(g)
+        salvar_json(arq, p)
 
 
 def tem_subpastas(caminho: str) -> bool:
