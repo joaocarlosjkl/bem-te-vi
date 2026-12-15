@@ -3376,8 +3376,31 @@ class Catalogo:
         pedido = {"pasta": pasta, "so": so, "novas": bool(d.get("novas")), "cmd": cmd}
         with TRAVA:
             iguais = lambda p: p["pasta"].lower() == pasta.lower() and p["so"] == so
-            if (self.job and self.job["rodando"] and iguais(self.job)) or any(iguais(p) for p in self.fila):
-                return {"ok": False, "erro": "Esta pasta já está sendo identificada ou já está na fila."}
+            def grupos_de(c):
+                return c[c.index("--grupos") + 1].split(",") if "--grupos" in c else ["aves"]
+
+            def com_grupos(c, gs):
+                c = [x for i, x in enumerate(c) if x != "--grupos" and (i == 0 or c[i - 1] != "--grupos")]
+                return c + ["--grupos", ",".join(gs)]
+
+            na_fila = next((p for p in self.fila if iguais(p)), None)
+            if na_fila:  # a mesma pasta esperando na fila (ex.: com pessoas): junta os grupos num pedido só
+                juntos = list(dict.fromkeys(grupos_de(na_fila["cmd"]) + grupos_de(cmd)))
+                if "--acrescentar" in na_fila["cmd"]:  # espera a que está rodando: só o que ela não faz
+                    rodando = grupos_de(self.job.get("cmd") or []) if self.job and self.job["rodando"] and iguais(self.job) else []
+                    juntos = [g for g in juntos if g not in rodando] or juntos
+                    na_fila["cmd"] = com_grupos(na_fila["cmd"], juntos)
+                else:
+                    na_fila["cmd"] = com_grupos(cmd, juntos)
+                return {"ok": True, "na_fila": len(self.fila), "juntou": True, "job": self.estado_job()}
+            if self.job and self.job["rodando"] and iguais(self.job):
+                # rodando agora: o que faltar entra depois, só os grupos novos (o que está sendo feito fica)
+                faltam = [g for g in grupos_de(cmd) if g not in grupos_de(self.job.get("cmd") or [])]
+                if not faltam:
+                    return {"ok": False, "erro": "Esta pasta já está sendo identificada com esses grupos."}
+                c = [x for x in com_grupos(cmd, faltam) if x not in ("--novas", "--acrescentar", "--refazer-grupos")]
+                self.fila.append(dict(pedido, cmd=c + ["--acrescentar"]))
+                return {"ok": True, "na_fila": len(self.fila), "juntou": True, "job": self.estado_job()}
             if self.job and self.job["rodando"]:
                 self.fila.append(pedido)
                 return {"ok": True, "na_fila": len(self.fila), "job": self.estado_job()}
@@ -3446,7 +3469,7 @@ class Catalogo:
                 self.res_proc, carregado = None, False
         self.job = {"pasta": pasta, "rodando": True, "feitas": 0, "total": 0,
                     "fase": "Começando..." if carregado else "Carregando o reconhecimento na memória...",
-                    "ultimas": [], "ok": None, "inicio": time.time(), "proc": proc, "so": so,
+                    "ultimas": [], "ok": None, "inicio": time.time(), "proc": proc, "so": so, "cmd": cmd,
                     "pausado": False, "pausa_desde": None, "pausa_total": 0.0}
 
     def pausar(self, d: dict):

@@ -903,10 +903,18 @@ def ler_pessoas_antigas(fotos: list[str], exiftool: str | None = None) -> dict:
     def lista(v):
         return v if isinstance(v, list) else ([] if v is None else [v])
 
+    def tem_pessoa(x):  # ler o texto do .xmp é rápido; o ExifTool só para os que têm pessoas ou rostos
+        try:
+            with open(x, "rb") as f:
+                t = f.read()
+        except OSError:
+            return False
+        return b"Pessoas" in t or b"RegionInfo" in t or b"PersonDisplayName" in t
+
     xmps = {}
     for c in fotos:
         for x in (os.path.splitext(c)[0] + ".xmp", c + ".xmp"):
-            if os.path.exists(x):
+            if os.path.exists(x) and tem_pessoa(x):
                 xmps.setdefault(c, []).append(x)
     if not xmps:
         return {}

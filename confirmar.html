@@ -3560,7 +3560,8 @@ const naFila = p => ((JOB && JOB.fila) || []).some(x => mesma(x.pasta, p) && !x.
 let fimVisto = 0;  // nº da última identificação terminada que a tela já tratou
 function aposIdentificar(r) {
   JOB = r.job; desenharJob(); vigiarJob();
-  if (r.subpastas) msg(`${r.subpastas} subpasta(s) na fila para identificar, uma por vez.`, 'ok');
+  if (r.juntou) msg('Esta pasta já estava na fila: os grupos novos foram juntados ao pedido.', 'ok');
+  else if (r.subpastas) msg(`${r.subpastas} subpasta(s) na fila para identificar, uma por vez.`, 'ok');
   else if (r.na_fila) msg(`Entrou na fila (posição ${r.na_fila}). Começa sozinha quando a atual terminar.`, 'ok');
 }
 document.addEventListener('click', async e => {
@@ -5159,7 +5160,8 @@ async function ignorarAves(idx) {
   desenharArvore();
   const texto = idx.length > 1 ? `${idx.length} marcações tiradas.` : 'Marcação tirada.';
   aveAtual = 1;
-  if (modo === 'grade') { gradeFeita = false; $('mosaico').innerHTML = ''; if (!tirarDecididas()) mostrar(); msg(texto, 'ok'); return; }
+  // grade: só as miniaturas que mudaram são redesenhadas (antes refazia a grade inteira = travava em pasta grande)
+  if (modo === 'grade') { if (!tirarDecididas()) mostrar(); msg(texto, 'ok'); return; }
   if (pendente(E.fotos[atual])) { mostrar(); msg(texto, 'ok'); return; }
   seguir(texto);
 }
