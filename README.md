@@ -9,7 +9,8 @@ Você só confirma: um clique (ou `Enter`) por foto, ou uma sequência inteira d
 
 > **Versão 2 Beta (de teste).** Instala ao lado da versão 1, com catálogo próprio, e traz:
 > outros grupos além das aves (mamíferos, répteis, anfíbios, peixes, insetos, aracnídeos, plantas,
-> fungos), como módulos escolhidos na instalação ou adicionados depois em ⚙ Configurações; estrelas automáticas pela beleza
+> fungos), como módulos escolhidos na instalação ou adicionados depois em ⚙ Configurações; pessoas (rostos, com o nome
+> gravado no `.xmp`, família e grupos) e coisas (objetos e cenas); estrelas automáticas pela beleza
 > da foto (módulo em ⚙; botão direito na pasta → Classificar); e a espécie gravada pelo Bem-te-vi volta
 > confirmada quando a pasta é aberta de novo. As duas versões gravam nos mesmos `.xmp`:
 > para testar, use pastas de teste ou uma cópia das fotos.
@@ -195,6 +196,10 @@ Campos: `digiKam:TagsList`, `MicrosoftPhoto:LastKeywordXMP`, `lr:hierarchicalSub
 - Se a foto tiver também o sidecar `foto.CR3.xmp` (criado por alguns programas), fica um só: as tags
   dele (menos as de ave) passam para o `foto.xmp` e ele vai para a Lixeira.
 - Gravar só estrelas não mexe nas tags.
+- **Pessoas** (2 Beta): o nome confirmado vai como `Pessoas|Nome` e o quadrado do rosto como região
+  no padrão MWG (`mwg-rs:RegionInfo`, tipo Face), que outros programas de fotos leem. Regiões de rosto
+  de outros programas ficam. Trocar o nome de uma pessoa troca em todas as fotos. Família e grupos
+  ficam só no programa.
 - **Metadados** (aba 📝, na borda direita; uma foto ou as selecionadas na grade): autor
   (`dc:creator`), copyright (`dc:rights`), título (`dc:title`), legenda (`dc:description`) e lugar
   (`Iptc4xmpCore:Location`). Autor e copyright padrão ficam em ⚙ Configurações e só entram nas
@@ -245,7 +250,7 @@ RAW e JPG intocados, tags e estrelas, caminhos com acento, busca.
 
 O que está planejado para as próximas versões (sem data definida):
 
-- [x] **Outros grupos além das aves** (em teste na 2 Beta). Pessoas: nos planos.
+- [x] **Outros grupos além das aves** (em teste na 2 Beta). Pessoas, objetos e cenas também.
 - [x] **Avaliação automática das imagens**: estrelas pela qualidade da foto (em teste na 2 Beta).
 - [ ] **Tags nos vídeos**: espécie, local e estrelas também nos vídeos.
 
