@@ -423,7 +423,7 @@ aside.sem-sel #blocoTags,aside.sem-sel #blocoMeta{display:none !important}
 .ok-cx{width:18px;height:18px;padding:0;border-radius:4px;border:0;background:var(--verde-esc);color:var(--verde);font-size:12px;font-weight:700;line-height:18px;cursor:pointer}
 .caixa.outra .ok-cx{background:#2a2e32;color:#e8eaec}
 .ok-cx.rej-cx{color:var(--vermelho);margin-left:2px} .ok-cx.ign-cx{color:#c9cdd1;margin-left:2px}
-.caixa .rej-cx,.caixa .ign-cx{display:none} .caixa:hover .rej-cx,.caixa:hover .ign-cx,.caixa.sob .rej-cx,.caixa.sob .ign-cx{display:inline-block}
+.caixa .rej-cx,.caixa .ign-cx{display:none} .caixa.medir .rej-cx,.caixa.medir .ign-cx{display:inline-block} .caixa:hover .rej-cx,.caixa:hover .ign-cx,.caixa.sob .rej-cx,.caixa.sob .ign-cx{display:inline-block}
 .ok-cx:hover{background:#fff;color:var(--verde-esc)}
 .tile .ok-t{position:absolute;bottom:6px;right:6px;width:26px;height:26px;border-radius:6px;border:1px solid var(--verde);background:var(--verde-bg);color:var(--verde);font-weight:700;display:flex;align-items:center;justify-content:center;font-size:14px}
 .tile .ok-t:hover{background:var(--verde);color:var(--verde-esc)}
@@ -3671,7 +3671,10 @@ function ajustarEtiquetas(q) {
   [...$('caixas').querySelectorAll('.caixa > span')].sort((x, y) => (y.parentElement.classList.contains('outra') ? 0 : 1) - (x.parentElement.classList.contains('outra') ? 0 : 1)).forEach(sp => {
     const c = sp.parentElement.getBoundingClientRect();
     if (c.right < q.left || c.left > q.right || c.bottom < q.top || c.top > q.bottom) return;  // ave fora da tela (zoom)
+    // mede com os botões ✗ ⊘ (só aparecem com o mouse em cima): no canto, eles ficavam fora da foto
+    sp.parentElement.classList.add('medir');
     const s = sp.getBoundingClientRect();
+    sp.parentElement.classList.remove('medir');
     let dx = 0, dy = 0;
     if (s.top < q.top + M) dy = q.top + M - s.top;              // sem espaço acima: para dentro do quadrado
     if (s.bottom + dy > q.bottom - M) dy = q.bottom - M - s.bottom;
