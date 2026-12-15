@@ -146,6 +146,20 @@ aside.so-info > :not(#ladoInfo):not(.cab-painel){display:none !important}
 .rev-topo select{width:auto}
 .rev-topo .ctl{white-space:nowrap}
 .rev-vazio{padding:60px 0;text-align:center;color:var(--sub)}
+.arv-topo{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 2px 4px;font-size:13px}
+.arv-topo select{background:var(--card);color:var(--txt);border:1px solid var(--borda2);border-radius:6px;padding:3px 6px}
+.arv{position:relative;width:max-content;min-width:100%;padding:10px 0 20px}
+.arv-linhas{position:absolute;left:0;top:0;pointer-events:none}
+.arv-linha{display:flex;justify-content:center;gap:34px;margin-bottom:38px;position:relative}
+.arv-unid{display:flex;gap:26px}
+.arv-p{position:relative;width:112px;text-align:center;cursor:pointer;border-radius:8px;padding:6px;background:var(--fundo)}
+.arv-p:hover{background:var(--card)}
+.arv-p .arv-img{width:88px;height:88px;margin:0 auto;border-radius:50%;overflow:hidden;border:3px solid var(--borda2);background:var(--card);position:relative;display:flex;align-items:center;justify-content:center;font-size:40px;color:var(--fraco)}
+.arv-p.raiz .arv-img{border-color:var(--verde)}
+.arv-p .arv-img img{width:100%;height:100%;object-fit:cover;display:block}
+.arv-p .arv-img img.mao{position:absolute;width:auto;height:auto;max-width:none;object-fit:fill}
+.arv-p .arv-nome{font-size:13px;margin-top:5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.arv-p .arv-q{font-size:11px;color:var(--sub)}
 .no .caminho-busca{font-size:11px;color:var(--fraco);overflow:hidden;text-overflow:ellipsis}
 /* Barra de busca e filtros */
 .barra-busca{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 24px;border-bottom:1px solid var(--borda);background:var(--bg)}
@@ -2287,7 +2301,8 @@ function desenharArvAves() {
     const { fam, livres } = gruposPessoas(esp.map(e => e.nome));
     const n = k => REV.itens.filter(it => revNaVista(it, k)).length;
     const dica = t => `<div class="sub" style="padding:4px 12px;font-size:12px">${t}</div>`;
-    extra = `<div class="rot2">👪 FAMÍLIA</div>` + fam.map(g => no(g.k, g.nome, n(g.k), [...g.s].join(', '))).join('')
+    const temFam = Object.values(PES.pessoas || {}).some(f => f.pai || f.mae || f.conjuge);
+    extra = `<div class="rot2">👪 FAMÍLIA</div>` + (temFam ? no('fam:arvore', '🌳 Árvore da família', '', 'Pais, avós, filhos e netos, uma geração por linha') : '') + fam.map(g => no(g.k, g.nome, n(g.k), [...g.s].join(', '))).join('')
       + (!fam.length ? dica('Botão direito numa pessoa → pai, mãe e cônjuge.') : '')
       + (!PES.eu ? dica('Na sua ficha, marque “Esta pessoa sou eu” para ver pais e irmãos e os lados do pai e da mãe.') : '')
       + `<div class="rot2">👥 GRUPOS</div>` + (livres.length ? livres.map(g => no(g.k, g.nome, n(g.k), [...g.s].join(', '))).join('')
@@ -2313,8 +2328,10 @@ async function lerPessoas() { try { const r = await api('/api/pessoas', {}); if 
 const cf = s => (s || '').toLocaleLowerCase('pt');
 function gruposPessoas(nomes) {
   const fic = n => { const k = cf(n); for (const [x, f] of Object.entries(PES.pessoas || {})) if (cf(x) === k) return f; return {}; };
-  const todos = [...new Set([...nomes, ...Object.keys(PES.pessoas || {}),
-    ...Object.values(PES.pessoas || {}).flatMap(f => [f.pai, f.mae, f.conjuge]).filter(Boolean)])];
+  const todos = [], vistosN = new Set();  // sem repetir a mesma pessoa escrita com maiúscula/minúscula diferente
+  for (const n of [...nomes, ...Object.keys(PES.pessoas || {}),
+    ...Object.values(PES.pessoas || {}).flatMap(f => [f.pai, f.mae, f.conjuge]).filter(Boolean)])
+    if (n && !vistosN.has(cf(n))) { vistosN.add(cf(n)); todos.push(n); }
   const pais = n => [fic(n).pai, fic(n).mae].filter(Boolean);
   const filhos = n => todos.filter(m => cf(fic(m).pai) === cf(n) || cf(fic(m).mae) === cf(n));
   const conj = n => fic(n).conjuge || todos.find(m => cf(fic(m).conjuge) === cf(n))  // pai e mãe do mesmo filho = casal
@@ -2346,8 +2363,110 @@ function gruposPessoas(nomes) {
   const livres = (PES.grupos || []).map(g => ({ k: 'grp:livre:' + g, nome: g,
     s: new Set(Object.entries(PES.pessoas || {}).filter(([, f]) => (f.grupos || []).includes(g)).map(([n]) => cf(n))) }));
   GRP = new Map([...fam, ...livres].map(g => [g.k, g.s])); GRPN = new Map([...fam, ...livres].map(g => [g.k, g.nome]));
+  REL = { todos, fic, pais, filhos, conj };
   return { fam, livres };
 }
+
+/* ---------- Árvore da família: uma geração por linha (avós → netos), a partir de você (ou de quem escolher) ---------- */
+let REL = null, arvRaiz = '';
+function arvoreFamilia() {
+  const { todos, pais, filhos, conj } = REL, nome = n => todos.find(m => cf(m) === cf(n)) || n;
+  const raiz = nome(arvRaiz && todos.some(m => cf(m) === cf(arvRaiz)) ? arvRaiz : PES.eu || todos.find(n => pais(n).length || filhos(n).length || conj(n)) || '');
+  if (!raiz) return null;
+  // gerações: pai/mãe = -1, filho = +1, cônjuge = a mesma; só de -2 (avós) a +2 (netos)
+  const ger = new Map([[cf(raiz), 0]]), quem = new Map([[cf(raiz), raiz]]), fila = [raiz];
+  while (fila.length) {
+    const n = fila.shift(), g = ger.get(cf(n));
+    const viz = [...pais(n).map(p => [p, g - 1]), ...filhos(n).map(f => [f, g + 1]), ...(conj(n) ? [[conj(n), g]] : [])];
+    for (const [m0, gm] of viz) {
+      const m = nome(m0);
+      if (gm < -2 || gm > 2 || ger.has(cf(m))) continue;
+      ger.set(cf(m), gm); quem.set(cf(m), m); fila.push(m);
+    }
+  }
+  // cada linha: casais juntos, filhos embaixo dos pais (ordem pela posição média dos pais na linha de cima)
+  const linhas = [], pos = new Map();
+  for (let g = -2; g <= 2; g++) {
+    const ns = [...quem.values()].filter(n => ger.get(cf(n)) === g);
+    if (!ns.length) continue;
+    const chave = n => { const ps = pais(n).map(cf).filter(p => pos.has(p)); return ps.length ? ps.reduce((s, p) => s + pos.get(p), 0) / ps.length : null; };
+    const unid = [], usados = new Set();
+    for (const n of ns) {
+      if (usados.has(cf(n))) continue;
+      const c = conj(n), cc = c && ns.find(m => cf(m) === cf(c) && !usados.has(cf(m)));
+      const u = cc ? (chave(n) === null && chave(cc) !== null ? [cc, n] : [n, cc]) : [n];
+      u.forEach(m => usados.add(cf(m)));
+      const ks = u.map(chave).filter(k => k !== null);
+      unid.push({ u, k: ks.length ? ks.reduce((a, b) => a + b, 0) / ks.length : 1e9 });
+    }
+    unid.sort((a, b) => a.k - b.k || cf(a.u[0]).localeCompare(cf(b.u[0]), 'pt'));
+    let i = 0; for (const x of unid) for (const m of x.u) pos.set(cf(m), i++);
+    linhas.push({ g, unid });
+  }
+  return { raiz, linhas, n: quem.size };
+}
+function desenharArvoreFamilia() {
+  const a = REL && arvoreFamilia();
+  revOrdem = []; revSel.clear();
+  $('revTitulo').textContent = '🌳 Árvore da família';
+  $('revInfo').textContent = a ? `${a.n} pessoas` : '';
+  if (!a) { $('revCorpo').innerHTML = '<div class="rev-vazio">Abra a ficha de uma pessoa (botão direito no nome) e preencha pai, mãe e cônjuge.</div>'; return; }
+  // rosto de cada pessoa: um recorte confirmado dela (o mais recente)
+  const rosto = new Map(), nFotos = new Map();
+  for (const it of REV.itens) {
+    if (it.situacao !== 'confirmada') continue;
+    const k = cf((it.decisao || {}).nome);
+    nFotos.set(k, (nFotos.get(k) || 0) + 1);
+    if (revImg(it) && (!rosto.has(k) || (it.data || '') > (rosto.get(k).data || ''))) rosto.set(k, it);
+  }
+  const nomes = [...REL.todos].sort((x, y) => x.localeCompare(y, 'pt'));
+  const card = n => { const k = cf(n), it = rosto.get(k), q = nFotos.get(k) || 0;
+    return `<div class="arv-p${k === cf(a.raiz) ? ' raiz' : ''}" data-n="${esc(n)}" title="${esc(n)}${q ? ` · ${q} foto(s): clique para ver` : ' · sem fotos'} · botão direito: ficha">
+      <div class="arv-img">${it ? revImg(it) : '<span>👤</span>'}</div><div class="arv-nome">${esc(n)}</div><div class="arv-q">${q ? q + ' foto' + (q > 1 ? 's' : '') : '—'}</div></div>`; };
+  $('revCorpo').innerHTML = `<div class="arv-topo">Começar por: <select id="arvRaiz">${nomes.map(n => `<option${cf(n) === cf(a.raiz) ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>
+      <span class="sub">Clique numa pessoa para ver as fotos; botão direito abre a ficha (pai, mãe, cônjuge).</span></div>
+    <div class="arv"><svg class="arv-linhas"></svg>${a.linhas.map(l => `<div class="arv-linha">${l.unid.map(x =>
+      `<div class="arv-unid">${x.u.map(card).join('')}</div>`).join('')}</div>`).join('')}</div>`;
+  $('arvRaiz').onchange = e => { arvRaiz = e.target.value; desenharArvoreFamilia(); };
+  $('arvRaiz').onkeydown = e => e.stopPropagation();
+  $('revCorpo').querySelectorAll('.arv-p').forEach(c => {
+    c.onclick = () => {
+      const e = revContagem().esp.find(x => cf(x.nome) === cf(c.dataset.n));
+      if (!e) { msg(`${c.dataset.n} ainda não tem fotos confirmadas.`); return; }
+      revVista = e.k; desenharArvAves(); desenharRevisao();
+    };
+    c.oncontextmenu = ev => { ev.preventDefault(); ev.stopPropagation(); fichaPessoa(c.dataset.n); };
+  });
+  requestAnimationFrame(ligarArvore);
+}
+/* Linhas: casal lado a lado ligado por um traço; de cada casal (ou pai/mãe sozinho) desce uma linha até cada filho */
+function ligarArvore() {
+  const arv = document.querySelector('#revCorpo .arv'), svg = arv && arv.querySelector('.arv-linhas');
+  if (!svg) return;
+  const b0 = arv.getBoundingClientRect(), caixa = new Map();
+  arv.querySelectorAll('.arv-p').forEach(c => { const r = c.getBoundingClientRect();
+    caixa.set(cf(c.dataset.n), { x: r.left - b0.left, y: r.top - b0.top, w: r.width, h: r.height }); });
+  svg.setAttribute('width', arv.offsetWidth); svg.setAttribute('height', arv.offsetHeight);
+  const L = [];
+  const meio = c => c.x + c.w / 2;
+  for (const [k, c] of caixa) {  // casais
+    const o = REL.conj(k) && caixa.get(cf(REL.conj(k)));
+    if (o && c.x < o.x && Math.abs(c.y - o.y) < 5) L.push(`M${c.x + c.w} ${c.y + c.h * 0.4}H${o.x}`);
+  }
+  const nivel = new Map();  // cada pai/mãe/casal com a sua altura de linha, para não se confundirem
+  for (const [k, c] of caixa) {  // pais → filho
+    const ps = REL.pais(k).map(p => caixa.get(cf(p))).filter(p => p && p.y < c.y);
+    if (!ps.length) continue;
+    const chave = REL.pais(k).map(cf).filter(p => caixa.has(p)).sort().join('|') + '@' + c.y;
+    if (!nivel.has(chave)) nivel.set(chave, [...nivel.keys()].filter(x => x.endsWith('@' + c.y)).length);
+    const x0 = ps.length > 1 && Math.abs(ps[0].y - ps[1].y) < 5 ? (meio(ps[0]) + meio(ps[1])) / 2 : meio(ps[0]);
+    const y0 = ps.length > 1 && Math.abs(ps[0].y - ps[1].y) < 5 ? ps[0].y + ps[0].h * 0.4 : ps[0].y + ps[0].h;
+    const ym = c.y - 12 - 9 * nivel.get(chave);
+    L.push(`M${x0} ${y0}V${ym}H${meio(c)}V${c.y}`);
+  }
+  svg.innerHTML = `<path d="${L.join('')}" fill="none" stroke="var(--borda3)" stroke-width="2"/>`;
+}
+addEventListener('resize', () => { if (aba === 'aves' && revVista === 'fam:arvore') ligarArvore(); });
 async function fichaPessoa(velho) {
   if (!velho) return;
   await lerPessoas();
@@ -2437,6 +2556,7 @@ function revCard(it, i) {
 
 function desenharRevisao() {
   if (!REV) return;
+  if (revVista === 'fam:arvore') { desenharArvoreFamilia(); return; }
   const v = REV_VISTAS[revVista];
   const lista = REV.itens.filter(it => revNaVista(it) && revCasaTax(it) && revCasaClasse(it));
   $('revTiraTax').hidden = !revTax;
