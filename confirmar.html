@@ -2296,13 +2296,17 @@ async function renomearPessoa(velho) {
   if (!velho) return;
   const html = `<p style="margin:0 0 8px">Novo nome para <b>${esc(velho)}</b>, em todas as fotos:</p>
     <input class="campo" id="rpNome" value="${esc(velho)}" autocomplete="off" style="width:100%">
-    <div class="ajuda" style="margin-top:6px">Se já existir outra pessoa com esse nome, as fotos das duas ficam juntas.</div>`;
+    <div class="ajuda" style="margin-top:6px">O nome novo também vai para as fotos (tag e marcação do rosto).</div>`;
   const p = perguntar('Renomear pessoa', html, 'Renomear');
   setTimeout(() => { const i = $('rpNome'); if (i) { i.focus(); i.select(); i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('pgOk').click(); } e.stopPropagation(); }; } }, 50);
   if (!await p) return;
   const nome = ($('rpNome').value || '').trim().replace(/\s+/g, ' ');
   if (!nome || nome === velho) return;
-  const r = await api('/api/renomear_pessoa', { velho, novo: nome });
+  let r = await api('/api/renomear_pessoa', { velho, novo: nome });
+  if (!r.ok && r.existe) {
+    if (!await perguntar('Já existe essa pessoa', `Já existe <b>${esc(nome)}</b> em ${r.n_outra} foto(s). Se continuar, as fotos de <b>${esc(velho)}</b> passam a ser dela (as duas viram uma pessoa só).`, 'Juntar as duas')) return;
+    r = await api('/api/renomear_pessoa', { velho, novo: nome, juntar: true });
+  }
   if (!r.ok) { avisar('Não deu para renomear', esc(r.erro || 'Erro')); return; }
   msg(`${maiusc(velho)} → ${nome}: ${r.n} foto(s).`, 'ok');
   if (aba === 'aves') { if (revVista === 'esp:' + velho) revVista = 'esp:' + nome; revMudou = true; carregarRevisao(true); }

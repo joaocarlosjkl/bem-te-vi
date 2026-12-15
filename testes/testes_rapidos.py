@@ -1312,6 +1312,33 @@ def aves_exoticas_com_nome_popular(d: Path):
     assert t.atualizar_nomes(s) == 1 and s[0]["nome"] == "galinha-doméstica" and s[0]["nome_pt"]
 
 
+@teste
+def pessoas_no_xmp_com_regiao_do_rosto(d: Path):
+    """Pessoa confirmada: tag Pessoas|Nome + região MWG com o nome (na foto girada, em relação à imagem
+    sem girar); trocar o nome troca a região; desfazer tira; regiões de outros programas ficam."""
+    import taxonomia as T
+
+    f = d / "rosto.jpg"
+    Image.new("RGB", (600, 400), "gray").save(f)
+    T.rodar_exiftool(["-overwrite_original", "-IFD0:Orientation#=6", str(f)])
+    x = d / "rosto.xmp"
+    T.rodar_exiftool(["-o", str(x), "-XMP-mwg-rs:RegionInfo={RegionList=[{Area={X=0.1,Y=0.1,W=0.05,H=0.05,Unit=normalized},Name=Outro,Type=Face}]}", str(f)])
+    ler = lambda: json.loads(T.rodar_exiftool(["-j", "-struct", "-XMP-mwg-rs:RegionInfo", "-XMP-lr:HierarchicalSubject", str(x)]).stdout)[0]
+    cx = [0.2, 0.6, 0.4, 0.8]
+    T.gravar_xmp(f, ["Pessoas", "Pessoas|João, filho"], [], None, regioes=[{"nome": "João, filho", "caixa": cx}], regioes_antes=[])
+    r = ler()
+    regs = {g["Name"]: g["Area"] for g in r["RegionInfo"]["RegionList"]}
+    assert set(regs) == {"Outro", "João, filho"} and "Pessoas|João, filho" in r["HierarchicalSubject"]
+    assert abs(regs["João, filho"]["X"] - 0.7) < 1e-6 and abs(regs["João, filho"]["Y"] - 0.7) < 1e-6
+    assert r["RegionInfo"]["AppliedToDimensions"]["W"] == 600
+    T.gravar_xmp(f, ["Pessoas", "Pessoas|Ana"], ["Pessoas", "Pessoas|João, filho"], None, regioes=[{"nome": "Ana", "caixa": cx}], regioes_antes=[cx])
+    r = ler()
+    assert {g["Name"] for g in r["RegionInfo"]["RegionList"]} == {"Outro", "Ana"} and "Pessoas|João, filho" not in r["HierarchicalSubject"]
+    T.gravar_xmp(f, [], ["Pessoas", "Pessoas|Ana"], None, regioes=[], regioes_antes=[cx])
+    r = ler()
+    assert [g["Name"] for g in r["RegionInfo"]["RegionList"]] == ["Outro"] and "HierarchicalSubject" not in r
+
+
 def main():
     print("Bem-te-vi: testes rápidos")
     res = rodar()

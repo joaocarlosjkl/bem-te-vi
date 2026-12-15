@@ -15,6 +15,7 @@ Taxonomia (nomes em português, ordem, família, gênero) e gravação das tags 
 """
 
 import csv
+import json
 import os
 import shutil
 import subprocess
@@ -813,10 +814,89 @@ def gravar_dentro_do_jpg(foto: Path, novas: list[str], antigas: list[str], pasta
     return True
 
 
+# ---- Regiões de rosto (padrão MWG, lido por catalogadores e editores) ----
+def _esc_struct(v) -> str:
+    """Valor dentro de uma estrutura do exiftool: , [ ] { } | precisam de | antes."""
+    s = str(v)
+    for ch in "|,[]{}":
+        s = s.replace(ch, "|" + ch)
+    return s
+
+
+def _struct(v) -> str:
+    if isinstance(v, dict):
+        return "{" + ",".join(f"{k}={_struct(x)}" for k, x in v.items()) + "}"
+    if isinstance(v, list):
+        return "[" + ",".join(_struct(x) for x in v) + "]"
+    return _esc_struct(v)
+
+
+def caixa_guardada(caixa, orientacao) -> tuple:
+    """Caixa [x1, y1, x2, y2] (0 a 1) da foto como ela aparece (já girada) -> na imagem como está
+    gravada no arquivo, sem girar: é assim que as regiões MWG ficam nos .xmp (foto em pé da câmera)."""
+    x1, y1, x2, y2 = caixa
+    if orientacao == 3:
+        pts = [(1 - x1, 1 - y1), (1 - x2, 1 - y2)]
+    elif orientacao == 6:
+        pts = [(y1, 1 - x1), (y2, 1 - x2)]
+    elif orientacao == 8:
+        pts = [(1 - y1, x1), (1 - y2, x2)]
+    else:
+        pts = [(x1, y1), (x2, y2)]
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def args_regioes(foto: Path, xmp: Path, regioes: list, antes: list, exiftool: str | None = None) -> list[str]:
+    """Argumentos para gravar as regiões de rosto com o nome (XMP-mwg-rs:RegionInfo).
+    `regioes`: [{"nome", "caixa"}] confirmadas agora; `antes`: caixas que gravamos da outra vez.
+    Regiões que já estavam no .xmp (de outros programas) ficam, a não ser as que caem no mesmo rosto.
+    [] = nada muda."""
+    r = rodar_exiftool(["-j", "-n", "-Orientation", "-Composite:ImageSize", str(foto)], exiftool)
+    try:
+        d = json.loads(r.stdout)[0]
+    except Exception:
+        d = {}
+    ori = int(d.get("Orientation") or 1)
+    tam = [int(float(x)) for x in str(d.get("ImageSize") or "").replace("x", " ").split()[:2]]
+    existentes, dims = [], None
+    if xmp.exists():
+        r = rodar_exiftool(["-j", "-struct", "-XMP-mwg-rs:RegionInfo", str(xmp)], exiftool)
+        try:
+            ri = json.loads(r.stdout)[0].get("RegionInfo") or {}
+        except Exception:
+            ri = {}
+        existentes = list(ri.get("RegionList") or [])
+        dims = ri.get("AppliedToDimensions")
+    nossas = [(x["nome"], caixa_guardada(x["caixa"], ori)) for x in regioes if x.get("caixa")]
+    velhas = [caixa_guardada(c, ori) for c in antes or []]
+
+    def mesmo_rosto(area) -> bool:
+        try:
+            cx, cy = float(area["X"]), float(area["Y"])
+        except (KeyError, TypeError, ValueError):
+            return False
+        return any(b[0] <= cx <= b[2] and b[1] <= cy <= b[3] for b in [c for _, c in nossas] + velhas)
+
+    ficam = [g for g in existentes if not mesmo_rosto(g.get("Area") or {})]
+    if not nossas and len(ficam) == len(existentes):
+        return []
+    lista = ficam + [{"Area": {"X": round((b[0] + b[2]) / 2, 6), "Y": round((b[1] + b[3]) / 2, 6),
+                               "W": round(b[2] - b[0], 6), "H": round(b[3] - b[1], 6), "Unit": "normalized"},
+                      "Name": nome, "Type": "Face"} for nome, b in nossas]
+    if not lista:
+        return ["-XMP-mwg-rs:RegionInfo="]
+    if len(tam) == 2:
+        dims = {"W": tam[0], "H": tam[1], "Unit": "pixel"}
+    info = ({"AppliedToDimensions": dims} if dims else {}) | {"RegionList": lista}
+    return ["-XMP-mwg-rs:RegionInfo=" + _struct(info)]
+
+
 def gravar_xmp(foto: Path, novas: list[str], antigas: list[str], pasta_backup: Path | None,
                exiftool: str | None = None, pasta_extra: Path | None = None,
                estrelas: int | None = None, mexer_tags: bool = True, limpar_aves: bool = True,
-               ao_tirar_aves=None, info: dict | None = None, padrao: dict | None = None) -> str:
+               ao_tirar_aves=None, info: dict | None = None, padrao: dict | None = None,
+               regioes: list | None = None, regioes_antes: list | None = None) -> str:
     """Grava as tags (e as estrelas) no sidecar foto.xmp. RAW nunca é alterado; JPG recebe
     o mesmo também dentro do arquivo só se GRAVAR_DENTRO_DO_JPG (desligado).
 
@@ -879,7 +959,9 @@ def gravar_xmp(foto: Path, novas: list[str], antigas: list[str], pasta_backup: P
     tags += _operacoes(tags_atuais, novas, antigas, estrelas, mexer_tags, jpg=False, limpar_aves=limpar_aves)
     info = {k: texto_info(v) for k, v in (info or {}).items() if k in CAMPOS_INFO}
     info = {k: v for k, v in info.items() if v != info_atual.get(k, "")}  # o que já está igual não é regravado
-    if not xmp.exists() and not ((mexer_tags and novas) or estrelas or any(info.values())):
+    # Rostos com nome (só quando a foto tem pessoa confirmada agora ou tinha da outra vez)
+    reg = args_regioes(foto, xmp, regioes or [], regioes_antes or [], exiftool) if (regioes or regioes_antes) else []
+    if not xmp.exists() and not ((mexer_tags and novas) or estrelas or any(info.values()) or reg):
         if grava_dentro(foto) and mexer_tags:  # ex.: "sem ave" sem local: ainda limpa as aves do JPG
             gravar_dentro_do_jpg(foto, novas, antigas, pasta_backup, estrelas_escolhidas, mexer_tags, exiftool)
         return ""  # nada a gravar nem a limpar no sidecar
@@ -891,8 +973,9 @@ def gravar_xmp(foto: Path, novas: list[str], antigas: list[str], pasta_backup: P
     padrao_info = {} if tem_autor else {
         k: texto_info(v) for k, v in (padrao or {}).items()
         if k in ("autor", "copyright") and texto_info(v) and k not in info_atual and k not in info_extra and k not in info}
-    if tags or info or extras_info:
+    if tags or info or extras_info or reg:
         tags += _args_info({**padrao_info, **extras_info, **info})
+    tags += reg
     tags = _sem_repetir(tags)
     r = rodar_exiftool(["-overwrite_original", "-m", *tags, str(xmp)], exiftool) if tags else None
     if r is not None and (r.returncode != 0 or "error" in (r.stderr or "").lower()):

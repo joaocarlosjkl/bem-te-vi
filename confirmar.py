@@ -952,6 +952,8 @@ class Pasta:
                      if (tags and self.local_marcado(c)
                          and (not self._decidida(c) or (self.local_manual or {}).get("herdado_de")))
                      # ... ou gravadas com o nome de antes da mesma espécie (CBRO, iNaturalist)
+                     # ... ou só os nomes das pessoas mudaram (gravados no .xmp a partir de 15/12; nome trocado)
+                     or (tags and self._so_pessoas_mudou(c, tags))
                      or (tags and self._decidida(c) and (
                          tem_arvore_anterior((self.gravadas.get(c) or {}).get("tags"))
                          or self.tax.mesmas_especies((self.gravadas.get(c) or {}).get("tags"), tags)))]
@@ -1478,6 +1480,11 @@ class Pasta:
         return {"ok": True, "decisao": reg, "decisoes": {a: self.decisoes.get(caminhos[a]) for a in arquivos},
                 "pendentes_gravar": len(self._a_gravar())}
 
+    def fotos_da_pessoa(self, nome: str) -> list[str]:
+        chave = nome.casefold()
+        eh = lambda x: isinstance(x, dict) and x.get("grupo") == "pessoas" and (x.get("nome") or "").casefold() == chave
+        return [c for c, x in self.decisoes.items() if eh(x)] + [c for c, ex in self.extras.items() if any(eh(x) for x in (ex or {}).values())]
+
     def renomear_pessoa(self, velho: str, novo: str) -> list[str]:
         """Troca o nome de uma pessoa em todas as fotos desta pasta (principal e outras marcações).
         Devolve os caminhos das fotos que mudaram."""
@@ -1550,7 +1557,32 @@ class Pasta:
                                                x.get("filo")):
                     if t not in tags:  # duas aves da mesma ordem/família: os níveis de cima não repetem
                         tags.append(t)
+        pes = [t for x in self._pessoas_da_foto(caminho) for t in ("Pessoas", "Pessoas|" + x["nome"])]
+        tags += [t for t in dict.fromkeys(pes) if t not in tags]
         return tags + [t for t in self._tags_coisas(caminho) if t not in tags] + tags_local(self.local_da_foto(caminho))
+
+    def _pessoas_da_foto(self, caminho: str) -> list[dict]:
+        """Rostos com nome confirmado: [{"nome", "caixa"}] (tag Pessoas|Nome + região do rosto no .xmp)."""
+        aves, ex = self.aves_da_foto(caminho), self.extras.get(caminho, {})
+        out = []
+        for i, a in enumerate(aves):
+            x = (self.decisoes.get(caminho) or {}) if i == 0 else ex.get(a["id"])
+            if x and x.get("status") == "confirmada" and x.get("grupo") == "pessoas" and x.get("nome"):
+                out.append({"nome": x["nome"], "caixa": a.get("caixa")})
+        return out
+
+    def _so_pessoas_mudou(self, caminho: str, tags: list) -> bool:
+        antes = (self.gravadas.get(caminho) or {}).get("tags")
+        if antes is None:
+            return False
+        dif = set(tags) ^ set(antes)
+        return bool(dif) and all(t == "Pessoas" or t.startswith("Pessoas|") for t in dif)
+
+    def _tem_especie(self, caminho: str) -> bool:
+        """Alguma espécie (não pessoa) confirmada: só aí as tags de ave antigas da foto saem."""
+        aves, ex = self.aves_da_foto(caminho), self.extras.get(caminho, {})
+        xs = [self.decisoes.get(caminho)] + [ex.get(a["id"]) for a in aves[1:]]
+        return any((x or {}).get("status") in ("confirmada", "sem_ave") and (x or {}).get("grupo") != "pessoas" for x in xs)
 
     def _decidida(self, caminho: str) -> bool:
         """Tem o que gravar: a 1ª ave confirmada (ou "sem ave", das versões antigas) ou QUALQUER outra
@@ -1675,10 +1707,12 @@ class Pasta:
             try:
                 # O 2º sidecar (foto.CR3.xmp): com backup ligado vai para backup_xmp; senão, para a Lixeira
                 devolver = self._devolver(arq)
+                pes = self._pessoas_da_foto(arq) if tags is not None else None
                 xmp = gravar_xmp(foto, (tags or []) + devolver, antes.get("tags") or [], backup, pasta_extra=backup,
-                                 estrelas=est, mexer_tags=tags is not None, limpar_aves=self._decidida(arq),
+                                 estrelas=est, mexer_tags=tags is not None, limpar_aves=self._tem_especie(arq),
                                  ao_tirar_aves=lambda ts, c=arq: self._guardar_aves_antes(c, ts),
-                                 info=inf, padrao=padrao)
+                                 info=inf, padrao=padrao,
+                                 regioes=pes, regioes_antes=antes.get("regioes") if pes is not None else None)
                 if devolver:
                     self.aves_antes.pop(arq, None)
                     with TRAVA:
@@ -1687,6 +1721,7 @@ class Pasta:
                                       "estrelas": est if est is not None else antes.get("estrelas"),
                                       "dentro": grava_dentro(foto),  # JPG com GRAVAR_DENTRO_DO_JPG: também dentro
                                       "info": {**(antes.get("info") or {}), **inf},
+                                      "regioes": [x["caixa"] for x in pes if x.get("caixa")] if pes is not None else antes.get("regioes"),
                                       "xmp": xmp, "em": datetime.now().isoformat(timespec="seconds")}
                 feitas.append(arq)
             except Exception as e:
@@ -2445,11 +2480,17 @@ class Catalogo:
             return {"ok": False, "erro": "Digite o nome novo."}
         if self.job and self.job["rodando"]:
             return {"ok": False, "erro": "Espere a identificação terminar."}
+        pastas = [P for P in map(self._pasta_viva, R.pastas_identificadas()) if P.identificada]
+        if novo.casefold() != velho.casefold() and not d.get("juntar"):
+            # já existe outra pessoa com esse nome: a tela avisa antes de juntar
+            n = sum(len(P.fotos_da_pessoa(novo)) for P in pastas)
+            if n:
+                return {"ok": False, "existe": True, "n_outra": n}
         caminhos = []
-        for p in R.pastas_identificadas():
-            P = self._pasta_viva(p)
-            if P.identificada:
-                caminhos += P.renomear_pessoa(velho, novo)
+        for P in pastas:
+            caminhos += P.renomear_pessoa(velho, novo)
+        if caminhos:  # o nome novo vai para o .xmp (tag e região do rosto)
+            self.gravar_auto({"caminhos": caminhos, "fundo": True})
         return {"ok": True, "n": len(caminhos), "caminhos": caminhos}
 
     def apagar_confirmacoes(self, d: dict):
