@@ -317,7 +317,7 @@ def casa_busca(f: dict, c: dict, primeiras: list | None = None) -> bool:
         if not all(any(casa_taxon(e, n, v) for e in nas_tags) for n, v in c["taxons"]):
             return False
     esps = especies_da_foto(f, c["situacao"] == "confirmadas")
-    nomes = [_norm(" ".join(str(e.get(k) or "") for k in ("nome", "cientifico", "familia", "ordem"))) for e in esps]
+    nomes = [_norm(" ".join(str(e.get(k) or "") for k in ("nome", "cientifico", "familia", "ordem", "pet"))) for e in esps]
     nomes += [_norm(f"{x['nome']} {x.get('classe') or ''}") for x in coisas_da_foto(f, c["situacao"] == "confirmadas")]
     return all(any(t in nm for nm in nomes) or t in onde for t in c["termos"])
 
@@ -1624,6 +1624,39 @@ class Pasta:
                 salvar_json(self.arq_extras, self.extras)
         return list(dict.fromkeys(mudou))
 
+    def dar_nome_pet(self, arquivo: str, ave: str, nome: str) -> str:
+        """Bicho de estimação: o nome fica na decisão da marcação (espécie confirmada) e vira a tag Pets|Nome."""
+        f = next((x for x in self.resultados["fotos"] if x["arquivo"] == arquivo), None)
+        if not f:
+            raise ValueError("foto desconhecida")
+        c, aves = f["caminho"], self.aves_da_foto(f["caminho"])
+        i = next((k for k, a in enumerate(aves) if str(a.get("id")) == str(ave)), None)
+        if i is None:
+            raise ValueError("marcação desconhecida")
+        x = self.decisoes.get(c) if i == 0 else (self.extras.get(c) or {}).get(aves[i]["id"])
+        if not x or x.get("status") != "confirmada" or x.get("grupo") == "pessoas":
+            raise ValueError("Confirme a espécie do bicho antes de dar o nome.")
+        nome = " ".join((nome or "").split())
+        if nome:
+            x["pet"] = nome
+        else:
+            x.pop("pet", None)
+        with TRAVA:
+            salvar_json(self.arq_dec, self.decisoes)
+            salvar_json(self.arq_extras, self.extras)
+        return c
+
+    def renomear_pet(self, velho: str, novo: str) -> list[str]:
+        k, mudou = velho.casefold(), []
+        for c, x in [*self.decisoes.items(), *[(c, x) for c, ex in self.extras.items() for x in (ex or {}).values()]]:
+            if isinstance(x, dict) and (x.get("pet") or "").casefold() == k:
+                x["pet"] = novo; mudou.append(c)
+        if mudou:
+            with TRAVA:
+                salvar_json(self.arq_dec, self.decisoes)
+                salvar_json(self.arq_extras, self.extras)
+        return list(dict.fromkeys(mudou))
+
     def decidir_coisa(self, d: dict):
         """Objeto ou cena da foto: {"arquivo", "id", "status": confirmada | rejeitada | limpar}; com
         "nome" (escolhido na aba Coisas), confirma com esse nome."""
@@ -1678,7 +1711,9 @@ class Pasta:
                     if t not in tags:  # duas aves da mesma ordem/família: os níveis de cima não repetem
                         tags.append(t)
         pes = [t for x in self._pessoas_da_foto(caminho) for t in ("Pessoas", "Pessoas|" + x["nome"])]
-        tags += [t for t in dict.fromkeys(pes) if t not in tags]
+        pets = [t for x in confirmadas if x and x.get("status") == "confirmada" and x.get("pet")
+                for t in ("Pets", "Pets|" + x["pet"])]
+        tags += [t for t in dict.fromkeys(pes + pets) if t not in tags]
         return tags + [t for t in self._tags_coisas(caminho) if t not in tags] + tags_local(self.local_da_foto(caminho))
 
     def _pessoas_da_foto(self, caminho: str) -> list[dict]:
@@ -1696,7 +1731,7 @@ class Pasta:
         if antes is None:
             return False
         dif = set(tags) ^ set(antes)
-        return bool(dif) and all(t == "Pessoas" or t.startswith("Pessoas|") for t in dif)
+        return bool(dif) and all(t in ("Pessoas", "Pets") or t.startswith(("Pessoas|", "Pets|")) for t in dif)
 
     def _tem_especie(self, caminho: str) -> bool:
         """Alguma espécie (não pessoa) confirmada: só aí as tags de ave antigas da foto saem."""
@@ -2699,7 +2734,8 @@ class Catalogo:
     def pessoas(self, d: dict | None = None):
         """{"eu": nome, "pessoas": {nome: {pai, mae, conjuge, grupos}}, "grupos": [nomes dos grupos livres]}"""
         p = ler_json(self._arq_pessoas(), {})
-        return {"ok": True, "eu": p.get("eu") or "", "pessoas": p.get("pessoas") or {}, "grupos": p.get("grupos") or []}
+        return {"ok": True, "eu": p.get("eu") or "", "pessoas": p.get("pessoas") or {}, "grupos": p.get("grupos") or [],
+                "pets": p.get("pets") or {}}  # quem salva pessoas.json a partir daqui não pode perder os pets
 
     def pessoa_salvar(self, d: dict):
         """Ficha de uma pessoa: {"nome", "pai", "mae", "conjuge", "grupos": [...], "eu": bool}."""
@@ -2755,6 +2791,78 @@ class Catalogo:
         with TRAVA:
             salvar_json(self._arq_pessoas(), {k: v for k, v in p.items() if k != "ok"})
         return self.pessoas()
+
+    def pets(self, d: dict | None = None):
+        """Bichos de estimação: {nome: {"tutores", "n" fotos, "especie", "recorte" (área/arquivo) mais recente}}."""
+        import revisao as R
+
+        cad = ler_json(self._arq_pessoas(), {}).get("pets") or {}
+        novo = lambda f={}: {"tutores": f.get("tutores", ""), "n": 0, "especie": "", "recorte": None, "data": ""}
+        out = {n: novo(f) for n, f in cad.items()}
+        for p in R.pastas_identificadas():
+            P = self._pasta_viva(p)
+            if not P.identificada:
+                continue
+            for f in P.resultados.get("fotos", []):
+                c, aves = f["caminho"], f.get("aves") or []
+                for i, a in enumerate(aves):
+                    x = P.decisoes.get(c) if i == 0 else (P.extras.get(c) or {}).get(a.get("id"))
+                    if not (x and x.get("status") == "confirmada" and x.get("pet")):
+                        continue
+                    k = next((n for n in out if n.casefold() == x["pet"].casefold()), x["pet"])
+                    e = out.setdefault(k, novo())
+                    e["n"] += 1
+                    e["especie"] = e["especie"] or x.get("nome") or x.get("cientifico")
+                    if a.get("recorte") and (f.get("data") or "") >= e["data"]:
+                        e.update(recorte=f"{P.saida.name}/{a['recorte']}", data=f.get("data") or "")
+        return {"ok": True, "pets": out}
+
+    def pet_nome(self, d: dict):
+        """Dar (ou tirar) o nome de um bicho de estimação numa marcação da foto aberta."""
+        P, arq = self.atual, d.get("arquivo")
+        if not P:
+            return {"ok": False, "erro": "Abra a pasta da foto."}
+        if isinstance(P, Visao):
+            (P, _rel, nomes), = P._dividir([arq]).values()
+            arq = nomes[0]
+        try:
+            c = P.dar_nome_pet(arq, str(d.get("ave") or "1"), d.get("nome") or "")
+        except ValueError as e:
+            return {"ok": False, "erro": str(e)}
+        nome = " ".join((d.get("nome") or "").split())
+        if nome:
+            todos = ler_json(self._arq_pessoas(), {})
+            pets = todos.setdefault("pets", {})
+            if not any(n.casefold() == nome.casefold() for n in pets):
+                pets[nome] = {}
+                with TRAVA:
+                    salvar_json(self._arq_pessoas(), todos)
+        self.gravar_auto({"caminhos": [c]})
+        return {"ok": True, "caminho": c}
+
+    def pet_salvar(self, d: dict):
+        """Ficha do pet: {"velho", "nome", "tutores" (nomes por vírgula)}; trocar o nome troca em todas as fotos."""
+        limpa = lambda s: " ".join(str(s or "").split())
+        velho, nome = limpa(d.get("velho")), limpa(d.get("nome")) or limpa(d.get("velho"))
+        if not nome:
+            return {"ok": False, "erro": "Falta o nome."}
+        todos = ler_json(self._arq_pessoas(), {})
+        pets = todos.setdefault("pets", {})
+        ficha = next((pets.pop(n) for n in list(pets) if n.casefold() == (velho or nome).casefold()), {})
+        ficha["tutores"] = ", ".join(dict.fromkeys(limpa(x) for x in str(d.get("tutores") or "").split(",") if limpa(x)))
+        pets[nome] = {k: v for k, v in ficha.items() if v}
+        with TRAVA:
+            salvar_json(self._arq_pessoas(), todos)
+        if velho and velho != nome:
+            import revisao as R
+
+            caminhos = []
+            for P in map(self._pasta_viva, R.pastas_identificadas()):
+                if P.identificada:
+                    caminhos += P.renomear_pet(velho, nome)
+            if caminhos:
+                self.gravar_auto({"caminhos": caminhos, "fundo": True})
+        return {"ok": True}
 
     def grupo_excluir(self, d: dict):
         """Tira um grupo livre (amigos, trabalho...) do programa; as pessoas e as fotos ficam (grupo não vai para o .xmp)."""
@@ -3821,9 +3929,13 @@ def criar_handler(app: Catalogo):
                     "/api/revisao_decidir": lambda: app.revisao_decidir(d),
                     "/api/renomear_pessoa": lambda: app.renomear_pessoa(d),
                     "/api/pessoas": lambda: app.pessoas(d),
+                    "/api/origens": lambda: {"ok": True, "origem": ler_json(Path(__file__).parent / "origem_brasil.json", {})},
                     "/api/pessoa_salvar": lambda: app.pessoa_salvar(d),
                     "/api/grupo_excluir": lambda: app.grupo_excluir(d),
                     "/api/pessoa_foto": lambda: app.pessoa_foto(d),
+                    "/api/pets": lambda: app.pets(d),
+                    "/api/pet_nome": lambda: app.pet_nome(d),
+                    "/api/pet_salvar": lambda: app.pet_salvar(d),
                     "/api/renomear": lambda: app.renomear(d),
                     "/api/deletar": lambda: app.deletar(d),
                     "/api/restaurar": lambda: app.restaurar(d),

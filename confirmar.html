@@ -160,6 +160,8 @@ aside.so-info > :not(#ladoInfo):not(.cab-painel){display:none !important}
 .arv-p .arv-img img.mao{position:absolute;width:auto;height:auto;max-width:none;object-fit:fill}
 .arv-p .arv-nome{font-size:13px;margin-top:5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .arv-p .arv-q{font-size:11px;color:var(--sub)}
+.arv-p.pet{width:90px}
+.arv-p.pet .arv-img{width:64px;height:64px;font-size:28px;border-style:dashed}
 .no .caminho-busca{font-size:11px;color:var(--fraco);overflow:hidden;text-overflow:ellipsis}
 /* Barra de busca e filtros */
 .barra-busca{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 24px;border-bottom:1px solid var(--borda);background:var(--bg)}
@@ -488,6 +490,7 @@ aside.sem-sel #blocoTags,aside.sem-sel #blocoMeta{display:none !important}
 #avesFoto{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;height:34px;flex-shrink:0}
 #avesFoto .chip{flex-shrink:0}
 #btTodasAves:disabled{opacity:.35;cursor:default}
+.origem{color:var(--ambar);font-weight:600;cursor:help}
 .chip{display:flex;align-items:center;gap:7px;background:var(--card);border:1px solid var(--borda);border-radius:999px;padding:5px 11px 5px 5px;font-size:13px}
 .chip .tecla{width:20px;height:20px;font-size:11px;border-radius:50%}
 .chip.sel{border-color:var(--verde);background:var(--verde-bg)}
@@ -860,6 +863,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     <button type="button" data-acao="desfazer" id="menuDesfazer" hidden>↩ Desfazer a decisão</button>
     <button type="button" data-acao="renomear_pessoa" id="menuRenPes" hidden>✏️ Nome, família e grupos desta pessoa…</button>
     <button type="button" data-acao="foto_pessoa" id="menuFotoPes" hidden>🖼 Usar esta foto para a pessoa</button>
+    <button type="button" data-acao="pet" id="menuPet" hidden>🐾 Nome do bicho de estimação…</button>
     <button type="button" data-acao="apagar" id="menuApagar" hidden></button>
     <hr class="sep-menu">
   </div>
@@ -1080,7 +1084,11 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <li>O nome vai para o <b>.xmp</b> da foto, com o quadrado do rosto.</li>
       <li>Botão direito no nome: ficha com o nome (trocar troca em todas as fotos), pai, mãe, cônjuge e grupos.</li>
       <li>Com pai, mãe e cônjuge, as famílias e a <b>🌳 Árvore da família</b> se montam sozinhas. Na árvore, escolha por quem começar.</li>
-      <li>Botão direito num rosto: o mesmo menu da foto, com <b>🖼 Abrir a foto</b>.</li></ul></section>
+      <li>Botão direito num rosto: o mesmo menu da foto, com <b>🖼 Abrir a foto</b>.</li>
+      <li>Bicho de estimação: confirme a espécie e, no botão direito da marcação, <b>🐾 Nome do bicho de estimação</b>. Vai para a foto como <b>Pets › Nome</b>; com os tutores, aparece ao lado deles na árvore.</li></ul></section>
+    <section><h3>[E] e [I] junto do nome</h3><ul>
+      <li><b>[E]</b> exótica: não é nativa do Brasil. <b>[I]</b> invasora: de fora, estabelecida na natureza.</li>
+      <li>Fontes: Flora e Funga do Brasil, Catálogo da Fauna do Brasil e CBRO.</li></ul></section>
     <section><h3>Gravação</h3><ul>
       <li>Espécie, pessoas, estrelas e local são gravados na hora, num arquivo <b>.xmp</b> ao lado da foto. A foto não muda.</li>
       <li>A espécie vira uma árvore de tags: <b>Biota › reino › classe › ordem › família › gênero › espécie</b>.</li>
@@ -2176,7 +2184,7 @@ let revUltimo = null;  // a última ave clicada: é nela que fica a caixa com os
 let revLimiar = lerLS('bemtevi.revLimiar', 0.5), revOrdem = [];
 const revChave = it => it.caminho + '#' + it.ave;
 const revConf = it => { const s = (it.sugestoes || [])[0]; return !s ? 0 : (s.score == null ? 1 : s.score); };
-const revNomeSug = s => s ? maiusc(s.nome || s.cientifico || '') : '';
+const revNomeSug = s => s ? maiusc(s.nome || s.cientifico || '') + marcaOrigem(s) : '';
 const REV_VISTAS_SERES = {
   naoid: { t: 'Não identificados', d: 'Sem certeza do grupo ou da espécie, e os rejeitados (escolha a espécie certa)' },
   pend: { t: 'Sem confirmação', d: 'Aves que ainda não foram confirmadas' },
@@ -2434,7 +2442,9 @@ function arvoreFamilia() {
   }
   return { raiz, linhas, n: quem.size };
 }
+let petsLidos = false;
 function desenharArvoreFamilia() {
+  if (!petsLidos) { petsLidos = true; lerPets().then(() => { if (aba === 'aves' && revVista === 'fam:arvore') desenharArvoreFamilia(); }); }
   const a = REL && arvoreFamilia();
   revOrdem = []; revSel.clear();
   $('revTitulo').textContent = '🌳 Árvore da família';
@@ -2452,6 +2462,10 @@ function desenharArvoreFamilia() {
     if (!rosto.has(k) || (it.data || '') > (rosto.get(k).data || '')) rosto.set(k, it);
   }
   const nomes = [...REL.todos].sort((x, y) => x.localeCompare(y, 'pt'));
+  // pets: ao lado dos tutores (no casal, uma vez só)
+  const petsDe = u => Object.entries(PETS).filter(([, x]) => (x.tutores || '').split(',').some(t => u.some(m => cf(m) === cf(t.trim()))));
+  const cardPet = ([n, x]) => `<div class="arv-p pet" data-pet="${esc(n)}" title="${esc(n)}${x.especie ? ' · ' + esc(x.especie) : ''} · clique: fotos; botão direito: tutores">
+      <div class="arv-img">${x.recorte ? `<img loading="lazy" src="/cat/${encodeURI(x.recorte)}" alt="">` : '<span>🐾</span>'}</div><div class="arv-nome">🐾 ${esc(n)}</div><div class="arv-q">${x.n ? x.n + ' foto' + (x.n > 1 ? 's' : '') : '—'}</div></div>`;
   const card = n => { const k = cf(n), it = rosto.get(k), q = nFotos.get(k) || 0;
     return `<div class="arv-p${k === cf(a.raiz) ? ' raiz' : ''}" data-n="${esc(n)}" title="${esc(n)}${q ? ` · ${q} foto(s): clique para ver` : ' · sem fotos'} · botão direito: ficha">
       <div class="arv-img">${it ? revImg(it) : '<span>👤</span>'}</div><div class="arv-nome">${esc(n)}</div><div class="arv-q">${q ? q + ' foto' + (q > 1 ? 's' : '') : '—'}</div></div>`; };
@@ -2459,11 +2473,15 @@ function desenharArvoreFamilia() {
       <label class="linha" style="gap:5px" title="Mostra também tios, primos, sogros, cunhados..."><input type="checkbox" id="arvTodos"${arvTodos ? ' checked' : ''}> Todos os ramos</label>
       <span class="sub">Clique numa pessoa para ver as fotos; botão direito abre a ficha (pai, mãe, cônjuge).</span></div>
     <div class="arv"><svg class="arv-linhas"></svg>${a.linhas.map(l => `<div class="arv-linha">${l.unid.map(x =>
-      `<div class="arv-unid">${x.u.map(card).join('')}</div>`).join('')}</div>`).join('')}</div>`;
+      `<div class="arv-unid">${x.u.map(card).join('')}${petsDe(x.u).map(cardPet).join('')}</div>`).join('')}</div>`).join('')}</div>`;
   $('arvRaiz').onchange = e => { arvRaiz = e.target.value; salvarLS('bemtevi.arvRaiz', arvRaiz); desenharArvoreFamilia(); };
   $('arvTodos').onchange = e => { arvTodos = e.target.checked; salvarLS('bemtevi.arvTodos', arvTodos); desenharArvoreFamilia(); };
   $('arvRaiz').onkeydown = e => e.stopPropagation();
-  $('revCorpo').querySelectorAll('.arv-p').forEach(c => {
+  $('revCorpo').querySelectorAll('.arv-p.pet').forEach(c => {
+    c.onclick = ev => { ev.stopPropagation(); buscarNoCatalogo(c.dataset.pet); };
+    c.oncontextmenu = ev => { ev.preventDefault(); ev.stopPropagation(); fichaPet(c.dataset.pet); };
+  });
+  $('revCorpo').querySelectorAll('.arv-p:not(.pet)').forEach(c => {
     c.onclick = () => {
       const e = revContagem().esp.find(x => cf(x.nome) === cf(c.dataset.n));
       if (!e) { msg(`${c.dataset.n} ainda não tem fotos confirmadas.`); return; }
@@ -2478,7 +2496,7 @@ function ligarArvore() {
   const arv = document.querySelector('#revCorpo .arv'), svg = arv && arv.querySelector('.arv-linhas');
   if (!svg) return;
   const b0 = arv.getBoundingClientRect(), caixa = new Map();
-  arv.querySelectorAll('.arv-p').forEach(c => { const r = c.getBoundingClientRect();
+  arv.querySelectorAll('.arv-p:not(.pet)').forEach(c => { const r = c.getBoundingClientRect();
     caixa.set(cf(c.dataset.n), { x: r.left - b0.left, y: r.top - b0.top, w: r.width, h: r.height }); });
   svg.setAttribute('width', arv.offsetWidth); svg.setAttribute('height', arv.offsetHeight);
   const L = [];
@@ -4008,9 +4026,10 @@ function rotuloAve(f, k) {
   const a0 = avesDe(f)[k - 1] || {};
   const tx = (k === aveAtual && escolha && !escolha.especial ? escolha : null) || (decAve(f, k) || {}).ordem && decAve(f, k) || (a0.sugestoes || [])[0];
   const pre = (a0.caixa ? (tx && tx.grupo === 'insetos' ? iconeTax(tx) : iconeGrupo(a0.grupo)) + ' ' : '') + (avesDe(f).length > 1 ? `${k}: ` : '');
-  if (k === aveAtual && escolha) return pre + maiusc(escolha.nome) + nomeGrupo(escolha) + (escolha.score != null ? ' ' + pct(escolha.score) : '');  // (especial: "Sem ave"…)
+  const pet = (decAve(f, k) || {}).pet ? `🐾 ${decAve(f, k).pet} · ` : '';
+  if (k === aveAtual && escolha) return pre + pet + maiusc(escolha.nome) + nomeGrupo(escolha) + (escolha.score != null ? ' ' + pct(escolha.score) : '');  // (especial: "Sem ave"…)
   const d = decAve(f, k);
-  if (d) return pre + (d.status === 'confirmada' ? maiusc(d.nome) + nomeGrupo(d) : rotuloStatus(d.status, k));
+  if (d) return pre + (d.status === 'confirmada' ? pet + maiusc(d.nome) + nomeGrupo(d) : rotuloStatus(d.status, k));
   const a = avesDe(f)[k - 1], s = (a.sugestoes || [])[0];
   return pre + (s ? maiusc(s.nome) + nomeGrupo(s) + '?' : a.manual ? 'marcada à mão' : a.grupo === 'pessoas' ? 'sem nome' : 'ave ' + pct(a.conf));
 }
@@ -4058,6 +4077,9 @@ function abrirMenuFoto(e, ave) {
   $('menuRenPes').hidden = !(dPes && dPes.status === 'confirmada' && dPes.grupo === 'pessoas');
   $('menuRenPes').dataset.nome = dPes && dPes.nome || '';
   $('menuFotoPes').hidden = $('menuRenPes').hidden;
+  // bicho com a espécie confirmada (mamífero, ave...): dá para dar o nome do pet
+  $('menuPet').hidden = !(dPes && dPes.status === 'confirmada' && dPes.grupo !== 'pessoas' && !dPes.nivel);
+  $('menuPet').textContent = dPes && dPes.pet ? `🐾 ${dPes.pet}: trocar o nome…` : '🐾 Nome do bicho de estimação…';
   const qPesq = aveMenu ? textoPesquisa(f, aveMenu) : '';
   $('menuPesquisar').hidden = !qPesq;
   $('menuPesquisar').title = qPesq ? `Abre o navegador com a pesquisa: ${qPesq}` : '';
@@ -4104,6 +4126,7 @@ async function acaoMenuFoto(b) {
   if (b.dataset.acao === 'pesquisar') { const q = textoPesquisa(E.fotos[atual], aveMenu); if (q) api('/api/pesquisar', { texto: q }); return; }
   if (b.dataset.acao === 'pessoas' || b.dataset.acao === 'coisas') { return identificarOutros(b.dataset.acao, { fotos: [E.fotos[atual]] }); }
   if (b.dataset.acao === 'renomear_pessoa') { return renomearPessoa(b.dataset.nome); }
+  if (b.dataset.acao === 'pet') return nomePet(aveMenu);
   if (b.dataset.acao === 'foto_pessoa') {
     const f = E.fotos[atual], d = aveMenu && decAve(f, aveMenu);
     if (!d) return;
@@ -4502,6 +4525,56 @@ $('nomeRostoIn').addEventListener('keydown', e => {
 });
 $('nomeRostoIn').addEventListener('blur', () => setTimeout(fecharNomeRosto, 150));
 
+/* ---------- Bicho de estimação: nome do pet numa marcação (espécie confirmada) -> tag Pets|Nome ---------- */
+let PETS = {};
+async function lerPets() { try { const r = await api('/api/pets', {}); if (r.ok) PETS = r.pets || {}; } catch { } }
+async function nomePet(k) {
+  const f = E.fotos[atual], d = k && decAve(f, k);
+  if (!d || d.status !== 'confirmada') return;
+  await lerPets();
+  // os do mesmo bicho (espécie) primeiro, os com mais fotos antes
+  const lista = Object.entries(PETS).sort(([, a], [, b]) => ((b.especie === d.nome) - (a.especie === d.nome)) || b.n - a.n);
+  const html = `<div class="ajuda" style="margin:0 0 8px">${esc(maiusc(d.nome))}. O nome vai para a foto como <b>Pets › Nome</b>.</div>
+    ${lista.length ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px">${lista.slice(0, 8).map(([n, x]) =>
+      `<button type="button" class="bt bt-peq" data-pet="${esc(n)}">🐾 ${esc(n)}${x.n ? ` <span class="sub">${x.n}</span>` : ''}</button>`).join('')}</div>` : ''}
+    <input class="campo" id="petNome" style="width:100%" autocomplete="off" placeholder="Nome (ex.: Pipoca)" value="${esc(d.pet || '')}">
+    ${d.pet ? '<div class="ajuda" style="margin-top:6px">Apague o nome para tirar.</div>' : ''}`;
+  const p = perguntar('Bicho de estimação', html, 'Salvar');
+  setTimeout(() => {
+    const i = $('petNome'); if (!i) return;
+    i.focus(); i.select(); i.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') $('pgOk').click(); };
+    document.querySelectorAll('#pgCorpo [data-pet]').forEach(b => b.onclick = () => { i.value = b.dataset.pet; $('pgOk').click(); });
+  }, 50);
+  if (!await p) return;
+  const nome = ($('petNome').value || '').trim().replace(/\s+/g, ' ');
+  const r = await api('/api/pet_nome', { arquivo: f.arquivo, ave: idAve(f, k), nome });
+  if (!r.ok) { avisar('Não deu', esc(r.erro || 'Erro')); return; }
+  if (nome) d.pet = nome; else delete d.pet;
+  mostrar(); msg(nome ? `🐾 ${nome}` : 'Nome do pet tirado.', 'ok');
+}
+async function fichaPet(velho) {
+  await lerPets(); await lerPessoas();
+  const x = PETS[velho] || {};
+  const nomes = Object.keys(PES.pessoas || {}).sort((a, b) => a.localeCompare(b, 'pt'));
+  const html = `<datalist id="ptLista">${nomes.map(n => `<option value="${esc(n)}">`).join('')}</datalist>
+    <label class="col" style="gap:3px;margin:0 0 8px"><span class="rot">Nome (trocar aqui troca em todas as fotos)</span><input class="campo" id="ptNome" value="${esc(velho)}" autocomplete="off"></label>
+    <label class="col" style="gap:3px;margin:0 0 8px"><span class="rot">Tutores (separe com vírgula): aparece ao lado deles na árvore</span><input class="campo" id="ptTut" list="ptLista" value="${esc(x.tutores || '')}" autocomplete="off"></label>`;
+  const p = perguntar('🐾 ' + velho, html, 'Salvar');
+  setTimeout(() => document.querySelectorAll('#pgCorpo input.campo').forEach(i => i.onkeydown = e => e.stopPropagation()), 50);
+  if (!await p) return;
+  const r = await api('/api/pet_salvar', { velho, nome: $('ptNome').value, tutores: $('ptTut').value });
+  if (!r.ok) { avisar('Não deu para salvar', esc(r.erro || 'Erro')); return; }
+  if (aba === 'aves' && revVista === 'fam:arvore') desenharArvoreFamilia();
+}
+
+/* Busca um nome (pet, pessoa, espécie) no catálogo todo, na aba Pastas */
+function buscarNoCatalogo(nome) {
+  const b = document.querySelector('#abas [data-aba="pastas"]'); if (b && aba !== 'pastas') b.click();
+  $('bTexto').value = nome;
+  const e = document.querySelector('#bEscopo [data-esc="catalogo"]');
+  if (e && escopo !== 'catalogo') e.click(); else buscar();
+}
+
 /* ---------- Zoom na foto: roda do mouse (no ponto do mouse), arrastar move, duplo clique volta ---------- */
 /* A partir de 1,5×, troca pela foto no tamanho cheio (pedida só nessa hora; RAW = a imagem que vem dentro dele) */
 let zoom = 1, zx = 0, zy = 0, zFoto = null, zArr = null, zMoveu = false;
@@ -4731,7 +4804,7 @@ function desenharSugestoes() {
   const linha = (o, i, tecla) => `
     <div class="sug${o.fora ? ' fora' : ''}${padraoSemAve && !(escolha && escolha.cientifico === o.cientifico) ? ' apagada' : ''}" data-i="${i}" role="button" tabindex="-1" title="${esc(avisos(o, i).join('\n'))}">
       <span class="tecla">${tecla}</span>
-      <span class="nomes"><b>${o.grupo && o.grupo !== 'aves' ? iconeTax(o) + ' ' : ''}${esc(maiusc(o.nome))}${o.nome_grupo && !o.nome_pt ? `<span class="nivel">${esc(nomeGrupo(o))}</span>` : ''}${rotNivel(o)}</b>${o.nome !== o.cientifico ? `<i>${esc(o.cientifico)}</i>` : o.nome_en ? `<i>${esc(o.nome_en)}</i>` : ''}</span>
+      <span class="nomes"><b>${o.grupo && o.grupo !== 'aves' ? iconeTax(o) + ' ' : ''}${esc(maiusc(o.nome))}${o.nome_grupo && !o.nome_pt ? `<span class="nivel">${esc(' (' + o.nome_grupo + ')')}</span>` : ''}${marcaOrigemHtml(o)}${rotNivel(o)}</b>${o.nome !== o.cientifico ? `<i>${esc(o.cientifico)}</i>` : o.nome_en ? `<i>${esc(o.nome_en)}</i>` : ''}</span>
       <span class="pct">${pct(o.score)}</span>
       <button type="button" class="ok" data-ok="${i}" title="Confirmar ${esc(maiusc(o.nome))}">✓</button>
     </div>`;
@@ -5366,7 +5439,14 @@ const taxCorpo = p => {
 };
 const rotNivel = o => o.nivel ? ` <span class="nivel">(${NIVEL_TAX[o.nivel].toLowerCase()})</span>` : '';
 /* Sem nome próprio em português: o nome do grupo mais próximo, ex. "Hexagenia albivitta (efêmeras)" */
-const nomeGrupo = o => o && o.nome_grupo && !o.nome_pt ? ` (${o.nome_grupo})` : '';
+/* Espécie que não é nativa do Brasil: [E] exótica, [I] invasora (lista origem_brasil.json, lida uma vez) */
+let ORIGEM = {};
+api('/api/origens', {}).then(r => { if (r && r.ok) { ORIGEM = r.origem || {}; if (E && E.fotos && E.fotos.length) mostrar(); } }).catch(() => {});
+const ORIGEM_TXT = { E: 'Exótica: não é nativa do Brasil', I: 'Invasora: de fora do Brasil, estabelecida na natureza' };
+const origemDe = o => (o && !o.nivel && o.cientifico && ORIGEM[o.cientifico]) || '';
+const marcaOrigem = o => origemDe(o) ? ` [${origemDe(o)}]` : '';
+const marcaOrigemHtml = o => origemDe(o) ? ` <span class="origem" title="${ORIGEM_TXT[origemDe(o)]}">[${origemDe(o)}]</span>` : '';
+const nomeGrupo = o => (o && o.nome_grupo && !o.nome_pt ? ` (${o.nome_grupo})` : '') + marcaOrigem(o);
 /* ---------- Busca de outra espécie ---------- */
 let timerBusca, buscaQ = null;  // buscaQ = texto da lista de pessoas mostrada
 $('busca').addEventListener('input', () => {
