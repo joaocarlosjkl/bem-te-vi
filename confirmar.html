@@ -4390,9 +4390,11 @@ function painel() {
     $('avesFoto').querySelectorAll('[data-ave]').forEach(b => b.onclick = () => trocarAve(+b.dataset.ave));
   }
   desenharCoisas(modo === 'uma' ? f0 : null);
-  const nPend = nAves > 1 && !f0.erro ? avesDe(f0).filter((_, i) => !decAve(f0, i + 1)).length : 0;
-  $('btTodasAves').disabled = nPend < 2;
-  $('btTodasAves').textContent = nPend > 1 ? `✓ Confirmar as ${nPend} ${soAves(f0) ? 'aves' : 'marcações'} desta foto` : '✓ Confirmar todas as marcações desta foto';
+  const nPend = !$('blocoAves').hidden && !f0.erro ? avesDe(f0).filter((_, i) => !decAve(f0, i + 1)).length : 0;
+  // uma pendente: confirma ela; nenhuma: apagado
+  $('btTodasAves').disabled = nPend < 1;
+  $('btTodasAves').textContent = nPend > 1 ? `✓ Confirmar as ${nPend} ${soAves(f0) ? 'aves' : 'marcações'} desta foto`
+    : nPend === 1 ? `✓ Confirmar a ${soAves(f0) ? 'ave' : 'marcação'} desta foto` : '✓ Tudo confirmado nesta foto';
   $('recorte').style.visibility = f0 ? 'visible' : 'hidden';
   const locs = al.map(i => E.fotos[i].local_usado);
   const L = locs[0];
