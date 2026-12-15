@@ -619,7 +619,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
   <header>
     <div class="titulo">Bem-te-vi: catálogo de fotos <span class="versao-cab" id="versaoCab" title="Versão do programa"></span></div>
     <div class="pasta" id="pasta"></div>
-    <div class="tax-cab" id="taxCab" aria-label="Classificação da ave da foto"></div>
+    <div class="tax-cab" id="taxCab" aria-label="Classificação da marcação da foto"></div>
     <div class="sub" id="contador"></div>
     <span class="selos" id="selos"></span>
     <button type="button" class="selo selo-acao selo-mod" id="seloModulo" hidden></button>
@@ -716,7 +716,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
         <img id="previaGrande" alt="" hidden>
         <div id="caixas"></div>
         <div class="nome-rosto" id="nomeRosto" hidden><input type="text" id="nomeRostoIn" autocomplete="off" placeholder="Nome da pessoa"><div class="lista-busca" id="nomeRostoSug" hidden></div></div>
-        <button type="button" class="bt-quadros" id="btQuadros" title="Esconder as marcações das aves (H)" hidden>▢</button>
+        <button type="button" class="bt-quadros" id="btQuadros" title="Esconder as marcações (H)" hidden>▢</button>
         <div class="grupos-foto" id="gruposFoto" aria-label="Grupos nesta foto"></div>
         <button type="button" class="nav-foto esq" id="navAnt" title="Foto anterior (←)">‹</button>
         <button type="button" class="nav-foto dir" id="navProx" title="Próxima foto (→)">›</button>
@@ -732,7 +732,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
         <span class="sub" id="nSel"></span>
         <span style="flex:1"></span>
         <button class="bt bt-peq" type="button" id="btPilhas" title="Sequências (fotos tiradas em rajada) viram uma pilha só: clique na pilha seleciona todas as fotos dela">▣ Empilhar sequências</button>
-        <span class="seg" id="segImg" title="O que mostrar nas miniaturas"><button type="button" data-img="recorte" class="on">Recorte da ave</button><button type="button" data-img="foto">Foto inteira</button></span>
+        <span class="seg" id="segImg" title="O que mostrar nas miniaturas"><button type="button" data-img="recorte" class="on">Recorte</button><button type="button" data-img="foto">Foto inteira</button></span>
         <label class="sub" style="display:flex;gap:6px;align-items:center" title="Tamanho das miniaturas">🔍<input type="range" id="tamGrade" min="100" max="340" step="10" value="140"></label>
         <span class="ajuda">Clique seleciona só uma · <kbd>Ctrl</kbd>+clique acrescenta/tira · <kbd>Shift</kbd>+clique seleciona um intervalo · duplo clique abre a foto</span>
       </div>
@@ -743,7 +743,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     <aside>
       <div class="cab-painel" style="display:flex;justify-content:flex-end;margin:-10px 0 -12px"><button type="button" class="bt-rec" id="recPainel" title="Recolher o painel (a foto fica maior; o teclado continua funcionando)">»</button></div>
       <div class="topo">
-        <img class="recorte" id="recorte" alt="Recorte da ave">
+        <img class="recorte" id="recorte" alt="Recorte da marcação">
         <div class="col" style="justify-content:center;gap:3px;min-width:0">
           <button type="button" class="local-bt" id="btLocalLado" title="Mudar o local"><span>📍</span><b id="local" style="font-weight:500"></b></button>
           <div class="rot" id="localFonte"></div>
@@ -768,8 +768,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
 
       <div class="col">
         <div class="aviso-sem-ave" id="avisoSemAve" hidden>
-          <b>Nenhuma ave marcada nesta foto</b>
-          <span>Não precisa fazer nada. Se houver uma ave, clique com o botão direito na foto → ✏️ Incluir marcação.</span>
+          <b>Nenhuma marcação nesta foto</b>
         </div>
         <div class="sug-cab"><div class="rot" id="rotSug">Sugestões</div><span id="sugIc"></span></div>
         <div class="col" id="sugestoes"></div>
@@ -860,6 +859,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     <button type="button" data-acao="pesquisar" id="menuPesquisar" hidden>🌐 Pesquisar na internet</button>
     <button type="button" data-acao="desfazer" id="menuDesfazer" hidden>↩ Desfazer a decisão</button>
     <button type="button" data-acao="renomear_pessoa" id="menuRenPes" hidden>✏️ Nome, família e grupos desta pessoa…</button>
+    <button type="button" data-acao="foto_pessoa" id="menuFotoPes" hidden>🖼 Usar esta foto para a pessoa</button>
     <button type="button" data-acao="apagar" id="menuApagar" hidden></button>
     <hr class="sep-menu">
   </div>
@@ -868,6 +868,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
   <button type="button" data-acao="coisas" id="menuIdCoi" hidden>🏷 Identificar coisas…</button>
   <hr class="sep-menu">
   <button type="button" data-acao="marcar">✏️ Incluir marcação</button>
+  <button type="button" data-acao="marcar_pessoa" id="menuMarcarPes" hidden>👤 Incluir marcação de pessoa</button>
   <button type="button" data-acao="restaurar" id="menuRestaurar" hidden></button>
   <hr class="sep-menu">
   <button type="button" data-acao="local">📍 Local desta foto…</button>
@@ -938,10 +939,10 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
   <div class="boas-vindas" style="margin-top:0">
     <img class="logo" src="/bem-te-vi.ico" alt="">
     <h1>Bem-te-vi</h1>
-    <p class="sub" style="margin:0">catálogo de fotos de aves · <span id="bvVersao"></span></p>
+    <p class="sub" style="margin:0">catálogo de fotos · <span id="bvVersao"></span></p>
     <ol class="passos">
       <li><span>1</span><div><b>Adicione uma pasta</b> de fotos no menu à esquerda.</div></li>
-      <li><span>2</span><div><b>Identifique</b>: o programa acha as aves e sugere a espécie de cada uma.</div></li>
+      <li><span>2</span><div><b>Identifique</b>: o programa acha aves, outros bichos, plantas e pessoas e sugere o nome de cada um.</div></li>
       <li><span>3</span><div><b>Confirme</b> com o <b>✓</b> : a espécie é gravada na hora, num arquivo <b>.xmp</b> ao lado da foto. A foto não muda.</div></li>
     </ol>
   </div>
@@ -977,7 +978,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
   <div class="cfg-pag" data-cfg="fotos" hidden>
   <div class="cfg-grupo">
     <b>Ao confirmar</b>
-    <div class="cfg-opcoes"><label><input type="checkbox" id="cfgAvancar"> Ir para a próxima foto pendente</label></div>
+    <div class="cfg-opcoes"><label><input type="checkbox" id="cfgAvancar"> Ir para a próxima foto</label></div>
     <div class="ajuda" style="margin-top:6px">Desligado: fica na mesma foto. Com “Só pendentes” ligado, a foto confirmada sai da lista e aparece a próxima.</div>
   </div>
   <div class="cfg-grupo">
@@ -1064,25 +1065,25 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <li>⚠ = fácil de confundir com outra espécie.</li>
       <li>📚 = parecida com fotos que você já confirmou.</li>
       <li>🚩 = marcar para conferir depois (vale para a marcação escolhida, não para a foto toda).</li>
-      <li>Depois do ✓, vai para a próxima pendente (muda em <b>⚙ Configurações</b>).</li>
-      <li>Foto com várias aves: <b>✓ Confirmar as N aves desta foto</b>, no painel.</li>
+      <li>Depois do ✓, vai para a próxima foto (muda em <b>⚙ Configurações</b>).</li>
+      <li>Foto com várias marcações: <b>✓ Confirmar todas as marcações desta foto</b>, no painel.</li>
       <li><b>✗ Rejeitar</b> (<kbd>R</kbd>): vai para Não identificados, na aba Animais.</li>
       <li><b>⊘ Ignorar</b> (<kbd>I</kbd>): tira a marcação (botão direito na foto traz de volta).</li>
-      <li>Foto sem nenhuma ave marcada não precisa de nada.</li></ul></section>
-    <section><h3>Aba Aves</h3><ul>
-      <li>Na borda esquerda, <b>🪶 Aves</b> mostra as aves de <b>todas as pastas</b>, agrupadas pela espécie sugerida.</li>
-      <li>Clique numa ave (ou passe o mouse): <b>✓</b> confirmar, <b>✗</b> rejeitar, <b>⊘</b> ignorar (tira a marcação). Na caixa do nome dá para trocar a espécie.</li>
+      <li>Foto sem nenhuma marcação não precisa de nada.</li></ul></section>
+    <section><h3>Abas Animais, Plantas, Fungos</h3><ul>
+      <li>Na borda esquerda, <b>🐾 Animais</b>, <b>🌿 Plantas</b> e <b>🍄 Fungos</b> mostram as marcações de <b>todas as pastas</b>, agrupadas pela espécie sugerida.</li>
+      <li>Clique numa marcação (ou passe o mouse): <b>✓</b> confirmar, <b>✗</b> rejeitar, <b>⊘</b> ignorar (tira a marcação). Na caixa do nome dá para trocar a espécie.</li>
       <li>Várias de uma vez: <kbd>Ctrl</kbd>/<kbd>Shift</kbd>+clique ou clique no nome do grupo.</li>
       <li><b>Não identificados</b>: grupo ou espécie com pouca certeza e os rejeitados (escolha a espécie certa).</li></ul></section>
     <section><h3>Pessoas</h3><ul>
       <li>Na aba <b>👤 Pessoas</b>, os rostos parecidos vêm juntos: selecione, digite o nome e confirme.</li>
       <li>O nome vai para o <b>.xmp</b> da foto, com o quadrado do rosto.</li>
       <li>Botão direito no nome: ficha com o nome (trocar troca em todas as fotos), pai, mãe, cônjuge e grupos.</li>
-      <li>Com pai, mãe e cônjuge, as famílias e a <b>🌳 Árvore da família</b> se montam sozinhas. Marque “Esta pessoa sou eu” na sua ficha.</li>
+      <li>Com pai, mãe e cônjuge, as famílias e a <b>🌳 Árvore da família</b> se montam sozinhas. Na árvore, escolha por quem começar.</li>
       <li>Botão direito num rosto: o mesmo menu da foto, com <b>🖼 Abrir a foto</b>.</li></ul></section>
     <section><h3>Gravação</h3><ul>
-      <li>Ave, estrelas e local são gravados na hora, num arquivo <b>.xmp</b> ao lado da foto. A foto não muda.</li>
-      <li>A espécie vira uma árvore de tags: <b>Biota › Animalia › Aves › ordem › família › gênero › espécie</b>.</li>
+      <li>Espécie, pessoas, estrelas e local são gravados na hora, num arquivo <b>.xmp</b> ao lado da foto. A foto não muda.</li>
+      <li>A espécie vira uma árvore de tags: <b>Biota › reino › classe › ordem › família › gênero › espécie</b>.</li>
       <li>Foto que já tem a espécie gravada pelo Bem-te-vi (ex.: depois de formatar o computador) volta confirmada ao identificar a pasta.</li>
       <li><b>⚠ não gravada(s)</b>: feche os outros programas de fotos e clique nele.</li></ul></section>
     <section><h3>Metadados (autor, legenda…)</h3><ul>
@@ -1093,20 +1094,20 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <li>Foto com GPS usa o GPS.</li>
       <li>Sem GPS: botão direito na pasta → <b>📍 Local</b>. As subpastas sem local próprio herdam.</li>
       <li>Para uma foto só: botão direito na foto.</li></ul></section>
-    <section><h3>Várias aves na foto</h3><ul>
-      <li>Clique no quadrado de cada ave para trocar.</li>
-      <li>Faltou uma ave? Botão direito na foto: <b>identificar de novo</b> ou <b>incluir marcação</b>.</li>
+    <section><h3>Várias marcações na foto</h3><ul>
+      <li>Clique na marcação para escolher.</li>
+      <li>Faltou alguma? Botão direito na foto: <b>identificar de novo</b>, <b>incluir marcação</b> ou <b>incluir marcação de pessoa</b>.</li>
       <li>Quadrado errado? Botão direito nele: <b>apagar marcação</b>.</li></ul></section>
     <section><h3>Busca</h3><ul>
-      <li>Digite a ave, a família ou o local e tecle <kbd>Enter</kbd>.</li>
+      <li>Digite a espécie, a família, a pessoa ou o local e tecle <kbd>Enter</kbd>. O resultado aparece em grade.</li>
       <li>Várias palavras: a foto precisa ter todas.</li>
       <li>Filtre também por situação, tipo de arquivo, estrelas e <b>2+ espécies</b>.</li>
-      <li>No alto da tela aparece a classificação da ave da foto (ordem › família › gênero › espécie): clique num nível para ver só as fotos com ele; clique de novo para tirar. Fotos ainda sem confirmação entram quando a espécie que aparece escolhida nelas é desse nível. Vale também na aba Aves.</li></ul></section>
+      <li>No alto da tela aparece a classificação da marcação escolhida (ordem › família › gênero › espécie): clique num nível para ver só as fotos com ele; clique de novo para tirar. Fotos ainda sem confirmação entram quando a espécie que aparece escolhida nelas é desse nível. Vale também nas abas Animais, Plantas e Fungos.</li></ul></section>
     <section><h3>Pastas</h3><ul>
       <li>Botão direito na pasta: identificar, local, renomear, nova pasta e mais.</li>
       <li>Para mover, arraste a pasta ou as fotos para outra pasta do menu. Para outro disco também: aí é copiado e conferido antes (demora mais).</li>
       <li>Para colar fotos copiadas: <kbd>Ctrl</kbd>+<kbd>V</kbd>, ou botão direito na pasta → <b>📋 Colar aqui</b>.</li>
-      <li><b>♻️ Refazer a identificação</b> pergunta se mantém ou apaga as confirmações da pasta (apagando, a espécie sai também do .xmp).</li>
+      <li><b>🔍 Identificar espécies</b> numa pasta já identificada pergunta se mantém ou apaga as confirmações (apagando, a espécie sai também do .xmp).</li>
       <li><b>⧉</b> mostra junto as fotos das subpastas.</li>
       <li>Vídeos aparecem entre as fotos (▶). Todos juntos: 🎞, no alto.</li></ul></section>
     <section><h3>Tela</h3><ul>
@@ -1270,7 +1271,7 @@ async function carregar(semFiltro) {
 
 /* ---------- Busca e filtros ---------- */
 const gravarAuto = true; let nGravando = 0;  // gravação sempre na hora (a opção de desligar saiu: João, 10/12)
-let avancarAoConfirmar = lerLS('bemtevi.avancar', true);  // ao confirmar, ir para a próxima pendente
+let avancarAoConfirmar = lerLS('bemtevi.avancar', true);  // ao confirmar, ir para a próxima foto da pasta (ou do filtro)
 let escopo = 'pasta', timerB = null, buscando = false, tipoMudou = false;
 let ETQ = [];  // etiquetas da busca: {rotulo, valor} — todas precisam bater
 const critB = () => ({ texto: $('bTexto').value.trim(), etiquetas: ETQ.map(e => e.valor), situacao: $('bSit').value,
@@ -1493,6 +1494,8 @@ async function buscar() {
       if (c.situacao === 'pendentes' && r.total === E.todas.length)
         msg(`Todas as ${r.total} fotos desta pasta estão pendentes. Ao confirmar, cada uma sai da lista.`, 'ok');
     }
+    // pesquisou por nome, espécie, local...: o resultado aparece na grade (filtros como "Só pendentes" não mudam a vista)
+    if ((c.texto || c.etiquetas.length) && modo === 'uma') trocarModo('grade');
   } finally { buscando = false; }
 }
 async function voltarDaBusca(redesenhar = true) {
@@ -1660,7 +1663,7 @@ async function procurarNasPastas(pastas) {
   const resp = perguntar(`Identificar ${pastas.length} pastas`, html, 'Pôr na fila');
   if (!await resp) return;
   const esp = lerGrupos('pv'), outros = lerOutros('pv');
-  if (esp && !esp.length) { avisar('Nada marcado', 'Marque pelo menos um grupo em “O que identificar”.'); return; }
+  if (esp && !esp.length && !outros.length) { avisar('Nada marcado', 'Marque pelo menos um grupo em “O que identificar”.'); return; }
   const grupos = outros.length ? [...(esp || ['aves']), ...outros] : esp;
   const erros = [];
   let ult = null;
@@ -2310,15 +2313,25 @@ function desenharArvAves() {
     const temFam = Object.values(PES.pessoas || {}).some(f => f.pai || f.mae || f.conjuge);
     extra = `<div class="rot2">👪 FAMÍLIA</div>` + (temFam ? no('fam:arvore', '🌳 Árvore da família', '', 'Pais, avós, filhos e netos, uma geração por linha') : '') + fam.map(g => no(g.k, g.nome, n(g.k), [...g.s].join(', '))).join('')
       + (!fam.length ? dica('Botão direito numa pessoa → pai, mãe e cônjuge.') : '')
-      + (!PES.eu ? dica('Na sua ficha, marque “Esta pessoa sou eu” para ver pais e irmãos e os lados do pai e da mãe.') : '')
       + `<div class="rot2">👥 GRUPOS</div>` + (livres.length ? livres.map(g => no(g.k, g.nome, n(g.k), [...g.s].join(', '))).join('')
-        : '<div class="sub" style="padding:4px 12px;font-size:12px">Botão direito numa pessoa → Grupos.</div>');
+        : '<div class="sub" style="padding:4px 12px;font-size:12px">Botão direito numa pessoa → Grupos.</div>')
+      + (livres.length ? dica('Botão direito num grupo → excluir.') : '');
   }
   $('arvAves').innerHTML = (!pes && abasCl ? `<div class="rev-duas">${abasCl}<div class="rev-resto">${lista}</div></div>` : lista) + extra;
   $('arvAves').querySelectorAll('.no').forEach(n => n.onclick = () => { revVista = n.dataset.v; revSel.clear(); revAncora = null; desenharArvAves(); desenharRevisao(); });
   // Pessoas: botão direito no nome = renomear em todas as fotos
   if (pes) $('arvAves').querySelectorAll('.no[data-v^="esp:"]').forEach(n => n.oncontextmenu = ev => {
     ev.preventDefault(); fichaPessoa(n.dataset.v.slice(4));
+  });
+  // grupo livre: botão direito = excluir (só no programa; as fotos e as pessoas ficam)
+  if (pes) $('arvAves').querySelectorAll('.no[data-v^="grp:livre:"]').forEach(n => n.oncontextmenu = async ev => {
+    ev.preventDefault();
+    const g = n.dataset.v.slice(10);
+    if (!await perguntar('Excluir o grupo?', `<div>O grupo <b>${esc(g)}</b> sai do programa.</div><div class="ajuda" style="margin-top:8px">As pessoas e as fotos ficam como estão (o grupo não está gravado nas fotos).</div>`, 'Excluir o grupo')) return;
+    const r = await api('/api/grupo_excluir', { grupo: g });
+    if (!r.ok) { avisar('Não deu para excluir', esc(r.erro || 'Erro')); return; }
+    PES = r; if (revVista === n.dataset.v) revVista = 'pend';
+    desenharArvAves(); desenharRevisao(); msg(`Grupo “${g}” excluído.`, 'ok');
   });
   $('arvAves').querySelectorAll('[data-cl]').forEach(b => b.onclick = () => {
     revClasse = b.dataset.cl; if (revVista.startsWith('esp:')) revVista = 'pend';
@@ -2336,10 +2349,11 @@ function gruposPessoas(nomes) {
   const fic = n => { const k = cf(n); for (const [x, f] of Object.entries(PES.pessoas || {})) if (cf(x) === k) return f; return {}; };
   const todos = [], vistosN = new Set();  // sem repetir a mesma pessoa escrita com maiúscula/minúscula diferente
   for (const n of [...nomes, ...Object.keys(PES.pessoas || {}),
-    ...Object.values(PES.pessoas || {}).flatMap(f => [f.pai, f.mae, f.conjuge]).filter(Boolean)])
+    ...Object.values(PES.pessoas || {}).flatMap(f => [f.pai, f.mae, f.conjuge, ...(f.criacao || '').split(',').map(x => x.trim())]).filter(Boolean)])
     if (n && !vistosN.has(cf(n))) { vistosN.add(cf(n)); todos.push(n); }
-  const pais = n => [fic(n).pai, fic(n).mae].filter(Boolean);
-  const filhos = n => todos.filter(m => cf(fic(m).pai) === cf(n) || cf(fic(m).mae) === cf(n));
+  const criados = n => (fic(n).criacao || '').split(',').map(x => x.trim()).filter(Boolean);  // padrasto, madrasta, pais de criação
+  const pais = n => [fic(n).pai, fic(n).mae, ...criados(n)].filter(Boolean);
+  const filhos = n => todos.filter(m => pais(m).some(p => cf(p) === cf(n)));
   const conj = n => fic(n).conjuge || todos.find(m => cf(fic(m).conjuge) === cf(n))  // pai e mãe do mesmo filho = casal
     || todos.map(m => cf(fic(m).pai) === cf(n) ? fic(m).mae : cf(fic(m).mae) === cf(n) ? fic(m).pai : '').find(Boolean) || '';
   const irmaos = n => todos.filter(m => cf(m) !== cf(n) && pais(m).some(p => pais(n).map(cf).includes(cf(p))));
@@ -2374,21 +2388,30 @@ function gruposPessoas(nomes) {
 }
 
 /* ---------- Árvore da família: uma geração por linha (avós → netos), a partir de você (ou de quem escolher) ---------- */
-let REL = null, arvRaiz = '';
+let REL = null, arvRaiz = lerLS('bemtevi.arvRaiz', ''), arvTodos = lerLS('bemtevi.arvTodos', false);
 function arvoreFamilia() {
   const { todos, pais, filhos, conj } = REL, nome = n => todos.find(m => cf(m) === cf(n)) || n;
   const raiz = nome(arvRaiz && todos.some(m => cf(m) === cf(arvRaiz)) ? arvRaiz : PES.eu || todos.find(n => pais(n).length || filhos(n).length || conj(n)) || '');
   if (!raiz) return null;
-  // gerações: pai/mãe = -1, filho = +1, cônjuge = a mesma; só de -2 (avós) a +2 (netos)
-  const ger = new Map([[cf(raiz), 0]]), quem = new Map([[cf(raiz), raiz]]), fila = [raiz];
-  while (fila.length) {
-    const n = fila.shift(), g = ger.get(cf(n));
-    const viz = [...pais(n).map(p => [p, g - 1]), ...filhos(n).map(f => [f, g + 1]), ...(conj(n) ? [[conj(n), g]] : [])];
-    for (const [m0, gm] of viz) {
-      const m = nome(m0);
-      if (gm < -2 || gm > 2 || ger.has(cf(m))) continue;
-      ger.set(cf(m), gm); quem.set(cf(m), m); fila.push(m);
+  // gerações: pai/mãe = -1, filho = +1, cônjuge = a mesma.
+  // Normal: o ramo direto (pais e avós, irmãos, cônjuge, filhos e netos com os cônjuges deles), de -2 a +2.
+  // "Todos os ramos": tudo o que se liga (tios, primos, sogros, cunhados...), de -4 a +4.
+  const ger = new Map([[cf(raiz), 0]]), quem = new Map([[cf(raiz), raiz]]);
+  const por = (m0, gm) => { const m = nome(m0); if (ger.has(cf(m))) return null; ger.set(cf(m), gm); quem.set(cf(m), m); return m; };
+  if (arvTodos) {
+    const fila = [raiz];
+    while (fila.length) {
+      const n = fila.shift(), g = ger.get(cf(n));
+      const viz = [...pais(n).map(p => [p, g - 1]), ...filhos(n).map(f => [f, g + 1]), ...(conj(n) ? [[conj(n), g]] : [])];
+      for (const [m0, gm] of viz) if (gm >= -4 && gm <= 4) { const m = por(m0, gm); if (m) fila.push(m); }
     }
+  } else {
+    const sobe = (n, g) => { if (g < -2) return; for (const p of pais(n)) { por(p, g); sobe(p, g - 1); } };
+    const desce = (n, g) => { if (g > 2) return; for (const f of filhos(n)) { por(f, g); if (conj(f)) por(conj(f), g); desce(f, g + 1); } };
+    sobe(raiz, -1);
+    for (const p of pais(raiz)) for (const i of filhos(p)) por(i, 0);  // irmãos
+    if (conj(raiz)) por(conj(raiz), 0);
+    desce(raiz, 1); if (conj(raiz)) desce(conj(raiz), 1);
   }
   // cada linha: casais juntos, filhos embaixo dos pais (ordem pela posição média dos pais na linha de cima)
   const linhas = [], pos = new Map();
@@ -2419,21 +2442,26 @@ function desenharArvoreFamilia() {
   if (!a) { $('revCorpo').innerHTML = '<div class="rev-vazio">Abra a ficha de uma pessoa (botão direito no nome) e preencha pai, mãe e cônjuge.</div>'; return; }
   // rosto de cada pessoa: um recorte confirmado dela (o mais recente)
   const rosto = new Map(), nFotos = new Map();
+  const escolhida = new Map(Object.entries(PES.pessoas || {}).filter(([, f]) => f.foto).map(([n, f]) => [cf(n), f.foto]));
   for (const it of REV.itens) {
     if (it.situacao !== 'confirmada') continue;
-    const k = cf((it.decisao || {}).nome);
+    const k = cf((it.decisao || {}).nome), fo = escolhida.get(k);
     nFotos.set(k, (nFotos.get(k) || 0) + 1);
-    if (revImg(it) && (!rosto.has(k) || (it.data || '') > (rosto.get(k).data || ''))) rosto.set(k, it);
+    if (!revImg(it) || (rosto.get(k) || {}).escolhida) continue;
+    if (fo && fo.caminho === it.caminho && String(fo.ave) === String(it.ave)) { rosto.set(k, { ...it, escolhida: true }); continue; }
+    if (!rosto.has(k) || (it.data || '') > (rosto.get(k).data || '')) rosto.set(k, it);
   }
   const nomes = [...REL.todos].sort((x, y) => x.localeCompare(y, 'pt'));
   const card = n => { const k = cf(n), it = rosto.get(k), q = nFotos.get(k) || 0;
     return `<div class="arv-p${k === cf(a.raiz) ? ' raiz' : ''}" data-n="${esc(n)}" title="${esc(n)}${q ? ` · ${q} foto(s): clique para ver` : ' · sem fotos'} · botão direito: ficha">
       <div class="arv-img">${it ? revImg(it) : '<span>👤</span>'}</div><div class="arv-nome">${esc(n)}</div><div class="arv-q">${q ? q + ' foto' + (q > 1 ? 's' : '') : '—'}</div></div>`; };
   $('revCorpo').innerHTML = `<div class="arv-topo">Começar por: <select id="arvRaiz">${nomes.map(n => `<option${cf(n) === cf(a.raiz) ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>
+      <label class="linha" style="gap:5px" title="Mostra também tios, primos, sogros, cunhados..."><input type="checkbox" id="arvTodos"${arvTodos ? ' checked' : ''}> Todos os ramos</label>
       <span class="sub">Clique numa pessoa para ver as fotos; botão direito abre a ficha (pai, mãe, cônjuge).</span></div>
     <div class="arv"><svg class="arv-linhas"></svg>${a.linhas.map(l => `<div class="arv-linha">${l.unid.map(x =>
       `<div class="arv-unid">${x.u.map(card).join('')}</div>`).join('')}</div>`).join('')}</div>`;
-  $('arvRaiz').onchange = e => { arvRaiz = e.target.value; desenharArvoreFamilia(); };
+  $('arvRaiz').onchange = e => { arvRaiz = e.target.value; salvarLS('bemtevi.arvRaiz', arvRaiz); desenharArvoreFamilia(); };
+  $('arvTodos').onchange = e => { arvTodos = e.target.checked; salvarLS('bemtevi.arvTodos', arvTodos); desenharArvoreFamilia(); };
   $('arvRaiz').onkeydown = e => e.stopPropagation();
   $('revCorpo').querySelectorAll('.arv-p').forEach(c => {
     c.onclick = () => {
@@ -2481,9 +2509,9 @@ async function fichaPessoa(velho) {
   const campo = (id, rot, v) => `<label class="col" style="gap:3px;margin:0 0 8px;text-align:left;min-width:0"><span class="rot" style="text-align:left;align-self:flex-start">${rot}</span><input class="campo" id="${id}" list="fpLista" value="${esc(v || '')}" autocomplete="off"></label>`;
   const html = `<datalist id="fpLista">${nomes.map(n => `<option value="${esc(n)}">`).join('')}</datalist>
     ${campo('fpNome', 'Nome (trocar aqui troca em todas as fotos)', velho)}
-    <label class="linha" style="gap:6px;margin:0 0 10px"><input type="checkbox" id="fpEu"${cf(PES.eu) === cf(velho) ? ' checked' : ''}> Esta pessoa sou eu</label>
-    <b style="color:var(--txt)">👪 Família</b><div class="ajuda" style="margin:2px 0 6px">Com pai, mãe e cônjuge, os grupos da família (sua, dos seus pais, de cada irmão, lado do pai e da mãe) se montam sozinhos.</div>
+    <b style="color:var(--txt)">👪 Família</b><div class="ajuda" style="margin:2px 0 6px">Com pai, mãe e cônjuge, as famílias e a árvore se montam sozinhas.</div>
     <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">${campo('fpPai', 'Pai', f.pai)}${campo('fpMae', 'Mãe', f.mae)}${campo('fpConj', 'Cônjuge', f.conjuge)}</div>
+    ${campo('fpCria', 'Também criado(a) por: padrasto, madrasta, pais de criação (separe com vírgula)', f.criacao)}
     <b style="color:var(--txt)">👥 Grupos</b><div id="fpGrupos" style="display:flex;flex-wrap:wrap;gap:4px 12px;margin:6px 0">${(PES.grupos || []).map(g =>
       `<label class="linha" style="gap:5px"><input type="checkbox" value="${esc(g)}"${(f.grupos || []).includes(g) ? ' checked' : ''}> ${esc(g)}</label>`).join('') || '<span class="ajuda">Nenhum grupo ainda.</span>'}</div>
     <input class="campo" id="fpNovo" placeholder="Novo grupo (ex.: Amigos do trabalho)" autocomplete="off" style="width:100%">
@@ -2495,7 +2523,7 @@ async function fichaPessoa(velho) {
   let nome = v('fpNome') || velho;
   const grupos = [...document.querySelectorAll('#fpGrupos input:checked')].map(i => i.value);
   if (v('fpNovo')) grupos.push(v('fpNovo'));
-  const ficha = { pai: v('fpPai'), mae: v('fpMae'), conjuge: v('fpConj'), grupos, eu: $('fpEu').checked };
+  const ficha = { pai: v('fpPai'), mae: v('fpMae'), conjuge: v('fpConj'), criacao: v('fpCria'), grupos };
   if (nome !== velho) {
     let r = await api('/api/renomear_pessoa', { velho, novo: nome });
     if (!r.ok && r.existe) {
@@ -2577,7 +2605,7 @@ function desenharRevisao() {
   $('revTitulo').textContent = v ? v.t : GRPN.has(revVista) ? GRPN.get(revVista) : maiusc(revGrupo(revOrdem[0] || {}) || 'Confirmadas');
   $('revInfo').textContent = `${lista.length} ${lista.length === 1 ? 'item' : 'itens'}`;
   if (!lista.length) {
-    $('revCorpo').innerHTML = `<div class="rev-vazio">${revTax ? `Nenhuma ave aqui com ${esc(revTax.rotulo)}.` : revVista === 'pend' ? 'Nada esperando confirmação. 🎉' : 'Nada aqui.'}</div>`;
+    $('revCorpo').innerHTML = `<div class="rev-vazio">${revTax ? `Nada aqui com ${esc(revTax.rotulo)}.` : revVista === 'pend' ? 'Nada esperando confirmação. 🎉' : 'Nada aqui.'}</div>`;
     revSel.clear(); desenharTaxCab();
     return;
   }
@@ -3045,7 +3073,7 @@ function seletorGrupos(pre, marcados, tipo = 'especies') {
   const coisa = tipo === 'coisas';
   const mods = (C && C.modulos || []).filter(m => m.instalado && (coisa ? COISAS_G.has(m.chave) : ehEspecie(m.chave)));
   if (!coisa && mods.length < 2) return '';
-  const sel = new Set(coisa ? (marcados || mods.map(m => m.chave)) : ((marcados || C.ultimos_grupos || ['aves']).filter(ehEspecie)));
+  const sel = new Set(coisa ? (marcados || mods.map(m => m.chave)) : (marcados || []).filter(ehEspecie));  // pasta nova: nada marcado
   const todos = mods.every(m => sel.has(m.chave));
   // "Marcar todos" fica fora da lista dos grupos (lerGrupos só lê a lista) e acompanha as caixinhas
   return `<div style="display:flex;align-items:center;gap:14px"><b style="color:var(--txt)">🔍 O que identificar</b>` +
@@ -3065,7 +3093,7 @@ function seletorOutros(pre, feitos = []) {
   lerModulos();
   const mods = (C && C.modulos || []).filter(m => m.instalado && !ehEspecie(m.chave));
   if (!mods.length) return '';
-  const ult = new Set((C.ultimos_grupos || []).filter(g => !ehEspecie(g)));
+  const ult = new Set();  // nada vem marcado: a pessoa escolhe
   return `<b style="color:var(--txt)">👤🏷 Também identificar</b><div class="sel-grupos" id="${pre}Outros">` +
     mods.map(m => {
       const ja = feitos.includes(m.chave);
@@ -3098,7 +3126,7 @@ async function pedirIdentificacao(tipo = 'especies') {
     `<div class="ajuda" style="margin:4px 0 12px">Vale para as fotos sem GPS (as com GPS usam o GPS).${tipo === 'especies' ? ' As sugestões vêm das espécies registradas nesse estado. Sem estado: lista do Brasil todo.' : ''}${subs.length ? ' As subpastas herdam este local, menos as que têm local próprio.' : ''}</div>` +
     (lm && lm.herdado_de ? `<div class="ajuda" style="margin:0 0 12px">Veio da pasta <b>${esc(nomeDe(lm.herdado_de))}</b>.</div>` : '') +
     (tipo !== 'especies' ? `<div class="ajuda" style="margin:0 0 8px">${pes ? 'Acha os rostos e sugere o nome pelas pessoas que você já confirmou.' : 'Objetos (carro, cadeira, ninho…) e cenas (praia, estrada de terra…).'} As espécies podem ser identificadas depois, no botão direito.</div>` : '') +
-    `<div class="ajuda">Cerca de 1,5 s por foto; dá para pausar. Só lê as fotos, nada é gravado nelas.</div>`;
+    `<div class="ajuda">De 2 a 5 segundos por foto (mais grupos, mais tempo); dá para pausar. Só lê as fotos, nada é gravado nelas.</div>`;
   const rodando = JOB && JOB.rodando;
   const titulo = n ? `Identificar ${oque} nas ${n} fotos de “${nomeDe(E.pasta)}”?` : `Identificar ${oque} nas ${nSub} fotos das ${subs.length} subpasta(s) de “${nomeDe(E.pasta)}”?`;
   const resp = perguntar(titulo, html, rodando ? 'Pôr na fila' : 'Identificar');
@@ -3113,7 +3141,6 @@ async function pedirIdentificacao(tipo = 'especies') {
     const outros = lerOutros('pi');
     if (outros.length) grupos = [...(grupos || ['aves']), ...outros];
   }
-  if (grupos && !grupos.some(ehEspecie) && tipo === 'especies') { avisar('Nada marcado', 'Marque pelo menos um grupo em “O que identificar”.'); return; }
   if (grupos && !grupos.length) { avisar('Nada marcado', 'Marque pelo menos um grupo em “O que identificar”.'); return; }
   if (local && local !== herdado) {  // o local escolhido fica marcado na pasta (a tag é gravada depois de identificar)
     const rl = await enviarLocal(local);
@@ -3405,7 +3432,7 @@ async function refazerIdentificacao() {
   const nDec = (E.todas || E.fotos).filter(f => daPasta(f) && (f.decisao || Object.keys(f.decisoes_extras || {}).length)).length;
   const texto = (novas > 0 ? `• Inclui ${novas} foto(s) que entraram na pasta depois.\n` : '') +
     `• As sugestões e as sequências são refeitas.\n` +
-    `\nLeva cerca de 1,5 s por foto; dá para pausar no menu à esquerda. Enquanto isso, pode continuar confirmando.`;
+    `\nLeva de 2 a 5 segundos por foto; dá para pausar no menu à esquerda. Enquanto isso, pode continuar confirmando.`;
   const opcoes = !nDec ? '' :
     `<b style="color:var(--txt)">✓ Decisões já feitas nesta pasta (${nDec} foto${nDec > 1 ? 's' : ''})</b>
     <div style="display:flex;flex-direction:column;gap:6px;margin:6px 0 12px">
@@ -3421,8 +3448,10 @@ async function refazerIdentificacao() {
   const inicial = lerSeletor('rf');
   $('rfCid').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('pgOk').click(); } });
   if (!await resp) return;
-  const local = lerSeletor('rf'), escolhidos = lerGrupos('rf');
-  const extras = [...(E.grupos || []).filter(g => !ehEspecie(g)), ...lerOutros('rf')];  // pessoas/coisas: os já feitos ficam, os marcados entram
+  const local = lerSeletor('rf'), novosOutros = lerOutros('rf');
+  // nenhuma espécie marcada mas pessoas/coisas sim: as espécies que a pasta já tem ficam (identifica só os novos)
+  const escolhidos = (lerGrupos('rf') || []).length || !novosOutros.length ? lerGrupos('rf') : (jaEsp.length ? jaEsp : ['aves']);
+  const extras = [...(E.grupos || []).filter(g => !ehEspecie(g)), ...novosOutros];  // pessoas/coisas: os já feitos ficam, os marcados entram
   const grupos = escolhidos ? [...escolhidos, ...extras] : extras.length ? ['aves', ...extras] : null;
   if (escolhidos && !escolhidos.length) { avisar('Nada marcado', 'Marque pelo menos um grupo em “O que identificar”.'); return; }
   // Grupo novo marcado (e nenhum tirado): procura só ele, o que já foi feito fica (aves, decisões, marcações)
@@ -3556,7 +3585,7 @@ function vigiarJob() {
       voltarPara = null;
       if (i >= 0 && modo === 'uma') {  // busca numa foto só: volta para ela
         atual = i; mostrar();
-        msg(terminou.ok ? `Busca feita: ${avesDe(E.fotos[i]).filter(a => !a.manual).length} ave(s) encontrada(s) nesta foto.` : 'A busca deu erro.', terminou.ok ? 'ok' : 'erro');
+        msg(terminou.ok ? `Pronto: ${avesDe(E.fotos[i]).filter(a => !a.manual && a.caixa).length} marcação(ões) nesta foto.` : 'A busca deu erro.', terminou.ok ? 'ok' : 'erro');
       } else if (E.identificada && terminou.ok) msg('Identificação pronta. As decisões anteriores foram mantidas.', 'ok');
     } else if (E && E.pasta && !E.identificada) {
       // Pasta sem identificar aberta: redesenha só quando algo muda (senão o seletor de local piscaria)
@@ -4028,10 +4057,11 @@ function abrirMenuFoto(e, ave) {
   const dPes = aveMenu && decAve(f, aveMenu);
   $('menuRenPes').hidden = !(dPes && dPes.status === 'confirmada' && dPes.grupo === 'pessoas');
   $('menuRenPes').dataset.nome = dPes && dPes.nome || '';
+  $('menuFotoPes').hidden = $('menuRenPes').hidden;
   const qPesq = aveMenu ? textoPesquisa(f, aveMenu) : '';
   $('menuPesquisar').hidden = !qPesq;
   $('menuPesquisar').title = qPesq ? `Abre o navegador com a pesquisa: ${qPesq}` : '';
-  if (aveMenu) bA.textContent = avesDe(f).length > 1 ? `🗑 Apagar marcação (ave ${aveMenu})` : '🗑 Apagar marcação';
+  if (aveMenu) bA.textContent = avesDe(f).length > 1 ? `🗑 Apagar marcação (${aveMenu})` : '🗑 Apagar marcação';
   $('menuRestaurar').hidden = !f.apagadas;
   $('menuRestaurar').textContent = `↩ Trazer de volta ${f.apagadas > 1 ? `as ${f.apagadas} marcações apagadas` : 'a marcação apagada'}`;
   const ehJpg = /\.jpe?g$/i.test(f.arquivo || '');
@@ -4041,6 +4071,7 @@ function abrirMenuFoto(e, ave) {
   $('menuRestFoto').hidden = !naDescartadas(f.caminho || '');
   $('menuMarca').hidden = !aveMenu && !qPesq;  // nada da marcação: sem o bloco (nem a linha)
   $('menuIdPes').hidden = !temPessoas();
+  $('menuMarcarPes').hidden = !temPessoas();
   $('menuIdCoi').hidden = !temCoisas();
   const m = $('menuCtx');
   m.hidden = false;
@@ -4053,9 +4084,9 @@ $('menuCtx').addEventListener('click', async e => {
   if (!b) return;
   $('menuCtx').hidden = true;
   const deRev = menuDeRev; menuDeRev = null;
-  if (deRev && (b.dataset.acao === 'abrir_foto' || b.dataset.acao === 'marcar')) {  // estas precisam da vista da foto
+  if (deRev && (b.dataset.acao === 'abrir_foto' || b.dataset.acao.startsWith('marcar'))) {  // estas precisam da vista da foto
     await revAbrirFoto(deRev);
-    if (b.dataset.acao === 'marcar') comecarDesenho();
+    if (b.dataset.acao.startsWith('marcar')) comecarDesenho(b.dataset.acao === 'marcar_pessoa');
     return;
   }
   try { await acaoMenuFoto(b); } finally {
@@ -4063,7 +4094,7 @@ $('menuCtx').addEventListener('click', async e => {
   }
 });
 async function acaoMenuFoto(b) {
-  if (b.dataset.acao === 'marcar') { if (modo !== 'uma') trocarModo('uma'); comecarDesenho(); return; }
+  if (b.dataset.acao.startsWith('marcar')) { if (modo !== 'uma') trocarModo('uma'); comecarDesenho(b.dataset.acao === 'marcar_pessoa'); return; }
   if (b.dataset.acao === 'apagar') {
     if (!aveMenu) return;
     aveAtual = aveMenu;
@@ -4073,6 +4104,13 @@ async function acaoMenuFoto(b) {
   if (b.dataset.acao === 'pesquisar') { const q = textoPesquisa(E.fotos[atual], aveMenu); if (q) api('/api/pesquisar', { texto: q }); return; }
   if (b.dataset.acao === 'pessoas' || b.dataset.acao === 'coisas') { return identificarOutros(b.dataset.acao, { fotos: [E.fotos[atual]] }); }
   if (b.dataset.acao === 'renomear_pessoa') { return renomearPessoa(b.dataset.nome); }
+  if (b.dataset.acao === 'foto_pessoa') {
+    const f = E.fotos[atual], d = aveMenu && decAve(f, aveMenu);
+    if (!d) return;
+    const r = await api('/api/pessoa_foto', { nome: d.nome, caminho: f.caminho, ave: idAve(f, aveMenu) });
+    if (!r.ok) { msg(r.erro || 'Erro', 'erro'); return; }
+    PES = r; msg(`Esta foto passa a mostrar ${d.nome} na árvore da família.`, 'ok'); return;
+  }
   if (b.dataset.acao === 'desfazer') { if (aveMenu) { trocarAve(aveMenu); return decidir('limpar'); } return; }
   if (b.dataset.acao === 'local') { return abrirLocal(E.fotos[atual]); }
   if (b.dataset.acao === 'deletar') { return deletarFotos([E.fotos[atual]]); }
@@ -4323,10 +4361,12 @@ document.addEventListener('click', e => { if (!e.target.closest('#menuDel')) $('
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('menuDel').hidden = true; $('menuCtx').hidden = true; } });
 
 /* Desenhar o quadrado: arraste sobre a ave; Esc cancela */
-let desenhando = null;
-function comecarDesenho() {
+let desenhando = null, desenhoPessoa = false;
+function comecarDesenho(pessoa = false) {
+  desenhoPessoa = pessoa;
   $('desenho').hidden = false;
-  msg('Arraste um quadrado em volta da ave (Esc cancela).', 'ok');
+  msg(pessoa ? 'Arraste um quadrado em volta da pessoa ou do que for dela (Esc cancela).'
+             : 'Arraste um quadrado em volta do que quer marcar (Esc cancela).', 'ok');
 }
 function fimDesenho() { $('desenho').hidden = true; $('desenhoCx').hidden = true; desenhando = null; }
 const posNaFoto = e => {
@@ -4347,12 +4387,13 @@ $('desenho').addEventListener('mouseup', async e => {
   const [a, b] = desenhando, [c, d] = posNaFoto(e);
   fimDesenho();
   const f = E.fotos[atual];
-  const r = await api('/api/ave_manual', { arquivo: f.arquivo, caixa: [Math.min(a, c), Math.min(b, d), Math.max(a, c), Math.max(b, d)] });
+  const r = await api('/api/ave_manual', { arquivo: f.arquivo, caixa: [Math.min(a, c), Math.min(b, d), Math.max(a, c), Math.max(b, d)],
+                                          grupo: desenhoPessoa ? 'pessoas' : undefined });
   if (!r.ok) { msg(r.erro || 'Erro', 'erro'); return; }
   f.aves = r.aves; f.decisoes_extras = r.decisoes_extras;
   aveAtual = f.aves.findIndex(x => x.id === r.novo) + 1;
   mostrar();
-  msg(`Ave ${aveAtual} marcada. Digite o nome dela.`, 'ok');
+  msg(desenhoPessoa ? 'Pessoa marcada. Digite o nome dela.' : 'Marcação incluída. Digite o nome.', 'ok');
   $('busca').focus();
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('desenho').hidden) { fimDesenho(); msg(''); } });
@@ -4412,7 +4453,7 @@ function abrirNomeRosto(k) {
 function fecharNomeRosto() { $('nomeRosto').hidden = true; $('nomeRostoSug').hidden = true; }
 function nrPintar() {
   const L = $('nomeRostoSug');
-  L.innerHTML = nrAchados.map((t, j) => `<button type="button" data-j="${j}" class="${j === nrAtivo ? 'ativo' : ''}">${t.nova ? '➕ Nova pessoa: ' : '👤 '}${esc(t.nome)}${t.score != null ? ` <i>${pct(t.score)}</i>` : ''}</button>`).join('');
+  L.innerHTML = nrAchados.map((t, j) => `<button type="button" data-j="${j}" class="${j === nrAtivo ? 'ativo' : ''}">${t.nova ? '➕ Nova pessoa: ' : '👤 '}${esc(t.nome)}${t.score != null ? ` <i>${pct(t.score)}</i>` : t.n ? ` <i>${t.n} foto${t.n > 1 ? 's' : ''}</i>` : ''}</button>`).join('');
   L.hidden = !nrAchados.length;
   L.querySelectorAll('button').forEach(b => b.onmousedown = ev => { ev.preventDefault(); nrConfirmar(nrAchados[+b.dataset.j]); });
 }
@@ -4420,10 +4461,18 @@ async function nrBuscar() {
   const nome = $('nomeRostoIn').value.trim().replace(/\s+/g, ' ');
   const f = E.fotos[atual], a = avesDe(f)[aveAtual - 1] || {};
   let l;
-  if (nome.length < 1) l = (a.sugestoes || []).filter(Boolean).slice(0, 5);  // vazio: as sugestões deste rosto
-  else {
+  // prováveis (as sugestões deste rosto) primeiro, depois as pessoas mais frequentes do catálogo
+  const sug = (a.sugestoes || []).filter(Boolean);
+  const juntar = (prov, freq) => [...prov, ...freq.filter(t => !prov.some(p => p.nome.toLowerCase() === t.nome.toLowerCase()))];
+  if (nome.length < 1) {
+    const freq = await api('/api/buscar?grupo=pessoas&q=');
+    if ($('nomeRostoIn').value.trim()) return;
+    l = juntar(sug.slice(0, 3), Array.isArray(freq) ? freq : []).slice(0, 8);
+  } else {
     l = await api('/api/buscar?grupo=pessoas&q=' + encodeURIComponent(nome));
     if ($('nomeRostoIn').value.trim().replace(/\s+/g, ' ') !== nome) return;  // já digitou outra coisa
+    const sp = sem => (sem || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    l = juntar(sug.filter(t => sp(t.nome).split(' ').some(w => w.startsWith(sp(nome)))), l);
     if (!l.some(t => t.nome.toLowerCase() === nome.toLowerCase()))
       l.push({ cientifico: nome, nome, grupo: 'pessoas', nome_pt: true, score: null, nova: true });
     l.sort((a, b) => (b.nome.toLowerCase() === nome.toLowerCase()) - (a.nome.toLowerCase() === nome.toLowerCase()));  // o nome exato primeiro
@@ -4914,11 +4963,11 @@ function tirarDecididas() {
 /* Depois de decidir uma ave: se a foto tem outra ave pendente, vai para ela; senão, próxima foto */
 function seguir(texto) {
   const f = E.fotos[atual], k = avesDe(f).length > 1 ? aveSeguintePendente(f) : null;
-  if (k) { aveAtual = k; mostrar(); msg(`${texto} Agora a ave ${k} desta foto.`, 'ok'); return; }
+  if (k) { aveAtual = k; mostrar(); msg(`${texto} Agora a próxima marcação desta foto.`, 'ok'); return; }
   const t = tirarDecididas();
   if (t) { if (t !== 'fim') msg(texto + ' Próxima pendente.', 'ok'); return; }
   if (!avancarAoConfirmar) { mostrar(); msg(texto, 'ok'); return; }  // Configurações: ficar na mesma foto
-  proxima(true);
+  proxima(false);  // a próxima da pasta (ou do filtro), não a próxima pendente
   msg(texto + ' Indo para a próxima foto.', 'ok');
 }
 
@@ -4969,7 +5018,7 @@ async function decidirOutraAve(status) {
   f.decisoes_extras = r.decisoes_extras;
   E.pendentes_gravar = r.pendentes_gravar;
   autoGravar([f.arquivo]);
-  if (status === 'limpar') { mostrar(); msg(`Decisão da ave ${aveAtual} desfeita.`, 'ok'); return; }
+  if (status === 'limpar') { mostrar(); msg('Decisão desfeita.', 'ok'); return; }
   seguir(`Ave ${aveAtual}: ` + (status === 'confirmada' ? maiusc(corpo.nome) : rotuloStatus(status, aveAtual).toLowerCase()) + '.');
 }
 
@@ -5053,7 +5102,7 @@ async function decidir(status, idx) {
     if (!escolha || (p && !p.especial && escolha.cientifico === p.cientifico)) return confirmarTodas(alvos());
   }
   idx = (idx || alvos()).filter(i => !E.fotos[i].erro && (status === 'limpar' || temMarcacao(E.fotos[i])));
-  if (!idx.length) { if (status !== 'limpar') msg('Nenhuma ave marcada: não precisa fazer nada nesta foto.'); return; }
+  if (!idx.length) { if (status !== 'limpar') msg('Nenhuma marcação nesta foto.'); return; }
   const corpo = { arquivos: idx.map(i => E.fotos[i].arquivo), status };
   if (status === 'confirmada') {
     if (!escolha) return;
@@ -5069,10 +5118,10 @@ async function decidir(status, idx) {
   if (status === 'limpar') { mostrar(); msg('Decisão desfeita' + n + '.', 'ok'); return; }
   const texto = (status === 'confirmada' ? `Registrado: ${maiusc(corpo.nome)}` : 'Registrado: ' + ROTULO[status].toLowerCase()) + n + '.';
   if (modo === 'grade') {
-    // A próxima pendente depois da última decidida fica selecionada (com "Só pendentes" a decidida sai da tela)
+    // A próxima foto depois da última decidida fica selecionada (com "Só pendentes" a decidida sai da tela)
     const filtro = $('bSit').value === 'pendentes' && !!E.todas;
     const ult = Math.max(...idx);
-    const prox = (filtro || avancarAoConfirmar) ? E.fotos.slice(ult + 1).find(pendente) : null;
+    const prox = filtro ? E.fotos.slice(ult + 1).find(pendente) : avancarAoConfirmar ? E.fotos[ult + 1] || null : null;
     if (filtro || avancarAoConfirmar) sel.clear();
     const t = tirarDecididas();
     if (prox) {
@@ -5094,7 +5143,7 @@ function proxima(soPendente) {
     const i = (atual + k) % n;
     if (!soPendente || pendente(E.fotos[i])) { atual = i; mostrar(); return; }
   }
-  if (soPendente) { mostrar(); msg('Todas as fotos foram decididas.' + (gravarAuto ? '' : ' Clique em "Gravar tags" quando quiser.'), 'ok'); }
+  if (soPendente) { mostrar(); msg('Todas as fotos foram decididas.', 'ok'); }
 }
 
 /* ---------- Grade ---------- */
@@ -5801,7 +5850,7 @@ async function salvarLocal(forcado) {
   mostrar();
   if (foto) { autoGravar([foto.arquivo]); msg(texto ? 'Local da foto marcado.' : 'Local da foto tirado.', 'ok'); return; }
   gravarTodas();
-  msg(r.local_manual ? 'Local atualizado. Para as sugestões usarem a lista deste estado, use “Refazer a identificação” (botão direito na pasta).' : 'Local atualizado.', 'ok');
+  msg(r.local_manual ? 'Local atualizado. Para as sugestões usarem a lista deste estado, use “🔍 Identificar espécies” (botão direito na pasta).' : 'Local atualizado.', 'ok');
 }
 $('dlgLocalSalvar').onclick = () => salvarLocal();
 
@@ -5909,7 +5958,7 @@ async function mostrarInfo() {
     inp.placeholder = v == null ? '(vários)' : pad || (k === 'lugar' ? 'ex.: Serra do Cipó, Parque do Ibirapuera' : '');
     inp.title = v == null ? 'As fotos selecionadas têm valores diferentes. Digite para trocar em todas.' : '';
   }
-  $('infoAjuda').innerHTML = (r.pendente && !gravarAuto ? '<span style="color:var(--ambar)">Ainda não gravado: “Gravar tags”, no alto.</span> ' : '')
+  $('infoAjuda').innerHTML = ''
     + (fotos.length > 1 ? 'O que você digitar vale para todas as selecionadas.' : 'Selecione várias fotos na grade (G) para mudar todas de uma vez.')
     + ((r.padrao.autor || r.padrao.copyright) ? ' Em cinza: o padrão de ⚙ Configurações, gravado nas fotos sem autor.' : ' Autor padrão: ⚙ Configurações.');
 }

@@ -110,22 +110,22 @@ como estão). Funciona a partir da 0.9.1; antes disso, instale a versão nova po
   todas de uma vez. `H` (ou ▢ no canto, com a cor da situação da foto) esconde as marcações.
 - **Zoom**: roda do mouse sobre a foto (até 8×, na resolução original); arraste para mover,
   duplo clique volta.
-- Depois do ✓, vai sozinho para a próxima foto pendente (dá para desligar em ⚙ Configurações).
+- Depois do ✓, vai sozinho para a próxima foto da pasta (ou do filtro) (dá para desligar em ⚙ Configurações).
 - **Grade** (`G`): todos os recortes, seleção como no Explorer (`Ctrl`/`Shift`+clique),
   confirmar várias de uma vez, "Só pendentes".
 - **Estrelas**: `Shift`+`1`–`5` (`Shift`+`0` tira). Lê as estrelas que já existem (do XMP ou de
   dentro da foto) e grava nos campos de estrelas mais usados.
 - **✗ Rejeitar** (`R`, vai para "Não identificados", na aba Animais) e **⊘ Ignorar** (`I`, tira a marcação;
   botão direito na foto traz de volta), também na etiqueta da ave na foto. **🚩 conferir depois** (`?`).
-- Foto sem nenhuma ave marcada não precisa de nada: não fica pendente. Se houver uma ave que o programa não achou, botão direito na foto → **✏️ Incluir marcação**.
+- Foto sem nenhuma marcação não precisa de nada: não fica pendente. Se faltou algo, botão direito na foto → **✏️ Incluir marcação** (ou **👤 Incluir marcação de pessoa**).
 - **Busca e filtros**: `tuim`, `Psittacidae`, `pardal e rolinha` (as duas na mesma foto),
   `beija-flor em Leandro Ferreira` (espécie + local), tipo de arquivo (RAW, JPG, vídeos, áudios),
   estrelas ≥ = ≤, situação (confirmadas ou pendentes), **2+ espécies** (fotos com duas ou mais
   espécies diferentes); nesta pasta ou no catálogo todo. Sem resultado, a tela diz
   "Nenhuma foto encontrada".
-- **Classificação no cabeçalho**: a ave da foto aparece como `Aves › Passeriformes › Tyrannidae ›
+- **Classificação no cabeçalho**: a marcação escolhida aparece como `Aves › Passeriformes › Tyrannidae ›
   Megarynchus › Neinei`; clicar num nível mostra só as fotos com ele (clicar de novo tira o filtro).
-  Fotos sem confirmação entram pela espécie que aparece escolhida nelas. Vale também na aba Aves.
+  Fotos sem confirmação entram pela espécie que aparece escolhida nelas. Vale também nas abas Animais, Plantas e Fungos.
 - **Incluir subpastas** (⧉ no menu): mostra juntas as fotos da pasta e das subpastas.
 - **Pastas** (botão direito no menu): nova pasta, renomear pasta, local. Para mover, arraste a
   pasta, ou as fotos (na grade, todas as selecionadas), para outra pasta do menu. A foto leva
@@ -150,7 +150,7 @@ como estão). Funciona a partir da 0.9.1; antes disso, instale a versão nova po
   para desligar a pergunta). Para trazer de volta: abra "Descartadas", botão direito na foto →
   "↩ Restaurar".
 - **Desfazer**: `Ctrl+Z` desfaz uma confirmação.
-- **Refazer a identificação** (botão direito na pasta): pergunta se mantém ou apaga as confirmações
+- **🔍 Identificar espécies** numa pasta já identificada (botão direito na pasta): pergunta se mantém ou apaga as confirmações
   da pasta. Apagando, as fotos voltam a ficar pendentes e a espécie sai também do `.xmp`
   (estrelas, local e marcações à mão ficam).
 - **Cópia de segurança** (⚙ Configurações): escolha uma pasta (de preferência em outro disco ou na
@@ -227,7 +227,7 @@ RAW e JPG intocados, tags e estrelas, caminhos com acento, busca.
 - `localidade.py`: listas por estado (GBIF), municípios e mapa (IBGE), tags de local.
 - `metadados.py`: data, hora e GPS das fotos; sequências.
 - `memoria.py`: o que o programa aprende com as suas confirmações.
-- `revisao.py`: a aba Aves (as aves de todas as pastas).
+- `revisao.py`: as abas Animais, Plantas, Fungos, Pessoas e Coisas (marcações de todas as pastas).
 - `renomear.py`: renomear as fotos de uma pasta.
 - `descartar.py`: deletar, restaurar, mover (também para outro disco) e colar fotos (com os `.xmp`).
 - `copia.py`: cópia de segurança do catálogo (fazer, restaurar, reconectar pastas).
@@ -243,7 +243,7 @@ RAW e JPG intocados, tags e estrelas, caminhos com acento, busca.
 - Só Windows 10 ou 11 (64 bits). Linux e Mac: talvez no futuro.
 - Interface só em português; listas de espécies e locais só do Brasil.
 - Outros grupos além das aves: em teste nesta versão 2 Beta.
-- Roda no processador: identificar leva uns 2 a 3 segundos por foto (uma vez por pasta).
+- Roda no processador: identificar leva de 2 a 5 segundos por foto, conforme os grupos escolhidos (uma vez por pasta).
 - Ainda não grava tags nos vídeos.
 
 ## Atualizações previstas

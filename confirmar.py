@@ -927,6 +927,7 @@ class Pasta:
         info_xmp = self.info_xmp()
         reconhecidas = self.reconhecer_xmp(info_xmp)  # espécie já gravada pelo Bem-te-vi: volta confirmada
         pessoas_lidas = self.importar_pessoas_xmp()  # pessoas marcadas antes (outros programas): voltam com o nome
+        self.tirar_conferir_da_importacao()
         fotos = []
         for f in self.resultados["fotos"]:
             f = dict(f)
@@ -1072,7 +1073,7 @@ class Pasta:
         """Pessoas que as fotos já tinham no .xmp (tags Pessoas|Grupo|...|Nome e rostos com nome, de outros
         programas ou de antes): cada foto uma vez, quando a pasta já foi identificada com Pessoas.
         Rosto achado agora no mesmo lugar de um rosto com nome = confirmado com esse nome; rosto antigo sem rosto
-        achado = marcação à mão já com o nome; nome só na tag (sem rosto) = não entra; mesmo nome em dois rostos = os dois, com 🚩.
+        achado = marcação à mão já com o nome; nome só na tag (sem rosto) = não entra; mesmo nome em dois rostos = os dois.
         Os grupos de cima (Família..., Amigos...) viram grupos do programa (pessoas.json). Rostos com nome que
         não é de pessoa (nome de grupo, de evento) não entram. Tudo o que havia fica guardado em pessoas_xmp.json.
         Devolve quantas fotos ganharam pessoas."""
@@ -1104,7 +1105,7 @@ class Pasta:
 
             livres = [a for a in aves if a.get("grupo") == "pessoas" and a.get("caixa") and not dec_de(a)]
             ja = {chave((dec_de(a) or {}).get("nome") or "") for a in aves if (dec_de(a) or {}).get("grupo") == "pessoas"}
-            usados, ignorados, novos_reg, por_nome, conferir = set(), [], {}, {}, set()
+            usados, ignorados, novos_reg = set(), [], {}
             for r in d["regioes"]:
                 k = chave(r["nome"])
                 if k not in grafia:
@@ -1112,8 +1113,7 @@ class Pasta:
                     continue
                 if k in ja:
                     continue
-                repetido = k in usados  # o mesmo nome em dois rostos da foto: os dois entram, com 🚩 para conferir
-                usados.add(k)
+                usados.add(k)  # o mesmo nome em dois rostos da foto: os dois entram (a pessoa decide)
                 nome = grafia[k]
                 melhor, nota = None, 0.0
                 for a in livres:
@@ -1131,19 +1131,12 @@ class Pasta:
                     lista.append({"id": f"m{n}", "caixa": r["caixa"], "grupo": "pessoas", "origem": "xmp"})
                     id_ = f"m{n}"
                 novos_reg[id_] = reg
-                por_nome.setdefault(k, []).append(id_)
-                if repetido:
-                    conferir.update(por_nome[k])
             primeira = self.aves_da_foto(c)[0]["id"]  # marcações à mão podem virar a 1ª (foto sem nada achado)
             for id_, reg in novos_reg.items():
                 if id_ == primeira and not self.decisoes.get(c):
                     self.decisoes[c] = reg
                 else:
                     self.extras.setdefault(c, {})[id_] = reg
-            if conferir:
-                atual = self.conferir.get(c)
-                atual = ["1"] if atual is True else list(atual or [])
-                self.conferir[c] = atual + [i for i in sorted(conferir) if i not in atual]
             # nomes só na tag, sem rosto (o lote todo marcado com as mesmas pessoas): não entram
             sem_rosto = [n for n in nomes_tag if chave(n) not in usados and chave(n) not in ja]
             self.pes_xmp[c] = {"em": agora, "tags": d["tags"], "regioes": d["regioes"], "sem_rosto": sem_rosto,
@@ -1156,8 +1149,30 @@ class Pasta:
             salvar_json(self.arq_extras, self.extras)
             salvar_json(self.arq_manuais, self.manuais)
             salvar_json(self.arq_pes_xmp, self.pes_xmp)
-            salvar_json(self.arq_conferir, self.conferir)
         return n_fotos
+
+    def tirar_conferir_da_importacao(self):
+        """A 1ª versão da importação (15/12) punha 🚩 nos rostos com o mesmo nome repetido na foto: sai (uma vez)."""
+        marca = self.saida / "pessoas_xmp_sem_conferir"
+        if marca.exists() or not self.pes_xmp or not self.conferir:
+            return
+        mudou = False
+        for c in list(self.conferir):
+            if c not in self.pes_xmp or self.conferir[c] is True:
+                continue
+            ex, aves = self.extras.get(c) or {}, self.aves_da_foto(c)
+            dec = lambda i: self.decisoes.get(c) if aves and i == aves[0]["id"] else ex.get(i)
+            fica = [i for i in self.conferir[c] if (dec(i) or {}).get("origem") != "xmp" or (dec(i) or {}).get("grupo") != "pessoas"]
+            if fica != self.conferir[c]:
+                mudou = True
+                if fica:
+                    self.conferir[c] = fica
+                else:
+                    del self.conferir[c]
+        with TRAVA:
+            if mudou:
+                salvar_json(self.arq_conferir, self.conferir)
+            marca.write_text("1", encoding="utf-8")
 
     def candidatos_xmp(self) -> dict:
         """Sidecars possíveis de cada foto: foto.xmp e foto.CR3.xmp (texto, sem Path: com milhares
@@ -1279,7 +1294,8 @@ class Pasta:
                 raise ValueError("quadrado pequeno demais")
             n = max([int(m["id"][1:]) for m in lista] + [0]) + 1
             novo = f"m{n}"
-            lista.append({"id": novo, "caixa": [round(v, 4) for v in (x1, y1, x2, y2)]})
+            lista.append({"id": novo, "caixa": [round(v, 4) for v in (x1, y1, x2, y2)]}
+                         | ({"grupo": "pessoas"} if d.get("grupo") == "pessoas" else {}))
         aves = self.aves_da_foto(c)
         depois = aves[0]["id"]
         if depois != antes and (not primeira.get("caixa") or not aves[0].get("caixa")) and depois not in ex:
@@ -2367,7 +2383,31 @@ class Catalogo:
         for p in ([p for _, p in a.itens] if isinstance(a, Visao) else [a] if a else []):
             if p.pasta.lower() == pasta.lower():
                 return p
-        return Pasta(pasta, self.tax)
+        # Lida do disco: guardada enquanto nenhum arquivo de dados da pasta mudar (a aba Pessoas/Animais
+        # passava por todas as pastas a cada abertura e relia tudo)
+        assin = self._assinatura(pasta)
+        cache = self.__dict__.setdefault("_pastas_lidas", {})
+        g = cache.get(pasta.lower())
+        if assin is not None and g and g[0] == assin:
+            return g[1]
+        P = Pasta(pasta, self.tax)
+        if assin is not None:
+            cache[pasta.lower()] = (assin, P)
+        return P
+
+    @staticmethod
+    def _assinatura(pasta: str):
+        try:
+            return tuple(sorted((e.name, e.stat().st_mtime_ns, e.stat().st_size) for e in os.scandir(catalogo.pasta_dados(pasta))
+                                if e.name.endswith((".json", ".npy"))))
+        except OSError:
+            return None
+
+    def _pasta_lida_sem_mudar(self, P):
+        """Depois do estado() (que pode gravar arquivos da própria pasta), a Pasta guardada continua valendo."""
+        g = self.__dict__.get("_pastas_lidas", {}).get(P.pasta.lower())
+        if g and g[1] is P:
+            self._pastas_lidas[P.pasta.lower()] = (self._assinatura(P.pasta), P)
 
     def _anotar_erro(self, texto: str):
         self.grav_n += 1
@@ -2643,6 +2683,7 @@ class Catalogo:
             P = self._pasta_viva(p)  # a aberta na tela é a mesma (decisões mais novas)
             if P.identificada:
                 itens += R.itens_da_pasta(P, P.estado())
+                self._pasta_lida_sem_mudar(P)
         aba = d.get("aba") or "animais"  # aba da esquerda: Animais, Plantas ou Fungos
         itens = [it for it in itens if ("animais" if it.get("naoid") else it["aba"]) == aba]
         if aba == "pessoas":  # rostos sem nome: sugestões de agora + grupos de rostos parecidos
@@ -2668,10 +2709,15 @@ class Catalogo:
             return {"ok": False, "erro": "Falta o nome."}
         p = self.pessoas()
         ficha = {k: limpa(d.get(k)) for k in ("pai", "mae", "conjuge")}
-        if nome.casefold() in {v.casefold() for v in ficha.values() if v}:
+        # criado também por (padrasto, madrasta, pais de criação): nomes separados por vírgula
+        criacao = [limpa(x) for x in str(d.get("criacao") or "").split(",") if limpa(x)]
+        if nome.casefold() in {v.casefold() for v in [*ficha.values(), *criacao] if v}:
             return {"ok": False, "erro": "A pessoa não pode ser pai, mãe ou cônjuge dela mesma."}
         grupos = list(dict.fromkeys(limpa(g) for g in d.get("grupos") or [] if limpa(g)))
         ficha["grupos"] = grupos
+        ficha["criacao"] = ", ".join(dict.fromkeys(criacao))
+        antiga = next((f for n, f in p["pessoas"].items() if n.casefold() == nome.casefold()), {})
+        ficha["foto"] = antiga.get("foto")
         ficha = {k: v for k, v in ficha.items() if v}
         if ficha:
             p["pessoas"][nome] = ficha
@@ -2688,11 +2734,41 @@ class Catalogo:
                 if (old.get("conjuge") or "").casefold() == conj.casefold():
                     old.pop("conjuge", None)
             o["conjuge"] = nome
-        if d.get("eu"):
-            p["eu"] = nome
-        elif (p.get("eu") or "").casefold() == nome.casefold():
-            p["eu"] = ""
+        if "eu" in d:  # a tela não pergunta mais "sou eu" (15/12); fica o que estava
+            if d.get("eu"):
+                p["eu"] = nome
+            elif (p.get("eu") or "").casefold() == nome.casefold():
+                p["eu"] = ""
         p["grupos"] = list(dict.fromkeys([*p["grupos"], *grupos]))
+        with TRAVA:
+            salvar_json(self._arq_pessoas(), {k: v for k, v in p.items() if k != "ok"})
+        return self.pessoas()
+
+    def pessoa_foto(self, d: dict):
+        """Rosto escolhido para mostrar a pessoa (árvore, cartões): {"nome", "caminho", "ave"}."""
+        nome = " ".join(str(d.get("nome") or "").split())
+        if not nome or not d.get("caminho"):
+            return {"ok": False, "erro": "Falta a pessoa ou a foto."}
+        p = self.pessoas()
+        k = next((n for n in p["pessoas"] if n.casefold() == nome.casefold()), nome)
+        p["pessoas"].setdefault(k, {})["foto"] = {"caminho": str(d["caminho"]), "ave": str(d.get("ave") or "1")}
+        with TRAVA:
+            salvar_json(self._arq_pessoas(), {k: v for k, v in p.items() if k != "ok"})
+        return self.pessoas()
+
+    def grupo_excluir(self, d: dict):
+        """Tira um grupo livre (amigos, trabalho...) do programa; as pessoas e as fotos ficam (grupo não vai para o .xmp)."""
+        g = " ".join(str(d.get("grupo") or "").split())
+        p = self.pessoas()
+        if g not in p["grupos"]:
+            return {"ok": False, "erro": "Grupo não encontrado."}
+        p["grupos"] = [x for x in p["grupos"] if x != g]
+        for f in p["pessoas"].values():
+            if g in (f.get("grupos") or []):
+                f["grupos"] = [x for x in f["grupos"] if x != g]
+                if not f["grupos"]:
+                    f.pop("grupos")
+        p["pessoas"] = {n: f for n, f in p["pessoas"].items() if f}
         with TRAVA:
             salvar_json(self._arq_pessoas(), {k: v for k, v in p.items() if k != "ok"})
         return self.pessoas()
@@ -2714,6 +2790,10 @@ class Catalogo:
             for c in ("pai", "mae", "conjuge"):
                 if mesmo(f.get(c)):
                     f[c] = novo; mudou = True
+            if f.get("criacao"):
+                nomes = [novo if mesmo(x.strip()) else x.strip() for x in f["criacao"].split(",")]
+                if ", ".join(nomes) != f["criacao"]:
+                    f["criacao"] = ", ".join(dict.fromkeys(nomes)); mudou = True
         if mesmo(p["eu"]):
             p["eu"] = novo; mudou = True
         if mudou:
@@ -3742,6 +3822,8 @@ def criar_handler(app: Catalogo):
                     "/api/renomear_pessoa": lambda: app.renomear_pessoa(d),
                     "/api/pessoas": lambda: app.pessoas(d),
                     "/api/pessoa_salvar": lambda: app.pessoa_salvar(d),
+                    "/api/grupo_excluir": lambda: app.grupo_excluir(d),
+                    "/api/pessoa_foto": lambda: app.pessoa_foto(d),
                     "/api/renomear": lambda: app.renomear(d),
                     "/api/deletar": lambda: app.deletar(d),
                     "/api/restaurar": lambda: app.restaurar(d),

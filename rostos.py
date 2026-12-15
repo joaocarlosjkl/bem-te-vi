@@ -136,7 +136,7 @@ def confirmadas_da_area(area: Path) -> list[tuple[str, str, dict]]:
         for k, a in enumerate(aves, 1):
             if a.get("grupo") != "pessoas":
                 continue
-            d = dec.get(c) if k == 1 else (ex.get(c) or {}).get(str(k))
+            d = dec.get(c) if k == 1 else (ex.get(c) or {}).get(a.get("id") or str(k))
             if d and d.get("status") == "confirmada" and d.get("grupo") == "pessoas":
                 out.append((c, str(k), d))
     return out
@@ -183,14 +183,38 @@ def sugestao(nome: str, score: float | None = None) -> dict:
             "nome_pt": True}
 
 
+_FREQ: dict = {}  # área -> (assinatura dos arquivos, {nome: nº de marcações confirmadas})
+
+
+def pessoas_frequentes() -> dict[str, int]:
+    """{nome: quantas marcações confirmadas} no catálogo todo. Cada área só é relida quando os arquivos dela mudam."""
+    total: dict[str, int] = {}
+    for area in (catalogo.PASTA_CATALOGO / "pastas").glob("*"):
+        assin = []
+        for nome in ("resultados.json", "confirmacoes.json", "aves_extras.json"):
+            try:
+                st = (area / nome).stat()
+                assin.append((st.st_mtime_ns, st.st_size))
+            except OSError:
+                assin.append(None)
+        if assin[0] is None:
+            continue
+        guardado = _FREQ.get(str(area))
+        if not guardado or guardado[0] != assin:
+            cont: dict[str, int] = {}
+            for _, _, d in confirmadas_da_area(area):
+                n = d.get("nome") or d.get("cientifico")
+                if n:
+                    cont[n] = cont.get(n, 0) + 1
+            guardado = _FREQ[str(area)] = (assin, cont)
+        for n, q in guardado[1].items():
+            total[n] = total.get(n, 0) + q
+    return total
+
+
 def pessoas_do_catalogo() -> list[str]:
     """Nomes de todas as pessoas confirmadas no catálogo (para a busca "Nome da pessoa")."""
-    nomes = set()
-    for area in (catalogo.PASTA_CATALOGO / "pastas").glob("*"):
-        if (area / "resultados.json").exists():
-            for _, _, d in confirmadas_da_area(area):
-                nomes.add(d.get("nome") or d.get("cientifico"))
-    return sorted((n for n in nomes if n), key=lambda n: catalogo_sem_acento(n))
+    return sorted(pessoas_frequentes(), key=lambda n: catalogo_sem_acento(n))
 
 
 def catalogo_sem_acento(t: str) -> str:
@@ -204,9 +228,13 @@ def buscar(q: str, limite: int = 20) -> list[dict]:
     q = catalogo_sem_acento(q.strip())
     if not q:
         return []
-    out = [n for n in pessoas_do_catalogo()
+    freq = pessoas_frequentes()
+    if not q:  # vazio: as mais frequentes
+        return [sugestao(n) | {"n": q_} for n, q_ in sorted(freq.items(), key=lambda x: -x[1])[:limite]]
+    out = [n for n in freq
            if any(p.startswith(q) for p in catalogo_sem_acento(n).split()) or catalogo_sem_acento(n).startswith(q)]
-    return [sugestao(n) for n in out[:limite]]
+    out.sort(key=lambda n: (-freq[n], catalogo_sem_acento(n)))  # as mais frequentes primeiro
+    return [sugestao(n) | {"n": freq[n]} for n in out[:limite]]
 
 
 # ---- Aba Pessoas: rostos do catálogo todo, agrupados por semelhança ----
