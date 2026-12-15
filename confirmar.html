@@ -842,6 +842,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
 <!-- Botão direito na foto: a marcação clicada | identificar | marcações | a foto | sair da pasta -->
 <div class="menu-ctx" id="menuCtx" hidden>
   <div id="menuMarca">
+    <button type="button" data-acao="abrir_foto" id="menuAbrirFoto" hidden>🖼 Abrir a foto</button>
     <button type="button" data-acao="pesquisar" id="menuPesquisar" hidden>🌐 Pesquisar na internet</button>
     <button type="button" data-acao="desfazer" id="menuDesfazer" hidden>↩ Desfazer a decisão</button>
     <button type="button" data-acao="renomear_pessoa" id="menuRenPes" hidden>✏️ Nome, família e grupos desta pessoa…</button>
@@ -2285,8 +2286,10 @@ function desenharArvAves() {
   if (pes) {
     const { fam, livres } = gruposPessoas(esp.map(e => e.nome));
     const n = k => REV.itens.filter(it => revNaVista(it, k)).length;
-    extra = `<div class="rot2">👪 FAMÍLIA</div>` + (fam.length ? fam.map(g => no(g.k, g.nome, n(g.k), [...g.s].join(', '))).join('')
-        : `<div class="sub" style="padding:4px 12px;font-size:12px">${PES.eu ? 'Ponha pai, mãe e cônjuge nas fichas.' : 'Botão direito no seu nome → “Esta pessoa sou eu”.'}</div>`)
+    const dica = t => `<div class="sub" style="padding:4px 12px;font-size:12px">${t}</div>`;
+    extra = `<div class="rot2">👪 FAMÍLIA</div>` + fam.map(g => no(g.k, g.nome, n(g.k), [...g.s].join(', '))).join('')
+      + (!fam.length ? dica('Botão direito numa pessoa → pai, mãe e cônjuge.') : '')
+      + (!PES.eu ? dica('Na sua ficha, marque “Esta pessoa sou eu” para ver pais e irmãos e os lados do pai e da mãe.') : '')
       + `<div class="rot2">👥 GRUPOS</div>` + (livres.length ? livres.map(g => no(g.k, g.nome, n(g.k), [...g.s].join(', '))).join('')
         : '<div class="sub" style="padding:4px 12px;font-size:12px">Botão direito numa pessoa → Grupos.</div>');
   }
@@ -2314,7 +2317,8 @@ function gruposPessoas(nomes) {
     ...Object.values(PES.pessoas || {}).flatMap(f => [f.pai, f.mae, f.conjuge]).filter(Boolean)])];
   const pais = n => [fic(n).pai, fic(n).mae].filter(Boolean);
   const filhos = n => todos.filter(m => cf(fic(m).pai) === cf(n) || cf(fic(m).mae) === cf(n));
-  const conj = n => fic(n).conjuge || todos.find(m => cf(fic(m).conjuge) === cf(n)) || '';
+  const conj = n => fic(n).conjuge || todos.find(m => cf(fic(m).conjuge) === cf(n))  // pai e mãe do mesmo filho = casal
+    || todos.map(m => cf(fic(m).pai) === cf(n) ? fic(m).mae : cf(fic(m).mae) === cf(n) ? fic(m).pai : '').find(Boolean) || '';
   const irmaos = n => todos.filter(m => cf(m) !== cf(n) && pais(m).some(p => pais(n).map(cf).includes(cf(p))));
   const nucleo = n => [n, conj(n), ...filhos(n), ...(conj(n) ? filhos(conj(n)) : [])].filter(Boolean);
   const descend = raiz => { const out = [], fila = [...raiz]; while (fila.length) { const n = fila.shift(); if (out.some(x => cf(x) === cf(n))) continue; out.push(n); if (conj(n)) out.push(conj(n)); fila.push(...filhos(n)); } return out; };
@@ -2329,6 +2333,15 @@ function gruposPessoas(nomes) {
     irmaos(eu).forEach(i => add('grp:fam:irmao:' + i, 'Família de ' + i, nucleo(i)));
     add('grp:fam:pai', 'Lado do pai', lado(fic(eu).pai));
     add('grp:fam:mae', 'Lado da mãe', lado(fic(eu).mae));
+  }
+  // família de cada casal (ou pai/mãe) com filhos, mesmo sem "sou eu"; sem repetir grupo igual
+  const vistos = new Set(fam.map(g => [...g.s].sort().join('|')));
+  for (const n of todos) {
+    if (!filhos(n).length) continue;
+    const c = conj(n), m = nucleo(n), chave = [...new Set(m.map(cf))].sort().join('|');
+    if (vistos.has(chave)) continue;
+    vistos.add(chave);
+    add('grp:fam:de:' + cf(n), 'Família de ' + (c ? `${n} e ${c}` : n), m);
   }
   const livres = (PES.grupos || []).map(g => ({ k: 'grp:livre:' + g, nome: g,
     s: new Set(Object.entries(PES.pessoas || {}).filter(([, f]) => (f.grupos || []).includes(g)).map(([n]) => cf(n))) }));
@@ -2665,6 +2678,7 @@ $('revCorpo').addEventListener('contextmenu', e => {
   if (!revSel.has(k)) { revSel = new Set([k]); revAncora = k; revEsc = null; }
   if (revUltimo !== k) { revUltimo = k; revPintarSel(); }
   revCtx = revOrdem[i];
+  if (revSel.size === 1) { menuFotoDaRevisao(e, revCtx); return; }  // uma só: o mesmo menu da vista da foto
   const m = $('menuRev');
   m.querySelector('[data-a="apagar"]').textContent = revSel.size > 1 ? `⊘ Ignorar ${revSel.size}` : '⊘ Ignorar';
   m.hidden = false;
@@ -2679,6 +2693,24 @@ $('menuRev').addEventListener('click', async e => {
   if (a === 'abrir') revAbrirFoto(revCtx);
   else if (a === 'apagar') revDecidir('ignorada');
 });
+/* Botão direito num recorte da revisão: o menu da foto (o mesmo da vista de uma foto), com a pasta dela aberta por trás */
+let menuDeRev = null;
+async function menuFotoDaRevisao(e, it) {
+  const pos = { clientX: e.clientX, clientY: e.clientY };
+  let i = (E && E.fotos || []).findIndex(f => f.caminho === it.caminho);
+  if (i < 0) {
+    await abrirPasta(it.pasta);
+    i = (E.fotos || []).findIndex(f => f.caminho === it.caminho);
+    revMudou = true;  // ao voltar para Pastas, a pasta aberta é a desta foto
+  }
+  if (i < 0 || aba !== 'aves') return;
+  atual = i;
+  const f = E.fotos[i], k = avesDe(f).findIndex(a => String(a.id || '') === String(it.ave)) + 1;
+  menuDeRev = it;
+  abrirMenuFoto(pos, k || (it.principal ? 1 : null));
+  $('menuAbrirFoto').hidden = false;
+  $('menuMarca').hidden = false;
+}
 async function revAbrirFoto(it) {
   if (!it) return;
   revMudou = false;  // a pasta vai ser aberta aqui (não duas vezes)
@@ -3863,6 +3895,7 @@ $('quadro').addEventListener('contextmenu', e => {
 /* Menu de uma foto (a de E.fotos[atual]): na vista de uma foto e na grade */
 function abrirMenuFoto(e, ave) {
   aveMenu = ave;
+  $('menuAbrirFoto').hidden = true;
   const f = E.fotos[atual], bA = $('menuApagar');
   bA.hidden = !aveMenu;
   $('menuDesfazer').hidden = !(aveMenu && decAve(f, aveMenu));
@@ -3888,31 +3921,41 @@ function abrirMenuFoto(e, ave) {
   m.style.left = Math.min(e.clientX, innerWidth - m.offsetWidth - 8) + 'px';
   m.style.top = Math.min(e.clientY, innerHeight - m.offsetHeight - 8) + 'px';
 }
-document.addEventListener('click', e => { if (!e.target.closest('#menuCtx')) $('menuCtx').hidden = true; });
+document.addEventListener('click', e => { if (!e.target.closest('#menuCtx')) { $('menuCtx').hidden = true; $('menuAbrirFoto').hidden = true; } });
 $('menuCtx').addEventListener('click', async e => {
   const b = e.target.closest('[data-acao]');
   if (!b) return;
   $('menuCtx').hidden = true;
+  const deRev = menuDeRev; menuDeRev = null;
+  if (deRev && (b.dataset.acao === 'abrir_foto' || b.dataset.acao === 'marcar')) {  // estas precisam da vista da foto
+    await revAbrirFoto(deRev);
+    if (b.dataset.acao === 'marcar') comecarDesenho();
+    return;
+  }
+  try { await acaoMenuFoto(b); } finally {
+    if (deRev && aba === 'aves') { revMudou = true; carregarRevisao(true); }
+  }
+});
+async function acaoMenuFoto(b) {
   if (b.dataset.acao === 'marcar') { if (modo !== 'uma') trocarModo('uma'); comecarDesenho(); return; }
   if (b.dataset.acao === 'apagar') {
     if (!aveMenu) return;
     aveAtual = aveMenu;
-    apagarQuadrado();  // só some o quadrado; a foto não vira "Sem ave"
-    return;
+    return apagarQuadrado();  // só some o quadrado; a foto não vira "Sem ave"
   }
-  if (b.dataset.acao === 'restaurar') { apagarQuadrado(true); return; }
+  if (b.dataset.acao === 'restaurar') { return apagarQuadrado(true); }
   if (b.dataset.acao === 'pesquisar') { const q = textoPesquisa(E.fotos[atual], aveMenu); if (q) api('/api/pesquisar', { texto: q }); return; }
-  if (b.dataset.acao === 'pessoas' || b.dataset.acao === 'coisas') { identificarOutros(b.dataset.acao, { fotos: [E.fotos[atual]] }); return; }
-  if (b.dataset.acao === 'renomear_pessoa') { renomearPessoa(b.dataset.nome); return; }
-  if (b.dataset.acao === 'desfazer') { if (aveMenu) { trocarAve(aveMenu); decidir('limpar'); } return; }
-  if (b.dataset.acao === 'local') { abrirLocal(E.fotos[atual]); return; }
-  if (b.dataset.acao === 'deletar') { deletarFotos([E.fotos[atual]]); return; }
-  if (b.dataset.acao === 'restaurar_foto') { restaurarFotos([E.fotos[atual]]); return; }
-  if (b.dataset.acao === 'rede') { prepararRede(b.dataset.rede, [E.fotos[atual]]); return; }
+  if (b.dataset.acao === 'pessoas' || b.dataset.acao === 'coisas') { return identificarOutros(b.dataset.acao, { fotos: [E.fotos[atual]] }); }
+  if (b.dataset.acao === 'renomear_pessoa') { return renomearPessoa(b.dataset.nome); }
+  if (b.dataset.acao === 'desfazer') { if (aveMenu) { trocarAve(aveMenu); return decidir('limpar'); } return; }
+  if (b.dataset.acao === 'local') { return abrirLocal(E.fotos[atual]); }
+  if (b.dataset.acao === 'deletar') { return deletarFotos([E.fotos[atual]]); }
+  if (b.dataset.acao === 'restaurar_foto') { return restaurarFotos([E.fotos[atual]]); }
+  if (b.dataset.acao === 'rede') { return prepararRede(b.dataset.rede, [E.fotos[atual]]); }
   if (b.dataset.acao === 'copiar_jpg') {
     msg('Preparando o JPG…');
     const r = await api('/api/copiar_jpg', { caminho: E.fotos[atual].caminho });
-    if (!r.ok) { msg(r.erro || 'Erro', 'erro'); return; }
+    if (!r.ok) { return msg(r.erro || 'Erro', 'erro'); }
     msg(`Copiada como JPG (${r.copiados[0]}). Cole com Ctrl+V numa pasta, e-mail ou mensagem.`, 'ok');
     return;
   }
@@ -3920,12 +3963,12 @@ $('menuCtx').addEventListener('click', async e => {
     const f = E.fotos[atual];
     const copiar = b.dataset.acao === 'copiar';
     const r = await api(copiar ? '/api/copiar_foto' : '/api/foto_no_explorer', { caminho: f.caminho });
-    if (!r.ok) { msg(r.erro || 'Erro', 'erro'); return; }
+    if (!r.ok) { return msg(r.erro || 'Erro', 'erro'); }
     if (copiar) msg('Foto copiada. Cole com Ctrl+V numa pasta.', 'ok');
     return;
   }
-  procurarFotos([E.fotos[atual]]);
-});
+  return procurarFotos([E.fotos[atual]]);
+}
 /* Procurar de novo só nestas fotos (botão direito na foto, ou nas selecionadas da grade), mais sensível.
    O que procurar: vem marcado o que foi procurado na pasta */
 async function procurarFotos(fotos) {
