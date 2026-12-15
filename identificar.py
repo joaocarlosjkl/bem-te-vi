@@ -128,6 +128,7 @@ def detectar(detector, img: Image.Image, conf_min: float) -> list[tuple[list, fl
     return b if len(b) > len(a) else a
 
 
+SEQ_MIN = 0.4  # 1ª sugestão da média da sequência abaixo disso: a sequência não vale (cada foto por si)
 AREA_AVE_PEQUENA = 0.02  # fração da foto: abaixo disso, a detecção tenta de novo com a imagem maior
 
 
@@ -1050,7 +1051,8 @@ def main(argv=None, checar=None):
         ps = [p for _, p, _ in itens if p is not None]
         if len(itens) >= 2 and not ps and geral:  # outro grupo (planta...): média das probabilidades das fotos
             vs = [v for r, _, v in itens if v is not None and (r.get("aves") or [{}])[0].get("grupo")]
-            if len(vs) >= 2:
+            gs = {(r.get("aves") or [{}])[0].get("grupo") for r, _, _ in itens}
+            if len(vs) >= 2 and len(gs) == 1:  # abelha numa foto e a flor na outra: cada uma por si
                 sug = geral.sugerir(vs, args.top)
                 seqs[str(g)] = {"fotos": [r["arquivo"] for r, _, _ in itens], **geral.ultimo, "sugestoes": sug}
             continue
@@ -1060,6 +1062,11 @@ def main(argv=None, checar=None):
 
         # Média das fotos da sequência + memória (votos de todas as fotos dela)
         s, top_seq = sugerir_com_memoria(torch.stack(ps).mean(0), [v for _, _, v in itens if v is not None])
+        if not top_seq or top_seq[0].get("score", 0) < SEQ_MIN:
+            # a média também está em dúvida (ex.: flor com abelha junto da ave): cada foto fica com a sua
+            # sugestão; senão a espécie de uma foto (garça na flor) passava para todas. (O número do grupo fica:
+            # as fotos continuam empilhadas como rajada na grade)
+            continue
         seqs[str(g)] = {
             "fotos": [r["arquivo"] for r, _, _ in itens],
             "lista": s["lista"],
@@ -1073,6 +1080,11 @@ def main(argv=None, checar=None):
         if not x or x[0].get("grupo") or x[0].get("score", 0) < 0.5:
             continue
         for r, _, _ in itens:
+            principal = ((r.get("aves") or [{}])[0].get("sugestoes") or [{}])[0].get("cientifico")
+            if principal and principal != x[0]["cientifico"]:
+                # a 1ª ave desta foto é de outra espécie (duas aves brigando, por exemplo): a sequência
+                # não é desta ave; as outras ficam com a sugestão delas
+                continue
             for a in (r.get("aves") or [])[1:]:
                 sg = a["sugestoes"]
                 j = next((i for i, y in enumerate(sg) if y["cientifico"] == x[0]["cientifico"]), 0)
