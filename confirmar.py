@@ -1478,6 +1478,25 @@ class Pasta:
         return {"ok": True, "decisao": reg, "decisoes": {a: self.decisoes.get(caminhos[a]) for a in arquivos},
                 "pendentes_gravar": len(self._a_gravar())}
 
+    def renomear_pessoa(self, velho: str, novo: str) -> list[str]:
+        """Troca o nome de uma pessoa em todas as fotos desta pasta (principal e outras marcações).
+        Devolve os caminhos das fotos que mudaram."""
+        chave = velho.casefold()
+        eh = lambda x: isinstance(x, dict) and x.get("grupo") == "pessoas" and (x.get("nome") or "").casefold() == chave
+        mudou = []
+        for c, x in self.decisoes.items():
+            if eh(x):
+                x.update(nome=novo, cientifico=novo); mudou.append(c)
+        for c, ex in self.extras.items():
+            for x in (ex or {}).values():
+                if eh(x):
+                    x.update(nome=novo, cientifico=novo); mudou.append(c)
+        if mudou:
+            with TRAVA:
+                salvar_json(self.arq_dec, self.decisoes)
+                salvar_json(self.arq_extras, self.extras)
+        return list(dict.fromkeys(mudou))
+
     def decidir_coisa(self, d: dict):
         """Objeto ou cena da foto: {"arquivo", "id", "status": confirmada | rejeitada | limpar}; com
         "nome" (escolhido na aba Coisas), confirma com esse nome."""
@@ -2415,6 +2434,23 @@ class Catalogo:
 
             rostos.preparar_revisao(itens)
         return {"ok": True, "itens": itens, **R.resumo(itens), "segundos": round(time.time() - t0, 2)}
+
+    def renomear_pessoa(self, d: dict):
+        """Nome de uma pessoa escrito errado: troca em todas as fotos do catálogo (aba Pessoas, botão direito)."""
+        import revisao as R
+
+        velho = " ".join((d.get("velho") or "").split())
+        novo = " ".join((d.get("novo") or "").split())
+        if not velho or not novo:
+            return {"ok": False, "erro": "Digite o nome novo."}
+        if self.job and self.job["rodando"]:
+            return {"ok": False, "erro": "Espere a identificação terminar."}
+        caminhos = []
+        for p in R.pastas_identificadas():
+            P = self._pasta_viva(p)
+            if P.identificada:
+                caminhos += P.renomear_pessoa(velho, novo)
+        return {"ok": True, "n": len(caminhos), "caminhos": caminhos}
 
     def apagar_confirmacoes(self, d: dict):
         """Apaga as decisões de UMA pasta (não das subpastas), antes de refazer a identificação."""
@@ -3411,6 +3447,7 @@ def criar_handler(app: Catalogo):
                     "/api/buscar_fotos": lambda: app.buscar(d),
                     "/api/revisao": lambda: app.revisao(d),
                     "/api/revisao_decidir": lambda: app.revisao_decidir(d),
+                    "/api/renomear_pessoa": lambda: app.renomear_pessoa(d),
                     "/api/renomear": lambda: app.renomear(d),
                     "/api/deletar": lambda: app.deletar(d),
                     "/api/restaurar": lambda: app.restaurar(d),

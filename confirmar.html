@@ -471,6 +471,9 @@ aside.sem-sel #blocoTags,aside.sem-sel #blocoMeta{display:none !important}
 .tile .st span.on{color:var(--estrela)}
 .tile .st span:hover{transform:scale(1.25)}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
+#avesFoto{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;height:34px;flex-shrink:0}
+#avesFoto .chip{flex-shrink:0}
+#btTodasAves:disabled{opacity:.35;cursor:default}
 .chip{display:flex;align-items:center;gap:7px;background:var(--card);border:1px solid var(--borda);border-radius:999px;padding:5px 11px 5px 5px;font-size:13px}
 .chip .tecla{width:20px;height:20px;font-size:11px;border-radius:50%}
 .chip.sel{border-color:var(--verde);background:var(--verde-bg)}
@@ -743,11 +746,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <div class="col" id="blocoAves" style="gap:6px" hidden>
         <span class="rot" id="rotAvesFoto">Aves nesta foto (clique ou tecla A para trocar)</span>
         <div class="chips" id="avesFoto"></div>
-        <button type="button" class="bt bt-peq bt-verde" id="btTodasAves" hidden title="Cada ave com a espécie que aparece escolhida para ela">✓ Confirmar todas as aves desta foto</button>
-      </div>
-      <div class="col" id="blocoCoisas" style="gap:4px" hidden>
-        <span class="rot">Nesta foto</span>
-        <div id="coisasFoto"></div>
+        <button type="button" class="bt bt-peq bt-verde" id="btTodasAves" title="Cada marcação com a espécie que aparece escolhida para ela">✓ Confirmar todas as marcações desta foto</button>
       </div>
       <div class="seq" id="seqInfo" hidden></div>
       <div class="estado-foto" id="estadoFoto" hidden></div>
@@ -772,6 +771,10 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
         </label>
       </div>
 
+      <div class="col" id="blocoCoisas" style="gap:4px" hidden>
+        <span class="rot">Nesta foto</span>
+        <div id="coisasFoto"></div>
+      </div>
       <button class="bt" id="btSeq" type="button" hidden></button>
       <button id="btConfirmar" type="button" hidden></button>
       <div class="msg" id="msg" hidden></div>
@@ -841,6 +844,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
   <div id="menuMarca">
     <button type="button" data-acao="pesquisar" id="menuPesquisar" hidden>🌐 Pesquisar na internet</button>
     <button type="button" data-acao="desfazer" id="menuDesfazer" hidden>↩ Desfazer a decisão</button>
+    <button type="button" data-acao="renomear_pessoa" id="menuRenPes" hidden>✏️ Renomear esta pessoa em todas as fotos…</button>
     <button type="button" data-acao="apagar" id="menuApagar" hidden></button>
     <hr class="sep-menu">
   </div>
@@ -2277,10 +2281,32 @@ function desenharArvAves() {
       : '<div class="sub" style="padding:4px 12px;font-size:12px">Nenhuma ainda.</div>');
   $('arvAves').innerHTML = !pes && abasCl ? `<div class="rev-duas">${abasCl}<div class="rev-resto">${lista}</div></div>` : lista;
   $('arvAves').querySelectorAll('.no').forEach(n => n.onclick = () => { revVista = n.dataset.v; revSel.clear(); revAncora = null; desenharArvAves(); desenharRevisao(); });
+  // Pessoas: botão direito no nome = renomear em todas as fotos
+  if (pes) $('arvAves').querySelectorAll('.no[data-v^="esp:"]').forEach(n => n.oncontextmenu = ev => {
+    ev.preventDefault(); renomearPessoa(n.dataset.v.slice(4));
+  });
   $('arvAves').querySelectorAll('[data-cl]').forEach(b => b.onclick = () => {
     revClasse = b.dataset.cl; if (revVista.startsWith('esp:')) revVista = 'pend';
     revSel.clear(); revAncora = null; desenharArvAves(); desenharRevisao();
   });
+}
+
+/* Nome de pessoa escrito errado: troca em todas as fotos do catálogo */
+async function renomearPessoa(velho) {
+  if (!velho) return;
+  const html = `<p style="margin:0 0 8px">Novo nome para <b>${esc(velho)}</b>, em todas as fotos:</p>
+    <input class="campo" id="rpNome" value="${esc(velho)}" autocomplete="off" style="width:100%">
+    <div class="ajuda" style="margin-top:6px">Se já existir outra pessoa com esse nome, as fotos das duas ficam juntas.</div>`;
+  const p = perguntar('Renomear pessoa', html, 'Renomear');
+  setTimeout(() => { const i = $('rpNome'); if (i) { i.focus(); i.select(); i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('pgOk').click(); } e.stopPropagation(); }; } }, 50);
+  if (!await p) return;
+  const nome = ($('rpNome').value || '').trim().replace(/\s+/g, ' ');
+  if (!nome || nome === velho) return;
+  const r = await api('/api/renomear_pessoa', { velho, novo: nome });
+  if (!r.ok) { avisar('Não deu para renomear', esc(r.erro || 'Erro')); return; }
+  msg(`${maiusc(velho)} → ${nome}: ${r.n} foto(s).`, 'ok');
+  if (aba === 'aves') { if (revVista === 'esp:' + velho) revVista = 'esp:' + nome; revMudou = true; carregarRevisao(true); }
+  else if (C && C.atual) abrirPasta(C.atual);
 }
 
 function revData(d) {
@@ -3772,6 +3798,9 @@ function abrirMenuFoto(e, ave) {
   const f = E.fotos[atual], bA = $('menuApagar');
   bA.hidden = !aveMenu;
   $('menuDesfazer').hidden = !(aveMenu && decAve(f, aveMenu));
+  const dPes = aveMenu && decAve(f, aveMenu);
+  $('menuRenPes').hidden = !(dPes && dPes.status === 'confirmada' && dPes.grupo === 'pessoas');
+  $('menuRenPes').dataset.nome = dPes && dPes.nome || '';
   const qPesq = aveMenu ? textoPesquisa(f, aveMenu) : '';
   $('menuPesquisar').hidden = !qPesq;
   $('menuPesquisar').title = qPesq ? `Abre o navegador com a pesquisa: ${qPesq}` : '';
@@ -3806,6 +3835,7 @@ $('menuCtx').addEventListener('click', async e => {
   if (b.dataset.acao === 'restaurar') { apagarQuadrado(true); return; }
   if (b.dataset.acao === 'pesquisar') { const q = textoPesquisa(E.fotos[atual], aveMenu); if (q) api('/api/pesquisar', { texto: q }); return; }
   if (b.dataset.acao === 'pessoas' || b.dataset.acao === 'coisas') { identificarOutros(b.dataset.acao, { fotos: [E.fotos[atual]] }); return; }
+  if (b.dataset.acao === 'renomear_pessoa') { renomearPessoa(b.dataset.nome); return; }
   if (b.dataset.acao === 'desfazer') { if (aveMenu) { trocarAve(aveMenu); decidir('limpar'); } return; }
   if (b.dataset.acao === 'local') { abrirLocal(E.fotos[atual]); return; }
   if (b.dataset.acao === 'deletar') { deletarFotos([E.fotos[atual]]); return; }
@@ -4281,8 +4311,9 @@ function painel() {
   $('recorte').src = f0 ? img(modo === 'uma' ? (avesDe(f0)[aveAtual - 1].recorte || f0.previa) : f0.recorte) : '';
   // Botões das aves da foto (só quando há mais de uma)
   const nAves = modo === 'uma' && f0 ? avesDe(f0).length : 1;
-  $('blocoAves').hidden = nAves < 2;
-  if (nAves > 1) {
+  // Fixo na foto com marcação (pedido do João): a linha e o botão sempre no mesmo lugar, para as sugestões não pularem
+  $('blocoAves').hidden = !(modo === 'uma' && f0 && temMarcacao(f0));
+  if (!$('blocoAves').hidden) {
     $('avesFoto').innerHTML = avesDe(f0).map((_, i) => {
       const k = i + 1, d = decAve(f0, k);
       return `<button type="button" class="chip${k === aveAtual ? ' sel' : ''}" data-ave="${k}">
@@ -4292,8 +4323,8 @@ function painel() {
   }
   desenharCoisas(modo === 'uma' ? f0 : null);
   const nPend = nAves > 1 && !f0.erro ? avesDe(f0).filter((_, i) => !decAve(f0, i + 1)).length : 0;
-  $('btTodasAves').hidden = nPend < 2;
-  if (nPend > 1) $('btTodasAves').textContent = `✓ Confirmar as ${nPend} ${soAves(f0) ? 'aves' : 'marcações'} desta foto`;
+  $('btTodasAves').disabled = nPend < 2;
+  $('btTodasAves').textContent = nPend > 1 ? `✓ Confirmar as ${nPend} ${soAves(f0) ? 'aves' : 'marcações'} desta foto` : '✓ Confirmar todas as marcações desta foto';
   $('recorte').style.visibility = f0 ? 'visible' : 'hidden';
   const locs = al.map(i => E.fotos[i].local_usado);
   const L = locs[0];
