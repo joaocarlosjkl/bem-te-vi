@@ -2470,6 +2470,75 @@ class Catalogo:
             rostos.preparar_revisao(itens)
         return {"ok": True, "itens": itens, **R.resumo(itens), "segundos": round(time.time() - t0, 2)}
 
+    # ---- Pessoas: família (pai, mãe, cônjuge) e grupos livres; só no programa (não vão para o .xmp) ----
+    def _arq_pessoas(self) -> Path:
+        return catalogo.PASTA_CATALOGO / "pessoas.json"
+
+    def pessoas(self, d: dict | None = None):
+        """{"eu": nome, "pessoas": {nome: {pai, mae, conjuge, grupos}}, "grupos": [nomes dos grupos livres]}"""
+        p = ler_json(self._arq_pessoas(), {})
+        return {"ok": True, "eu": p.get("eu") or "", "pessoas": p.get("pessoas") or {}, "grupos": p.get("grupos") or []}
+
+    def pessoa_salvar(self, d: dict):
+        """Ficha de uma pessoa: {"nome", "pai", "mae", "conjuge", "grupos": [...], "eu": bool}."""
+        limpa = lambda s: " ".join(str(s or "").split())
+        nome = limpa(d.get("nome"))
+        if not nome:
+            return {"ok": False, "erro": "Falta o nome."}
+        p = self.pessoas()
+        ficha = {k: limpa(d.get(k)) for k in ("pai", "mae", "conjuge")}
+        if nome.casefold() in {v.casefold() for v in ficha.values() if v}:
+            return {"ok": False, "erro": "A pessoa não pode ser pai, mãe ou cônjuge dela mesma."}
+        grupos = list(dict.fromkeys(limpa(g) for g in d.get("grupos") or [] if limpa(g)))
+        ficha["grupos"] = grupos
+        ficha = {k: v for k, v in ficha.items() if v}
+        if ficha:
+            p["pessoas"][nome] = ficha
+        else:
+            p["pessoas"].pop(nome, None)
+        conj = ficha.get("conjuge")
+        for outro, f in p["pessoas"].items():  # cônjuge tirado ou trocado: sai também do outro lado
+            if outro.casefold() != (conj or "").casefold() and (f.get("conjuge") or "").casefold() == nome.casefold():
+                f.pop("conjuge", None)
+        if conj:  # cônjuge vale para os dois lados
+            o = p["pessoas"].setdefault(conj, {})
+            if o.get("conjuge") and o["conjuge"].casefold() != nome.casefold():
+                old = p["pessoas"].get(o["conjuge"], {})
+                if (old.get("conjuge") or "").casefold() == conj.casefold():
+                    old.pop("conjuge", None)
+            o["conjuge"] = nome
+        if d.get("eu"):
+            p["eu"] = nome
+        elif (p.get("eu") or "").casefold() == nome.casefold():
+            p["eu"] = ""
+        p["grupos"] = list(dict.fromkeys([*p["grupos"], *grupos]))
+        with TRAVA:
+            salvar_json(self._arq_pessoas(), {k: v for k, v in p.items() if k != "ok"})
+        return self.pessoas()
+
+    def _renomear_na_familia(self, velho: str, novo: str):
+        p = self.pessoas()
+        k = velho.casefold()
+        mesmo = lambda s: (s or "").casefold() == k
+        mudou = False
+        for nome in list(p["pessoas"]):
+            if mesmo(nome):
+                antiga = p["pessoas"].pop(nome)
+                atual = p["pessoas"].get(novo, {})
+                junto = {**antiga, **atual}  # juntar: vale o que a outra já tinha
+                junto["grupos"] = list(dict.fromkeys((atual.get("grupos") or []) + (antiga.get("grupos") or [])))
+                p["pessoas"][novo] = {a: b for a, b in junto.items() if b}
+                mudou = True
+        for f in p["pessoas"].values():
+            for c in ("pai", "mae", "conjuge"):
+                if mesmo(f.get(c)):
+                    f[c] = novo; mudou = True
+        if mesmo(p["eu"]):
+            p["eu"] = novo; mudou = True
+        if mudou:
+            with TRAVA:
+                salvar_json(self._arq_pessoas(), {k2: v for k2, v in p.items() if k2 != "ok"})
+
     def renomear_pessoa(self, d: dict):
         """Nome de uma pessoa escrito errado: troca em todas as fotos do catálogo (aba Pessoas, botão direito)."""
         import revisao as R
@@ -2489,6 +2558,7 @@ class Catalogo:
         caminhos = []
         for P in pastas:
             caminhos += P.renomear_pessoa(velho, novo)
+        self._renomear_na_familia(velho, novo)
         if caminhos:  # o nome novo vai para o .xmp (tag e região do rosto)
             self.gravar_auto({"caminhos": caminhos, "fundo": True})
         return {"ok": True, "n": len(caminhos), "caminhos": caminhos}
@@ -3489,6 +3559,8 @@ def criar_handler(app: Catalogo):
                     "/api/revisao": lambda: app.revisao(d),
                     "/api/revisao_decidir": lambda: app.revisao_decidir(d),
                     "/api/renomear_pessoa": lambda: app.renomear_pessoa(d),
+                    "/api/pessoas": lambda: app.pessoas(d),
+                    "/api/pessoa_salvar": lambda: app.pessoa_salvar(d),
                     "/api/renomear": lambda: app.renomear(d),
                     "/api/deletar": lambda: app.deletar(d),
                     "/api/restaurar": lambda: app.restaurar(d),

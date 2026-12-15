@@ -844,7 +844,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
   <div id="menuMarca">
     <button type="button" data-acao="pesquisar" id="menuPesquisar" hidden>🌐 Pesquisar na internet</button>
     <button type="button" data-acao="desfazer" id="menuDesfazer" hidden>↩ Desfazer a decisão</button>
-    <button type="button" data-acao="renomear_pessoa" id="menuRenPes" hidden>✏️ Renomear esta pessoa em todas as fotos…</button>
+    <button type="button" data-acao="renomear_pessoa" id="menuRenPes" hidden>✏️ Nome, família e grupos desta pessoa…</button>
     <button type="button" data-acao="apagar" id="menuApagar" hidden></button>
     <hr class="sep-menu">
   </div>
@@ -2171,6 +2171,7 @@ function revNaVista(it, v = revVista) {
     if (v === 'naoid') return it.situacao === 'rejeitada';
     if (v === 'sug') return it.situacao === 'pendente' && !!(it.sugestoes || [])[0];
     if (v === 'pend') return it.situacao === 'pendente' && !(it.sugestoes || [])[0];
+    if (v.startsWith('grp:')) return it.situacao === 'confirmada' && !!GRP.get(v)?.has(cf((it.decisao || {}).nome));
     return it.situacao === 'confirmada' && v === 'esp:' + ((it.decisao || {}).cientifico || (it.decisao || {}).nome);
   }
   // "Não identificados": grupo incerto (mamífero? inseto?), espécie com pouca certeza, e os rejeitados
@@ -2234,6 +2235,7 @@ async function carregarRevisao(silencioso) {
   try { r = await api('/api/revisao', { aba: revReino }); } catch { r = { ok: false }; }
   if (!r.ok) { $('revCorpo').innerHTML = '<div class="rev-vazio">Não consegui ler as marcações.</div>'; return; }
   REV = r;
+  if (ehPessoas()) await lerPessoas();
   desenharArvAves();
   desenharRevisao();
 }
@@ -2279,11 +2281,20 @@ function desenharArvAves() {
     + (esp.length ? gruposEsp.map(([g, es]) => (!divPorGrupo() && gruposEsp.length > 1 ? `<div class="rot3">${iconeGrupo(g)} ${esc(GRUPO_NOME[g] || g)}</div>` : '')
         + es.map(e => no(e.k, e.nome, e.n, dicaEsp(e))).join('')).join('')
       : '<div class="sub" style="padding:4px 12px;font-size:12px">Nenhuma ainda.</div>');
-  $('arvAves').innerHTML = !pes && abasCl ? `<div class="rev-duas">${abasCl}<div class="rev-resto">${lista}</div></div>` : lista;
+  let extra = '';
+  if (pes) {
+    const { fam, livres } = gruposPessoas(esp.map(e => e.nome));
+    const n = k => REV.itens.filter(it => revNaVista(it, k)).length;
+    extra = `<div class="rot2">👪 FAMÍLIA</div>` + (fam.length ? fam.map(g => no(g.k, g.nome, n(g.k), [...g.s].join(', '))).join('')
+        : `<div class="sub" style="padding:4px 12px;font-size:12px">${PES.eu ? 'Ponha pai, mãe e cônjuge nas fichas.' : 'Botão direito no seu nome → “Esta pessoa sou eu”.'}</div>`)
+      + `<div class="rot2">👥 GRUPOS</div>` + (livres.length ? livres.map(g => no(g.k, g.nome, n(g.k), [...g.s].join(', '))).join('')
+        : '<div class="sub" style="padding:4px 12px;font-size:12px">Botão direito numa pessoa → Grupos.</div>');
+  }
+  $('arvAves').innerHTML = (!pes && abasCl ? `<div class="rev-duas">${abasCl}<div class="rev-resto">${lista}</div></div>` : lista) + extra;
   $('arvAves').querySelectorAll('.no').forEach(n => n.onclick = () => { revVista = n.dataset.v; revSel.clear(); revAncora = null; desenharArvAves(); desenharRevisao(); });
   // Pessoas: botão direito no nome = renomear em todas as fotos
   if (pes) $('arvAves').querySelectorAll('.no[data-v^="esp:"]').forEach(n => n.oncontextmenu = ev => {
-    ev.preventDefault(); renomearPessoa(n.dataset.v.slice(4));
+    ev.preventDefault(); fichaPessoa(n.dataset.v.slice(4));
   });
   $('arvAves').querySelectorAll('[data-cl]').forEach(b => b.onclick = () => {
     revClasse = b.dataset.cl; if (revVista.startsWith('esp:')) revVista = 'pend';
@@ -2291,27 +2302,80 @@ function desenharArvAves() {
   });
 }
 
-/* Nome de pessoa escrito errado: troca em todas as fotos do catálogo */
-async function renomearPessoa(velho) {
-  if (!velho) return;
-  const html = `<p style="margin:0 0 8px">Novo nome para <b>${esc(velho)}</b>, em todas as fotos:</p>
-    <input class="campo" id="rpNome" value="${esc(velho)}" autocomplete="off" style="width:100%">
-    <div class="ajuda" style="margin-top:6px">O nome novo também vai para as fotos (tag e marcação do rosto).</div>`;
-  const p = perguntar('Renomear pessoa', html, 'Renomear');
-  setTimeout(() => { const i = $('rpNome'); if (i) { i.focus(); i.select(); i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('pgOk').click(); } e.stopPropagation(); }; } }, 50);
-  if (!await p) return;
-  const nome = ($('rpNome').value || '').trim().replace(/\s+/g, ' ');
-  if (!nome || nome === velho) return;
-  let r = await api('/api/renomear_pessoa', { velho, novo: nome });
-  if (!r.ok && r.existe) {
-    if (!await perguntar('Já existe essa pessoa', `Já existe <b>${esc(nome)}</b> em ${r.n_outra} foto(s). Se continuar, as fotos de <b>${esc(velho)}</b> passam a ser dela (as duas viram uma pessoa só).`, 'Juntar as duas')) return;
-    r = await api('/api/renomear_pessoa', { velho, novo: nome, juntar: true });
+/* ---------- Pessoas: ficha (nome, família, grupos) ----------
+   Família por parentesco: em cada pessoa, pai, mãe e cônjuge; os grupos da família saem sozinhos a partir de
+   quem é você. Grupos livres (amigos, trabalho...): a pessoa pode estar em vários. Nada disso vai para o .xmp. */
+let PES = { eu: '', pessoas: {}, grupos: [] }, GRP = new Map(), GRPN = new Map();
+async function lerPessoas() { try { const r = await api('/api/pessoas', {}); if (r.ok) PES = r; } catch { } }
+const cf = s => (s || '').toLocaleLowerCase('pt');
+function gruposPessoas(nomes) {
+  const fic = n => { const k = cf(n); for (const [x, f] of Object.entries(PES.pessoas || {})) if (cf(x) === k) return f; return {}; };
+  const todos = [...new Set([...nomes, ...Object.keys(PES.pessoas || {}),
+    ...Object.values(PES.pessoas || {}).flatMap(f => [f.pai, f.mae, f.conjuge]).filter(Boolean)])];
+  const pais = n => [fic(n).pai, fic(n).mae].filter(Boolean);
+  const filhos = n => todos.filter(m => cf(fic(m).pai) === cf(n) || cf(fic(m).mae) === cf(n));
+  const conj = n => fic(n).conjuge || todos.find(m => cf(fic(m).conjuge) === cf(n)) || '';
+  const irmaos = n => todos.filter(m => cf(m) !== cf(n) && pais(m).some(p => pais(n).map(cf).includes(cf(p))));
+  const nucleo = n => [n, conj(n), ...filhos(n), ...(conj(n) ? filhos(conj(n)) : [])].filter(Boolean);
+  const descend = raiz => { const out = [], fila = [...raiz]; while (fila.length) { const n = fila.shift(); if (out.some(x => cf(x) === cf(n))) continue; out.push(n); if (conj(n)) out.push(conj(n)); fila.push(...filhos(n)); } return out; };
+  const fam = [], eu = PES.eu;
+  // lado do pai / da mãe: avós, tios e primos (e o pai/a mãe); você, seus irmãos e as famílias de vocês ficam de fora
+  const voces = eu ? new Set(descend([eu, ...irmaos(eu)]).map(cf)) : new Set();
+  const lado = p => { if (!p) return []; const av = pais(p); return descend(av.length ? av : [p, ...irmaos(p)]).filter(n => !voces.has(cf(n))); };
+  const add = (k, nome, m) => { const s = new Set(m.filter(Boolean).map(cf)); if (s.size > 1) fam.push({ k, nome, s }); };
+  if (eu) {
+    add('grp:fam:eu', 'Minha família', nucleo(eu));
+    add('grp:fam:pais', 'Pais e irmãos', [eu, ...pais(eu), ...irmaos(eu)]);
+    irmaos(eu).forEach(i => add('grp:fam:irmao:' + i, 'Família de ' + i, nucleo(i)));
+    add('grp:fam:pai', 'Lado do pai', lado(fic(eu).pai));
+    add('grp:fam:mae', 'Lado da mãe', lado(fic(eu).mae));
   }
-  if (!r.ok) { avisar('Não deu para renomear', esc(r.erro || 'Erro')); return; }
-  msg(`${maiusc(velho)} → ${nome}: ${r.n} foto(s).`, 'ok');
+  const livres = (PES.grupos || []).map(g => ({ k: 'grp:livre:' + g, nome: g,
+    s: new Set(Object.entries(PES.pessoas || {}).filter(([, f]) => (f.grupos || []).includes(g)).map(([n]) => cf(n))) }));
+  GRP = new Map([...fam, ...livres].map(g => [g.k, g.s])); GRPN = new Map([...fam, ...livres].map(g => [g.k, g.nome]));
+  return { fam, livres };
+}
+async function fichaPessoa(velho) {
+  if (!velho) return;
+  await lerPessoas();
+  const f = Object.entries(PES.pessoas || {}).find(([n]) => cf(n) === cf(velho))?.[1] || {};
+  const nomes = [...new Set([...(REV && ehPessoas() ? revContagem().esp.map(e => e.nome) : []), ...Object.keys(PES.pessoas || {})])].sort((a, b) => a.localeCompare(b, 'pt'));
+  const campo = (id, rot, v) => `<label class="col" style="gap:3px;margin:0 0 8px;text-align:left;min-width:0"><span class="rot" style="text-align:left;align-self:flex-start">${rot}</span><input class="campo" id="${id}" list="fpLista" value="${esc(v || '')}" autocomplete="off"></label>`;
+  const html = `<datalist id="fpLista">${nomes.map(n => `<option value="${esc(n)}">`).join('')}</datalist>
+    ${campo('fpNome', 'Nome (trocar aqui troca em todas as fotos)', velho)}
+    <label class="linha" style="gap:6px;margin:0 0 10px"><input type="checkbox" id="fpEu"${cf(PES.eu) === cf(velho) ? ' checked' : ''}> Esta pessoa sou eu</label>
+    <b style="color:var(--txt)">👪 Família</b><div class="ajuda" style="margin:2px 0 6px">Com pai, mãe e cônjuge, os grupos da família (sua, dos seus pais, de cada irmão, lado do pai e da mãe) se montam sozinhos.</div>
+    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">${campo('fpPai', 'Pai', f.pai)}${campo('fpMae', 'Mãe', f.mae)}${campo('fpConj', 'Cônjuge', f.conjuge)}</div>
+    <b style="color:var(--txt)">👥 Grupos</b><div id="fpGrupos" style="display:flex;flex-wrap:wrap;gap:4px 12px;margin:6px 0">${(PES.grupos || []).map(g =>
+      `<label class="linha" style="gap:5px"><input type="checkbox" value="${esc(g)}"${(f.grupos || []).includes(g) ? ' checked' : ''}> ${esc(g)}</label>`).join('') || '<span class="ajuda">Nenhum grupo ainda.</span>'}</div>
+    <input class="campo" id="fpNovo" placeholder="Novo grupo (ex.: Amigos do trabalho)" autocomplete="off" style="width:100%">
+    <div class="ajuda" style="margin-top:8px">Família e grupos ficam só no Bem-te-vi; nas fotos vai só o nome.</div>`;
+  const p = perguntar('Pessoa: ' + velho, html, 'Salvar');
+  setTimeout(() => document.querySelectorAll('#pgCorpo input.campo').forEach(i => i.onkeydown = e => e.stopPropagation()), 50);
+  if (!await p) return;
+  const v = id => ($(id).value || '').trim().replace(/\s+/g, ' ');
+  let nome = v('fpNome') || velho;
+  const grupos = [...document.querySelectorAll('#fpGrupos input:checked')].map(i => i.value);
+  if (v('fpNovo')) grupos.push(v('fpNovo'));
+  const ficha = { pai: v('fpPai'), mae: v('fpMae'), conjuge: v('fpConj'), grupos, eu: $('fpEu').checked };
+  if (nome !== velho) {
+    let r = await api('/api/renomear_pessoa', { velho, novo: nome });
+    if (!r.ok && r.existe) {
+      if (!await perguntar('Já existe essa pessoa', `Já existe <b>${esc(nome)}</b> em ${r.n_outra} foto(s). Se continuar, as fotos de <b>${esc(velho)}</b> passam a ser dela (as duas viram uma pessoa só).`, 'Juntar as duas')) nome = velho;
+      else r = await api('/api/renomear_pessoa', { velho, novo: nome, juntar: true });
+    }
+    if (nome !== velho) {
+      if (!r.ok) { avisar('Não deu para trocar o nome', esc(r.erro || 'Erro')); return; }
+      msg(`${maiusc(velho)} → ${nome}: ${r.n} foto(s).`, 'ok');
+    }
+  }
+  const s = await api('/api/pessoa_salvar', { nome, ...ficha });
+  if (!s.ok) { avisar('Não deu para salvar', esc(s.erro || 'Erro')); return; }
+  PES = s;
   if (aba === 'aves') { if (revVista === 'esp:' + velho) revVista = 'esp:' + nome; revMudou = true; carregarRevisao(true); }
   else if (C && C.atual) abrirPasta(C.atual);
 }
+const renomearPessoa = fichaPessoa;
 
 function revData(d) {
   if (!d) return '';
@@ -2369,9 +2433,9 @@ function desenharRevisao() {
   const umaVez = g => g === 'Rostos que aparecem uma vez' ? 1 : 0;
   const ordem = [...grupos.entries()].sort((a, b) => umaVez(a[0]) - umaVez(b[0]) || b[1].length - a[1].length || a[0].localeCompare(b[0], 'pt'));
   const porData = (a, b) => (a.data || '').localeCompare(b.data || '');
-  for (const [, its] of ordem) its.sort((a, b) => revVista.startsWith('esp:') ? porData(a, b) : revConf(a) - revConf(b) || porData(a, b));
+  for (const [, its] of ordem) its.sort((a, b) => /^(esp|grp):/.test(revVista) ? porData(a, b) : revConf(a) - revConf(b) || porData(a, b));
   revOrdem = ordem.flatMap(([, its]) => its);
-  $('revTitulo').textContent = v ? v.t : maiusc(revGrupo(revOrdem[0] || {}) || 'Confirmadas');
+  $('revTitulo').textContent = v ? v.t : GRPN.has(revVista) ? GRPN.get(revVista) : maiusc(revGrupo(revOrdem[0] || {}) || 'Confirmadas');
   $('revInfo').textContent = `${lista.length} ${lista.length === 1 ? 'item' : 'itens'}`;
   if (!lista.length) {
     $('revCorpo').innerHTML = `<div class="rev-vazio">${revTax ? `Nenhuma ave aqui com ${esc(revTax.rotulo)}.` : revVista === 'pend' ? 'Nada esperando confirmação. 🎉' : 'Nada aqui.'}</div>`;
