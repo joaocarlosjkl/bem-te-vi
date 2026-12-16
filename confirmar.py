@@ -2889,6 +2889,7 @@ class Catalogo:
 
     # ---- Nome do pet pela imagem: a marcação é comparada com as marcações que já têm nome de pet ----
     _PET_VETS: list | None = None  # [(nome do pet, vetor normalizado)], refeita quando um nome de pet muda
+    _PET_ASSIN: list | None = None  # datas dos arquivos de decisões quando _PET_VETS foi montada
 
     @staticmethod
     def _vetor_marca(P, i: int, idm: str, lidos: dict | None = None):
@@ -2932,9 +2933,20 @@ class Catalogo:
         v = self._vetor_marca(P, i, idm) if i is not None else None
         if v is None:
             return {"ok": True, "pets": []}
-        if Catalogo._PET_VETS is None:
+        # refeita quando alguma decisão do catálogo muda (nome de pet tirado, decisão desfeita...)
+        pastas = R.pastas_identificadas()
+        assin = []
+        for p in pastas:
+            for nome_arq in ("confirmacoes.json", "aves_extras.json"):
+                try:
+                    st = (catalogo.pasta_dados(p) / nome_arq).stat()
+                    assin.append((p, nome_arq, st.st_mtime_ns, st.st_size))
+                except OSError:
+                    pass
+        if Catalogo._PET_VETS is None or Catalogo._PET_ASSIN != assin:
+            Catalogo._PET_ASSIN = assin
             vets = []
-            for p in R.pastas_identificadas():
+            for p in pastas:
                 Q = self._pasta_viva(p)
                 if not Q.identificada:
                     continue

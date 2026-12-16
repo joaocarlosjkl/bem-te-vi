@@ -91,12 +91,21 @@ como estão). Funciona a partir da 0.9.1; antes disso, instale a versão nova po
 
 ### Na tela
 
-- **Aba Aves** (🪶, na borda esquerda): as aves de **todas as pastas** numa tela só, agrupadas
+- **Abas da esquerda** (🐾 Animais, 🌿 Plantas, 🍄 Fungos, 👤 Pessoas, 🏷 Coisas): as marcações de **todas as pastas** numa tela só, agrupadas
   pela espécie sugerida, da menos certa para a mais certa. Cada ave tem ✓ confirmar (`Enter`),
   ✗ rejeitar (`R`: vai para "Não identificados", para escolher a espécie certa depois) e ⊘ ignorar
   (`I`: tira a marcação); na caixa do nome dá para trocar a espécie (só as do estado da foto). Seleção com
   `Ctrl`/`Shift`+clique ou pelo nome do grupo, para decidir várias de uma vez. "Não identificados"
-  reúne as rejeitadas, as de grupo incerto e as sugestões abaixo de um limite que você escolhe. Botão direito: abrir a foto na pasta.
+  reúne as rejeitadas, as de grupo incerto e as sugestões abaixo de um limite que você escolhe. Botão direito: o mesmo menu
+  da foto (com "Abrir a foto"); com várias selecionadas, o mesmo menu da grade. Cada aba fica guardada: voltar a ela é na hora.
+- **Pessoas** (2 Beta): rostos achados nas fotos. Rosto sem nome mostra os nomes prováveis (pelo rosto, as
+  pessoas da pasta e as que mais aparecem), cada um com ✓ (1 clique); digitar o nome e `Enter` também confirma.
+  Botão direito no nome (aba Pessoas): ficha com nome (trocar troca em todas as fotos), pai, mãe, cônjuge,
+  criado também por e grupos. As famílias e a 🌳 Árvore da família se montam sozinhas; o ＋ no cartão
+  acrescenta pai, mãe ou cônjuge. Pessoas já marcadas antes no `.xmp` (por outros programas) são lidas ao abrir a pasta.
+- **Bichos de estimação**: com a espécie confirmada, botão direito na marcação → "🐾 Nome do bicho de
+  estimação" (vai para a foto como `Pets|Nome`). Bicho parecido com um pet que já tem nome: "🐾 Parece: Nome" no painel.
+- **[E] e [I]** junto do nome: espécie exótica (não nativa do Brasil) ou invasora.
 - **Abas da direita**: 🏷 Classificação (espécie, estrelas, tags) e 📝 Metadados (autor, copyright,
   título, legenda e lugar da foto, ou de todas as selecionadas na grade). Para só ver os metadados:
   o bloco 📝 Metadados no fim da aba Classificação. Seu nome como autor padrão: ⚙ Configurações.
@@ -199,7 +208,8 @@ Campos: `digiKam:TagsList`, `MicrosoftPhoto:LastKeywordXMP`, `lr:hierarchicalSub
 - **Pessoas** (2 Beta): o nome confirmado vai como `Pessoas|Nome` e o quadrado do rosto como região
   no padrão MWG (`mwg-rs:RegionInfo`, tipo Face), que outros programas de fotos leem. Regiões de rosto
   de outros programas ficam. Trocar o nome de uma pessoa troca em todas as fotos. Família e grupos
-  ficam só no programa.
+  ficam só no programa. Pessoas antigas da foto (árvore `Pessoas|Grupo|…|Nome` e rostos com nome)
+  são trocadas por `Pessoas|Nome` ao gravar. Bicho de estimação: `Pets|Nome`.
 - **Metadados** (aba 📝, na borda direita; uma foto ou as selecionadas na grade): autor
   (`dc:creator`), copyright (`dc:rights`), título (`dc:title`), legenda (`dc:description`) e lugar
   (`Iptc4xmpCore:Location`). Autor e copyright padrão ficam em ⚙ Configurações e só entram nas
