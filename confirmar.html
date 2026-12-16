@@ -100,6 +100,7 @@ aside.so-info > :not(#ladoInfo):not(.cab-painel){display:none !important}
 .rev-topo .ctl{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--sub)}
 .rev-corpo{flex:1;overflow:auto;padding:0 24px 40px}
 .rev-grupo{margin-top:14px}
+.rev-corpo{overflow-anchor:none}  /* redesenhar não arrasta a rolagem */
 .rev-cab{background:var(--azul-bg);border-left:4px solid var(--azul);border-radius:6px;padding:7px 12px;position:sticky;top:0;z-index:3;cursor:pointer;user-select:none}
 .rev-cab b{font-size:15px}
 .rev-cab .sub{font-size:12px;display:block}
@@ -890,6 +891,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
 </div>
 <!-- Botão direito na grade (as selecionadas) e na galeria da pasta ainda não identificada -->
 <div class="menu-ctx" id="menuDel" hidden>
+  <div id="menuDelRev" hidden><button type="button" id="menuDelAbrir">🖼 Abrir a foto</button><button type="button" id="menuDelIgn"></button><hr class="sep-menu"></div>
   <div id="menuIdDel"><button type="button" id="menuProcBt"></button><button type="button" id="menuPesBt"></button><button type="button" id="menuCoiBt"></button><hr class="sep-menu"></div>
   <div id="menuRedesDel"></div>
   <button type="button" id="menuRestBt" hidden></button><button type="button" id="menuDelBt"></button>
@@ -1519,9 +1521,9 @@ async function voltarDaBusca(redesenhar = true) {
 function limparBusca() {
   ETQ = []; desenharEtq(); fecharSug();
   $('bTexto').value = ''; $('bSit').value = ''; $('bEst').value = ''; $('bOp').value = '>='; $('bEsp').classList.remove('on'); $('bGrupo').value = '';
-  if (tipoMidia()) { $('bTipo').value = ''; carregar(true).then(buscar); return; }
+  if (tipoMidia()) { $('bTipo').value = ''; return carregar(true).then(buscar); }
   $('bTipo').value = '';
-  buscar();
+  return buscar();
 }
 $('bTexto').addEventListener('input', () => {
   clearTimeout(timerB); timerB = setTimeout(buscar, 450);
@@ -2271,25 +2273,30 @@ const REV_CACHE = {};
 let revLendo = 0;
 async function carregarRevisao(silencioso) {
   const reino = revReino, guardada = REV_CACHE[reino];
-  if (guardada && !silencioso && REV !== guardada) { REV = guardada; if (ehPessoas()) await lerPessoas(); desenharArvAves(); desenharRevisao(); }
-  else if (guardada && !silencioso && REV === guardada && !$('revCorpo').querySelector('.rcard, .rev-vazio')) { desenharArvAves(); desenharRevisao(); }
-  if (!guardada && !silencioso) $('revCorpo').innerHTML = '<div class="rev-vazio">Lendo as marcações de todas as pastas…</div>';
   const eu = ++revLendo;
+  if (!silencioso && revNaTela !== reino) {  // a tela ainda é de outra aba: troca já
+    if (guardada) { REV = guardada; if (ehPessoas()) await lerPessoas(); if (eu !== revLendo) return; desenharArvAves(); desenharRevisao(); }
+    else {
+      REV = null; revNaTela = reino;
+      $('arvAves').innerHTML = ''; $('revTitulo').textContent = ''; $('revInfo').textContent = '';
+      $('revCorpo').innerHTML = '<div class="rev-vazio">Lendo as marcações de todas as pastas…</div>';
+    }
+  }
   let r;
   try { r = await api('/api/revisao', { aba: reino }); } catch { r = { ok: false }; }
-  if (!r.ok) { if (!guardada && reino === revReino) $('revCorpo').innerHTML = '<div class="rev-vazio">Não consegui ler as marcações.</div>'; return; }
-  const igual = guardada && JSON.stringify(guardada.itens) === JSON.stringify(r.itens);
-  REV_CACHE[reino] = r;
+  if (!r.ok) { if (!guardada && reino === revReino && eu === revLendo) $('revCorpo').innerHTML = '<div class="rev-vazio">Não consegui ler as marcações. Tecle F5 para tentar de novo.</div>'; return; }
+  const atual = REV_CACHE[reino];
+  const igual = atual && JSON.stringify(atual.itens) === JSON.stringify(r.itens);
+  if (!igual) REV_CACHE[reino] = r;
   if (reino !== revReino || aba !== 'aves' || eu !== revLendo) return;  // já trocou de aba (fica guardada para depois)
-  if (!silencioso && igual && REV === guardada) { REV_CACHE[reino] = REV; return; }  // nada mudou: não mexe na tela
-  REV = r;
+  if (igual && REV === atual && revNaTela === reino) return;  // nada mudou: não mexe na tela
+  REV = REV_CACHE[reino];
   if (ehPessoas()) await lerPessoas();
-  const rolar = $('revCorpo').scrollTop;
+  if (eu !== revLendo || reino !== revReino) return;
   desenharArvAves();
   desenharRevisao();
-  if (guardada) revRolarDepois = rolar;
 }
-let revRolarDepois = null;
+let revNaTela = null;  // de que aba é o que está desenhado
 /* Lê as abas por trás depois que o programa abre (sem nada sendo identificado): o 1º clique já sai pronto */
 function adiantarRevisao() {
   setTimeout(async () => {
@@ -2664,6 +2671,10 @@ function revCard(it, i) {
 
 function desenharRevisao() {
   if (!REV) return;
+  const chaveTela = revReino + '|' + revVista + '|' + (revTax ? revTax.rotulo : '') + '|' + (revClasse || '');
+  const mesma = chaveTela === revChaveTela, corpo = $('revCorpo');
+  const rolar = mesma ? corpo.scrollTop : 0, altura = mesma ? corpo.scrollHeight : 0;
+  revChaveTela = chaveTela; revNaTela = revReino;
   if (revVista === 'fam:arvore') { desenharArvoreFamilia(); return; }
   const v = REV_VISTAS[revVista];
   const lista = REV.itens.filter(it => revNaVista(it) && revCasaTax(it) && revCasaClasse(it));
@@ -2703,7 +2714,10 @@ function desenharRevisao() {
   }).join('');
   revSel = new Set([...revSel].filter(k => revOrdem.some(it => revChave(it) === k)));
   if (revAncora && !revSel.has(revAncora)) revAncora = null;
-  revPintarSel();
+  // enquanto o resto não chega, um espaço guarda a altura de antes (a página não pula)
+  if (resto.length && altura) corpo.insertAdjacentHTML('beforeend', `<div class="rev-espaco" style="height:${altura}px"></div>`);
+  corpo.scrollTop = rolar;
+  revPintarSel(true);
   const vez = ++revDesenho;
   const secs = $('revCorpo').querySelectorAll('.rev-grupo .rev-itens');
   const seguir = () => {
@@ -2717,14 +2731,14 @@ function desenharRevisao() {
     }
     if (resto.length) setTimeout(seguir, 0);
     else {
-      if (revSel.size) revPintarSel();
-      if (revRolarDepois != null) { $('revCorpo').scrollTop = revRolarDepois; revRolarDepois = null; }
+      const t = corpo.scrollTop, esp = corpo.querySelector('.rev-espaco');
+      if (esp) { esp.remove(); corpo.scrollTop = t; }
+      if (revSel.size) revPintarSel(true);
     }
   };
   if (resto.length) setTimeout(seguir, 0);
-  else if (revRolarDepois != null) { $('revCorpo').scrollTop = revRolarDepois; revRolarDepois = null; }
 }
-let revDesenho = 0;
+let revDesenho = 0, revChaveTela = null;
 
 /* Seleção: clique, Ctrl+clique, Shift+clique; clique no cabeçalho ou Ctrl+A = o grupo todo */
 const revIdx = k => revOrdem.findIndex(it => revChave(it) === k);
@@ -2791,7 +2805,7 @@ function revEspPadrao(alvos) {
   if (it.g === 'pessoas' && it.situacao === 'rejeitada') return null;
   return (it.sugestoes || [])[0] || null;
 }
-function revPintarSel() {
+function revPintarSel(semRolar) {
   desenharTaxCab();  // a classificação da ave selecionada, no cabeçalho
   document.querySelectorAll('#revCorpo .rcard').forEach(c => c.classList.toggle('sel', revSel.has(revChave(revOrdem[+c.dataset.i]))));
   document.querySelectorAll('#revCorpo .rbox').forEach(b => { b.parentElement.classList.remove('tem-box'); b.remove(); });
@@ -2825,6 +2839,7 @@ function revPintarSel() {
   $('revLimpar').onclick = () => { revEsc = null; $('revNome').value = ''; $('revNome').focus(); };
   box.querySelectorAll('.ralt button').forEach(b => b.onclick = () => { revEsc = it.sugestoes[+b.dataset.j]; $('revNome').value = revNomeSug(revEsc); });
   revLigarBusca(it);
+  if (semRolar) return;
   const r = card.getBoundingClientRect(), cr = $('revCorpo').getBoundingClientRect();
   if (r.bottom > cr.bottom || r.top < cr.top + 40) card.scrollIntoView({ block: 'nearest' });
 }
@@ -2894,12 +2909,12 @@ async function revDecidir(status) {
     const n = alvos.length, antes = revOrdem.slice(), ultimo = Math.max(...alvos.map(it => antes.indexOf(it)));
     const fora = new Set(alvos.map(revChave));
     const prox = antes.slice(ultimo + 1).find(it => !fora.has(revChave(it)) && revNaVista(it)) || antes.slice(0, ultimo).reverse().find(it => !fora.has(revChave(it)) && revNaVista(it));
-    const topo = $('revCorpo').scrollTop;
-    await carregarRevisao(true);
-    const pk = prox && revChave(prox), achou = pk && revOrdem.some(it => revChave(it) === pk);
-    revSel = new Set(achou ? [pk] : []); revAncora = revUltimo = achou ? pk : null; revEsc = null;
-    $('revCorpo').scrollTop = topo; revPintarSel();
+    REV.itens = REV.itens.filter(it => !fora.has(revChave(it)));
+    const pk = prox && revChave(prox);
+    revSel = new Set(pk ? [pk] : []); revAncora = revUltimo = pk || null; revEsc = null;
+    desenharArvAves(); desenharRevisao();
     msg(n > 1 ? `${n} marcações tiradas.` : 'Marcação tirada.', 'ok');
+    carregarRevisao(true);  // por trás (a 2ª marcação da foto pode virar a principal)
   }
   else {
     const antes = revOrdem.slice(), ultimo = Math.max(...alvos.map(it => antes.indexOf(it)));
@@ -2910,14 +2925,9 @@ async function revDecidir(status) {
     // a seleção passa para a próxima ave que continua na tela (o fluxo não para)
     const prox = antes.slice(ultimo + 1).find(it => revNaVista(it)) || antes.slice(0, ultimo).reverse().find(it => revNaVista(it));
     revSel = new Set(prox ? [revChave(prox)] : []); revAncora = revUltimo = prox ? revChave(prox) : null; revEsc = null;
-    const topo = $('revCorpo').scrollTop;
     desenharArvAves(); desenharRevisao();
-    $('revCorpo').scrollTop = topo;
-    revPintarSel();
-    if (status === 'confirmada' && alvos.some(it => it.g === 'pessoas')) {  // pessoa nova na memória: as sugestões dos outros rostos mudam
+    if (status === 'confirmada' && alvos.some(it => it.g === 'pessoas'))  // pessoa nova na memória: as sugestões dos outros rostos mudam
       await carregarRevisao(true);
-      $('revCorpo').scrollTop = topo; revPintarSel();
-    }
     const n = alvos.length, pl = n > 1 ? 's' : '';
     msg(status === 'confirmada' ? `Confirmada${pl}: ${maiusc(esp.nome || esp.cientifico)}` : status === 'rejeitada' ? `Rejeitada${pl} (${n}): em Não identificados.`
       : 'De volta para Sem confirmação.', 'ok');
@@ -2936,12 +2946,30 @@ $('revCorpo').addEventListener('contextmenu', e => {
   if (revUltimo !== k) { revUltimo = k; revPintarSel(); }
   revCtx = revOrdem[i];
   if (revSel.size === 1) { menuFotoDaRevisao(e, revCtx); return; }  // uma só: o mesmo menu da vista da foto
-  const m = $('menuRev');
-  m.querySelector('[data-a="apagar"]').textContent = revSel.size > 1 ? `⊘ Ignorar ${revSel.size}` : '⊘ Ignorar';
-  m.hidden = false;
-  m.style.left = Math.min(e.clientX, innerWidth - m.offsetWidth - 8) + 'px';
-  m.style.top = Math.min(e.clientY, innerHeight - m.offsetHeight - 8) + 'px';
+  menuFotosDaRevisao(e, revAlvos());  // várias: o mesmo menu das selecionadas na grade
 });
+/* Várias selecionadas na revisão: fotos da mesma pasta = menu completo da grade (a pasta abre por trás);
+   de pastas diferentes = o que vale para qualquer foto (deletar) */
+async function menuFotosDaRevisao(e, its) {
+  const pos = { clientX: e.clientX, clientY: e.clientY };
+  const caminhos = [...new Set(its.map(it => it.caminho))], pastas = new Set(its.map(it => it.pasta));
+  let fotos;
+  if (pastas.size === 1) {
+    if (!E || E.pasta !== its[0].pasta) { msg('Abrindo a pasta das fotos…'); await abrirPasta(its[0].pasta); revMudou = true; }
+    const todas = (E && (E.todas || E.fotos)) || [];
+    fotos = caminhos.map(c => todas.find(f => f.caminho === c)).filter(Boolean);
+  }
+  if (!fotos || fotos.length !== caminhos.length) fotos = caminhos.map(c => ({ caminho: c, arquivo: nomeDe(c) }));
+  if (aba !== 'aves') return;
+  abrirMenuDel(pos, fotos);
+  delDeRev = true;
+  $('menuDelIgn').textContent = `⊘ Ignorar ${its.length} marcações`;
+  $('menuDelIgn').title = 'Tira as marcações selecionadas';
+  $('menuDelRev').hidden = false;
+  const m = $('menuDel');
+  m.style.left = Math.min(pos.clientX, innerWidth - m.offsetWidth - 8) + 'px';
+  m.style.top = Math.min(pos.clientY, innerHeight - m.offsetHeight - 8) + 'px';
+}
 document.addEventListener('click', e => { if (!e.target.closest('#menuRev')) $('menuRev').hidden = true; });
 $('menuRev').addEventListener('click', async e => {
   const a = e.target.closest('button') && e.target.closest('button').dataset.a;
@@ -2955,12 +2983,18 @@ let menuDeRev = null;
 async function menuFotoDaRevisao(e, it) {
   const pos = { clientX: e.clientX, clientY: e.clientY };
   let i = (E && E.fotos || []).findIndex(f => f.caminho === it.caminho);
-  if (i < 0) {
+  if (i < 0 && (!E || E.pasta !== it.pasta)) {
+    msg('Abrindo a pasta da foto…');
     await abrirPasta(it.pasta);
     i = (E.fotos || []).findIndex(f => f.caminho === it.caminho);
     revMudou = true;  // ao voltar para Pastas, a pasta aberta é a desta foto
   }
-  if (i < 0 || aba !== 'aves') return;
+  if (i < 0 && E && (E.todas || []).some(f => f.caminho === it.caminho)) {  // escondida pelo filtro da pasta
+    await limparBusca();
+    i = (E.fotos || []).findIndex(f => f.caminho === it.caminho);
+  }
+  if (i < 0) { msg('Não achei esta foto na pasta dela.', 'erro'); return; }
+  if (aba !== 'aves') return;
   atual = i;
   const f = E.fotos[i], k = avesDe(f).findIndex(a => String(a.id || '') === String(it.ave)) + 1;
   menuDeRev = it;
@@ -2973,7 +3007,8 @@ async function revAbrirFoto(it) {
   revMudou = false;  // a pasta vai ser aberta aqui (não duas vezes)
   trocarAba('pastas');
   await abrirPasta(it.pasta);
-  const i = (E.fotos || []).findIndex(f => f.caminho === it.caminho);
+  let i = (E.fotos || []).findIndex(f => f.caminho === it.caminho);
+  if (i < 0 && (E.todas || []).some(f => f.caminho === it.caminho)) { await limparBusca(); i = (E.fotos || []).findIndex(f => f.caminho === it.caminho); }
   if (i < 0) return;
   if (modo !== 'uma') trocarModo('uma');
   irFoto(i);
@@ -4393,8 +4428,8 @@ function tirarDeletadas(r) {
 /* Botão direito na grade (as selecionadas, se a clicada for uma delas) e na galeria */
 let delAlvos = [];
 function abrirMenuDel(e, fotos) {
-  e.preventDefault();
-  delAlvos = fotos;
+  if (e.preventDefault) e.preventDefault();
+  delAlvos = fotos; delDeRev = false; $('menuDelRev').hidden = true;
   $('menuDelBt').textContent = fotos.length > 1 ? `🗑 Deletar ${fotos.length} fotos` : '🗑 Deletar foto';
   const rest = fotos.every(f => naDescartadas(f.caminho || ''));
   $('menuRestBt').hidden = !rest;
@@ -4426,14 +4461,23 @@ $('vazio').addEventListener('contextmenu', e => {
   const g = e.target.closest('.gfoto');
   if (g) { const a = E.arquivos[+g.dataset.i]; abrirMenuDel(e, [{ arquivo: a, caminho: caminhoGaleria(a) }]); }
 });
-$('menuDelBt').onclick = () => { $('menuDel').hidden = true; deletarFotos(delAlvos); };
-$('menuProcBt').onclick = () => { $('menuDel').hidden = true; procurarFotos(delAlvos); };
-$('menuPesBt').onclick = () => { $('menuDel').hidden = true; identificarOutros('pessoas', { fotos: delAlvos }); };
-$('menuCoiBt').onclick = () => { $('menuDel').hidden = true; identificarOutros('coisas', { fotos: delAlvos }); };
+/* O menu das selecionadas também abre na revisão (aba da esquerda): depois da ação, a revisão relê */
+let delDeRev = false;
+async function acaoDel(fn) {
+  $('menuDel').hidden = true;
+  const de = delDeRev; delDeRev = false;
+  try { await fn(); } finally { if (de && aba === 'aves') { revMudou = true; carregarRevisao(true); } }
+}
+$('menuDelBt').onclick = () => acaoDel(() => deletarFotos(delAlvos));
+$('menuProcBt').onclick = () => acaoDel(() => procurarFotos(delAlvos));
+$('menuPesBt').onclick = () => acaoDel(() => identificarOutros('pessoas', { fotos: delAlvos }));
+$('menuCoiBt').onclick = () => acaoDel(() => identificarOutros('coisas', { fotos: delAlvos }));
 $('menuRedesDel').addEventListener('click', e => {
   const b = e.target.closest('[data-rede]');
-  if (b) { $('menuDel').hidden = true; prepararRede(b.dataset.rede, delAlvos.filter(f => f.aves)); }
+  if (b) acaoDel(() => prepararRede(b.dataset.rede, delAlvos.filter(f => f.aves)));
 });
+$('menuDelAbrir').onclick = () => { $('menuDel').hidden = true; delDeRev = false; revAbrirFoto(revCtx); };
+$('menuDelIgn').onclick = () => { $('menuDel').hidden = true; delDeRev = false; revDecidir('ignorada'); };
 /* Módulos das redes (WikiAves, iNaturalist, eBird, Bluesky): o programa prepara os JPGs (e a planilha
    ou o texto) numa pasta escolhida pela pessoa e abre a pasta; ela envia pelo site. A janela mostra o
    que preencher lá. Nada é enviado pelo programa. */
@@ -4503,7 +4547,7 @@ $('wkPasta').onclick = async () => { const r = await api('/api/redes', { abrir_p
 $('wkTrocar').onclick = async () => { const e = await api('/api/redes', { escolher_destino: true }); if (e.destino) { $('wkDestino').textContent = e.destino; msg('Das próximas vezes as fotos vão para esta pasta.', 'ok'); } };
 $('wkSite').onclick = () => api('/api/redes', { abrir_url: wkUrl });
 $('wkFechar').onclick = () => $('dlgWiki').close();
-$('menuRestBt').onclick = () => { $('menuDel').hidden = true; restaurarFotos(delAlvos); };
+$('menuRestBt').onclick = () => acaoDel(() => restaurarFotos(delAlvos));
 document.addEventListener('click', e => { if (!e.target.closest('#menuDel')) $('menuDel').hidden = true; });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('menuDel').hidden = true; $('menuCtx').hidden = true; } });
 
