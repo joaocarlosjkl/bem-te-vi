@@ -161,6 +161,9 @@ aside.so-info > :not(#ladoInfo):not(.cab-painel){display:none !important}
 .arv-p .arv-nome{font-size:13px;margin-top:5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .arv-p .arv-q{font-size:11px;color:var(--sub)}
 .arv-p.pet{width:90px}
+.arv-mais{position:absolute;top:2px;right:6px;width:24px;height:24px;border-radius:50%;border:1px dashed var(--borda3);background:var(--fundo);color:var(--sub);font-size:15px;line-height:20px;padding:0;cursor:pointer;opacity:.55}
+.arv-p:hover .arv-mais,.arv-mais:focus{opacity:1}
+.arv-mais:hover{color:var(--verde);border-color:var(--verde)}
 .arv-p.pet .arv-img{width:64px;height:64px;font-size:28px;border-style:dashed}
 .no .caminho-busca{font-size:11px;color:var(--fraco);overflow:hidden;text-overflow:ellipsis}
 /* Barra de busca e filtros */
@@ -780,6 +783,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
           <span class="rot">Recentes (5–7)</span>
           <div class="chips" id="recentes"></div>
         </div>
+        <div class="chips" id="petSug" style="margin-top:4px" hidden></div>
         <label class="col busca" style="gap:6px;margin-top:4px">
           <span class="rot" id="rotBusca" hidden>Outra espécie (4)</span>
           <input type="text" id="busca" placeholder="Outra espécie…" title="Nome comum ou científico (tecla 4)" autocomplete="off">
@@ -2230,7 +2234,7 @@ const revGrupo = it => it.situacao === 'confirmada' ? maiusc((it.decisao || {}).
 function trocarAba(a, reino) {
   const lat = $('lateral');
   if (a === aba && (a !== 'aves' || !reino || reino === revReino)) { recolherMenu(!lat.classList.contains('recolhida')); return; }  // clicar na aberta recolhe/abre
-  if (a === 'aves' && reino && reino !== revReino) { revReino = reino; revVista = 'pend'; revSel.clear(); revTax = null; REV = null; }
+  if (a === 'aves' && reino && reino !== revReino) { revReino = reino; revVista = 'pend'; revSel.clear(); revTax = null; REV = REV_CACHE[reino] || null; }
   REV_VISTAS = ehPessoas() ? REV_VISTAS_PESSOAS : REV_VISTAS_SERES;
   $('latAvesTit').textContent = { animais: 'ANIMAIS', plantas: 'PLANTAS', fungos: 'FUNGOS', pessoas: 'PESSOAS', coisas: 'COISAS' }[revReino];
   $('revLimiarCtl').hidden = revReino === 'pessoas';
@@ -2261,15 +2265,41 @@ function mostrarAbasReino() {
 document.querySelector('#abas [data-aba="pastas"]').classList.add('on');
 $('btFecharLat2').onclick = () => recolherMenu(true);
 
+/* Cada aba (Animais, Pessoas...) fica guardada na memória: voltar a ela mostra na hora o que já foi lido
+   e a lista é relida por trás (só redesenha se mudou). As 100 primeiras aparecem antes; o resto vem em seguida. */
+const REV_CACHE = {};
+let revLendo = 0;
 async function carregarRevisao(silencioso) {
-  if (!silencioso) $('revCorpo').innerHTML = '<div class="rev-vazio">Lendo as marcações de todas as pastas…</div>';
+  const reino = revReino, guardada = REV_CACHE[reino];
+  if (guardada && !silencioso && REV !== guardada) { REV = guardada; if (ehPessoas()) await lerPessoas(); desenharArvAves(); desenharRevisao(); }
+  else if (guardada && !silencioso && REV === guardada && !$('revCorpo').querySelector('.rcard, .rev-vazio')) { desenharArvAves(); desenharRevisao(); }
+  if (!guardada && !silencioso) $('revCorpo').innerHTML = '<div class="rev-vazio">Lendo as marcações de todas as pastas…</div>';
+  const eu = ++revLendo;
   let r;
-  try { r = await api('/api/revisao', { aba: revReino }); } catch { r = { ok: false }; }
-  if (!r.ok) { $('revCorpo').innerHTML = '<div class="rev-vazio">Não consegui ler as marcações.</div>'; return; }
+  try { r = await api('/api/revisao', { aba: reino }); } catch { r = { ok: false }; }
+  if (!r.ok) { if (!guardada && reino === revReino) $('revCorpo').innerHTML = '<div class="rev-vazio">Não consegui ler as marcações.</div>'; return; }
+  const igual = guardada && JSON.stringify(guardada.itens) === JSON.stringify(r.itens);
+  REV_CACHE[reino] = r;
+  if (reino !== revReino || aba !== 'aves' || eu !== revLendo) return;  // já trocou de aba (fica guardada para depois)
+  if (!silencioso && igual && REV === guardada) { REV_CACHE[reino] = REV; return; }  // nada mudou: não mexe na tela
   REV = r;
   if (ehPessoas()) await lerPessoas();
+  const rolar = $('revCorpo').scrollTop;
   desenharArvAves();
   desenharRevisao();
+  if (guardada) revRolarDepois = rolar;
+}
+let revRolarDepois = null;
+/* Lê as abas por trás depois que o programa abre (sem nada sendo identificado): o 1º clique já sai pronto */
+function adiantarRevisao() {
+  setTimeout(async () => {
+    if (JOB && JOB.rodando) return;
+    const abas = ['animais', ...['pessoas', 'plantas', 'fungos', 'coisas'].filter(r => { const b = document.querySelector(`#abas [data-reino="${r}"]`); return b && !b.hidden; })];
+    for (const reino of abas) {
+      if (REV_CACHE[reino] || (JOB && JOB.rodando)) continue;
+      try { const r = await api('/api/revisao', { aba: reino }); if (r.ok && !REV_CACHE[reino]) REV_CACHE[reino] = r; } catch { }
+    }
+  }, 6000);
 }
 
 function revContagem() {
@@ -2468,6 +2498,7 @@ function desenharArvoreFamilia() {
       <div class="arv-img">${x.recorte ? `<img loading="lazy" src="/cat/${encodeURI(x.recorte)}" alt="">` : '<span>🐾</span>'}</div><div class="arv-nome">🐾 ${esc(n)}</div><div class="arv-q">${x.n ? x.n + ' foto' + (x.n > 1 ? 's' : '') : '—'}</div></div>`;
   const card = n => { const k = cf(n), it = rosto.get(k), q = nFotos.get(k) || 0;
     return `<div class="arv-p${k === cf(a.raiz) ? ' raiz' : ''}" data-n="${esc(n)}" title="${esc(n)}${q ? ` · ${q} foto(s): clique para ver` : ' · sem fotos'} · botão direito: ficha">
+      ${REL.pais(n).length < 2 || !REL.conj(n) ? `<button type="button" class="arv-mais" data-mais="${esc(n)}" title="Acrescentar ${[REL.pais(n).length < 2 && 'pai, mãe', !REL.conj(n) && 'cônjuge'].filter(Boolean).join(' ou ')}">＋</button>` : ''}
       <div class="arv-img">${it ? revImg(it) : '<span>👤</span>'}</div><div class="arv-nome">${esc(n)}</div><div class="arv-q">${q ? q + ' foto' + (q > 1 ? 's' : '') : '—'}</div></div>`; };
   $('revCorpo').innerHTML = `<div class="arv-topo">Começar por: <select id="arvRaiz">${nomes.map(n => `<option${cf(n) === cf(a.raiz) ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>
       <label class="linha" style="gap:5px" title="Mostra também tios, primos, sogros, cunhados..."><input type="checkbox" id="arvTodos"${arvTodos ? ' checked' : ''}> Todos os ramos</label>
@@ -2481,6 +2512,7 @@ function desenharArvoreFamilia() {
     c.onclick = ev => { ev.stopPropagation(); buscarNoCatalogo(c.dataset.pet); };
     c.oncontextmenu = ev => { ev.preventDefault(); ev.stopPropagation(); fichaPet(c.dataset.pet); };
   });
+  $('revCorpo').querySelectorAll('.arv-mais').forEach(b => b.onclick = ev => { ev.stopPropagation(); acrescentarParente(b.dataset.mais); });
   $('revCorpo').querySelectorAll('.arv-p:not(.pet)').forEach(c => {
     c.onclick = () => {
       const e = revContagem().esp.find(x => cf(x.nome) === cf(c.dataset.n));
@@ -2490,6 +2522,30 @@ function desenharArvoreFamilia() {
     c.oncontextmenu = ev => { ev.preventDefault(); ev.stopPropagation(); fichaPessoa(c.dataset.n); };
   });
   requestAnimationFrame(ligarArvore);
+}
+/* ＋ no cartão da árvore: acrescenta pai, mãe ou cônjuge (só os que faltam); nome novo vira pessoa nova */
+async function acrescentarParente(n) {
+  await lerPessoas();
+  const f = Object.entries(PES.pessoas || {}).find(([x]) => cf(x) === cf(n))?.[1] || {};
+  const nomes = [...new Set([...(REL ? REL.todos : []), ...(REV && ehPessoas() ? revContagem().esp.map(e => e.nome) : []), ...Object.keys(PES.pessoas || {})])]
+    .filter(x => cf(x) !== cf(n)).sort((a, b) => a.localeCompare(b, 'pt'));
+  const campo = (id, rot, v) => `<label class="col" style="gap:3px;margin:0 0 8px;min-width:0"><span class="rot" style="align-self:flex-start">${rot}</span>
+    <input class="campo" id="${id}" list="apLista" value="${esc(v || '')}" autocomplete="off" placeholder="${v ? '' : 'Nome'}"></label>`;
+  const html = `<datalist id="apLista">${nomes.map(x => `<option value="${esc(x)}">`).join('')}</datalist>
+    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">${campo('apPai', 'Pai', f.pai)}${campo('apMae', 'Mãe', f.mae)}${campo('apConj', 'Cônjuge', f.conjuge)}</div>
+    <div class="ajuda">Escolha alguém da lista ou digite um nome novo (a pessoa nova aparece na árvore mesmo sem fotos).</div>`;
+  const p = perguntar('Família de ' + n, html, 'Salvar');
+  setTimeout(() => {
+    document.querySelectorAll('#pgCorpo input.campo').forEach(i => i.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') $('pgOk').click(); });
+    const vazio = ['apPai', 'apMae', 'apConj'].map($).find(i => i && !i.value); if (vazio) vazio.focus();
+  }, 50);
+  if (!await p) return;
+  const v = id => ($(id).value || '').trim().replace(/\s+/g, ' ');
+  const s = await api('/api/pessoa_salvar', { nome: n, pai: v('apPai'), mae: v('apMae'), conjuge: v('apConj'), criacao: f.criacao || '', grupos: f.grupos || [] });
+  if (!s.ok) { avisar('Não deu para salvar', esc(s.erro || 'Erro')); return; }
+  PES = s;
+  revMudou = true;
+  await carregarRevisao(true);
 }
 /* Linhas: casal lado a lado ligado por um traço; de cada casal (ou pai/mãe sozinho) desce uma linha até cada filho */
 function ligarArvore() {
@@ -2633,13 +2689,42 @@ function desenharRevisao() {
     const e = falta.length && revEspPadrao(falta);
     return e && e.cientifico ? `<button type="button" class="bt bt-peq bt-verde ok-grupo" data-okg title="Confirmar ${falta.length === 1 ? 'este item' : `os ${falta.length} itens`} como ${esc(maiusc(e.nome || e.cientifico))}">✓ Confirmar ${falta.length > 1 ? `os ${falta.length}` : ''}</button>` : '';
   };
-  $('revCorpo').innerHTML = ordem.map(([g, its]) => `<section class="rev-grupo"><div class="rev-cab" title="Clique para selecionar todas deste grupo">
+  // As 100 primeiras na hora; as outras em pedaços, logo depois (a tela não espera tudo)
+  const PRIMEIRAS = 100, PEDACO = 300, resto = [];
+  let n = 0;
+  $('revCorpo').innerHTML = ordem.map(([g, its], gi) => {
+    const cards = its.map(it => revCard(it, i++));
+    const ja = Math.max(0, Math.min(cards.length, PRIMEIRAS - n));
+    n += ja;
+    if (ja < cards.length) resto.push([gi, cards.slice(ja)]);
+    return `<section class="rev-grupo"><div class="rev-cab" title="Clique para selecionar todas deste grupo">
       ${okGrupo(its)}<b>${esc(g)}</b><span class="sub">${its.length} ${its.length === 1 ? 'item' : 'itens'}</span></div>
-      <div class="rev-itens">${its.map(it => revCard(it, i++)).join('')}</div></section>`).join('');
+      <div class="rev-itens">${cards.slice(0, ja).join('')}</div></section>`;
+  }).join('');
   revSel = new Set([...revSel].filter(k => revOrdem.some(it => revChave(it) === k)));
   if (revAncora && !revSel.has(revAncora)) revAncora = null;
   revPintarSel();
+  const vez = ++revDesenho;
+  const secs = $('revCorpo').querySelectorAll('.rev-grupo .rev-itens');
+  const seguir = () => {
+    if (vez !== revDesenho) return;  // desenhou de novo no meio: este para
+    let q = 0;
+    while (resto.length && q < PEDACO) {
+      const [gi, cs] = resto[0], part = cs.splice(0, PEDACO - q);
+      q += part.length;
+      secs[gi].insertAdjacentHTML('beforeend', part.join(''));
+      if (!cs.length) resto.shift();
+    }
+    if (resto.length) setTimeout(seguir, 0);
+    else {
+      if (revSel.size) revPintarSel();
+      if (revRolarDepois != null) { $('revCorpo').scrollTop = revRolarDepois; revRolarDepois = null; }
+    }
+  };
+  if (resto.length) setTimeout(seguir, 0);
+  else if (revRolarDepois != null) { $('revCorpo').scrollTop = revRolarDepois; revRolarDepois = null; }
 }
+let revDesenho = 0;
 
 /* Seleção: clique, Ctrl+clique, Shift+clique; clique no cabeçalho ou Ctrl+A = o grupo todo */
 const revIdx = k => revOrdem.findIndex(it => revChave(it) === k);
@@ -3633,6 +3718,7 @@ async function inicio() {
   desenharJob();
   if (JOB && JOB.rodando) vigiarJob();
   avisarDiscos();
+  adiantarRevisao();
   try {  // ⭐ Classificar rodando (tela recarregada): a barra volta
     const c = await api('/api/classificar', { acao: 'estado' });
     if (c.job && c.job.rodando) { CL = c.job; desenharCl(); vigiarCl(); }
@@ -3712,8 +3798,42 @@ function trocarAve(k) { aveAtual = k; painel(); posicionarCaixa(); desenharTaxCa
 function opcoes() {
   const al = alvos();
   if (!al.length) return [];
+  if (marcaPessoa()) return opsPessoas(al);
   if (outraAve()) { const a = avesDe(E.fotos[atual])[aveAtual - 1]; return listaOps(a.sugestoes, a.alerta_fora); }
   return comXmp(opcoesModelo(al), al);
+}
+/* Pessoa: prováveis como nas espécies. Primeiro as sugestões do rosto (com %), depois as pessoas já
+   confirmadas nesta pasta (mais fotos antes), depois as mais frequentes do catálogo.
+   Quem já tem nome noutra marcação da mesma foto não entra (a mesma pessoa não aparece duas vezes). */
+let PES_FREQ = [], pesFreqEm = 0;
+async function lerFreqPessoas(forcar) {
+  if (!forcar && Date.now() - pesFreqEm < 30000) return;
+  pesFreqEm = Date.now();
+  try { const r = await api('/api/buscar?grupo=pessoas&q='); if (Array.isArray(r)) PES_FREQ = r; } catch { }
+}
+function pessoasDaPasta() {
+  const n = new Map();
+  (E.todas || E.fotos || []).forEach(f => [f.decisao, ...Object.values(f.decisoes_extras || {})].forEach(d => {
+    if (d && d.status === 'confirmada' && d.grupo === 'pessoas' && d.nome) n.set(d.nome, (n.get(d.nome) || 0) + 1);
+  }));
+  return [...n.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt'));
+}
+function opsPessoas(al) {
+  const k = modo === 'uma' ? aveAtual : 1, f = E.fotos[al[0]], a = avesDe(f)[k - 1] || {};
+  const chave = t => (t || '').toLowerCase();
+  const fora = new Set();
+  if (modo === 'uma') avesDe(f).forEach((_, j) => { if (j + 1 !== k) { const d = decAve(f, j + 1); if (d && d.status === 'confirmada' && d.grupo === 'pessoas') fora.add(chave(d.nome)); } });
+  const ops = [], vistos = new Set(fora);
+  const por = (nome, extra) => {
+    if (!nome || vistos.has(chave(nome))) return;
+    vistos.add(chave(nome));
+    ops.push({ cientifico: nome, nome, grupo: 'pessoas', nome_pt: true, fora: false, score: null, ...extra });
+  };
+  (a.sugestoes || []).filter(Boolean).forEach(s => por(s.nome, { score: s.score }));
+  pessoasDaPasta().forEach(([nome, q]) => por(nome, { nPasta: q }));
+  PES_FREQ.forEach(t => por(t.nome, { n: t.n }));
+  if (Date.now() - pesFreqEm > 30000) lerFreqPessoas().then(() => { if (E && marcaPessoa()) painel(); });
+  return ops.slice(0, 15);
 }
 function opcoesModelo(al) {
   if (mesmaSeq(al) && (al.length > 1 || usarSeq)) { const s = seqDe(al[0]); return listaOps(s.sugestoes, s.alerta_fora); }
@@ -3751,7 +3871,9 @@ function padrao() {
   if (dsp.every(d => d && ['ignorada', 'nao_identificado'].includes(d.status))) return especial('ignorada');
   if (outraAve()) {
     const d = decAve(E.fotos[atual], aveAtual);
-    return d && d.status === 'confirmada' ? deDecisao(d) : (OPS.find(o => !o.fora) || OPS[0] || null);
+    if (d && d.status === 'confirmada') return deDecisao(d);
+    if (marcaPessoa()) return OPS.find(o => o.score != null) || null;
+    return OPS.find(o => !o.fora) || OPS[0] || null;
   }
   const ds = al.map(i => E.fotos[i].decisao);
   if (ds.every(d => d && d.status === 'confirmada' && d.cientifico === ds[0].cientifico)) return deDecisao(ds[0]);
@@ -3759,6 +3881,7 @@ function padrao() {
     const conf = idxSeq(al[0]).map(k => E.fotos[k].decisao).filter(d => d && d.status === 'confirmada').sort(porHora);
     if (conf.length) return { ...deDecisao(conf[0]), daSeq: true };
   }
+  if (marcaPessoa()) return OPS.find(o => o.score != null) || null;
   return OPS.find(o => !o.fora) || OPS[0] || null;
 }
 
@@ -4477,7 +4600,7 @@ function abrirNomeRosto(k) {
 function fecharNomeRosto() { $('nomeRosto').hidden = true; $('nomeRostoSug').hidden = true; }
 function nrPintar() {
   const L = $('nomeRostoSug');
-  L.innerHTML = nrAchados.map((t, j) => `<button type="button" data-j="${j}" class="${j === nrAtivo ? 'ativo' : ''}">${t.nova ? '➕ Nova pessoa: ' : '👤 '}${esc(t.nome)}${t.score != null ? ` <i>${pct(t.score)}</i>` : t.n ? ` <i>${t.n} foto${t.n > 1 ? 's' : ''}</i>` : ''}</button>`).join('');
+  L.innerHTML = nrAchados.map((t, j) => `<button type="button" data-j="${j}" class="${j === nrAtivo ? 'ativo' : ''}">${t.nova ? '➕ Nova pessoa: ' : '👤 '}${esc(t.nome)}${t.score != null ? ` <i>${pct(t.score)}</i>` : t.nPasta ? ` <i>${t.nPasta} aqui</i>` : t.n ? ` <i>${t.n} foto${t.n > 1 ? 's' : ''}</i>` : ''}</button>`).join('');
   L.hidden = !nrAchados.length;
   L.querySelectorAll('button').forEach(b => b.onmousedown = ev => { ev.preventDefault(); nrConfirmar(nrAchados[+b.dataset.j]); });
 }
@@ -4485,13 +4608,14 @@ async function nrBuscar() {
   const nome = $('nomeRostoIn').value.trim().replace(/\s+/g, ' ');
   const f = E.fotos[atual], a = avesDe(f)[aveAtual - 1] || {};
   let l;
-  // prováveis (as sugestões deste rosto) primeiro, depois as pessoas mais frequentes do catálogo
-  const sug = (a.sugestoes || []).filter(Boolean);
+  // prováveis (as sugestões deste rosto), depois as pessoas desta pasta, depois as mais frequentes do catálogo
+  await lerFreqPessoas();
+  const prov = opsPessoas([atual]);
+  const sug = prov.filter(o => o.score != null || o.nPasta);
   const juntar = (prov, freq) => [...prov, ...freq.filter(t => !prov.some(p => p.nome.toLowerCase() === t.nome.toLowerCase()))];
   if (nome.length < 1) {
-    const freq = await api('/api/buscar?grupo=pessoas&q=');
     if ($('nomeRostoIn').value.trim()) return;
-    l = juntar(sug.slice(0, 3), Array.isArray(freq) ? freq : []).slice(0, 8);
+    l = prov.slice(0, 8);
   } else {
     l = await api('/api/buscar?grupo=pessoas&q=' + encodeURIComponent(nome));
     if ($('nomeRostoIn').value.trim().replace(/\s+/g, ' ') !== nome) return;  // já digitou outra coisa
@@ -4552,6 +4676,38 @@ async function nomePet(k) {
   if (!r.ok) { avisar('Não deu', esc(r.erro || 'Erro')); return; }
   if (nome) d.pet = nome; else delete d.pet;
   mostrar(); msg(nome ? `🐾 ${nome}` : 'Nome do pet tirado.', 'ok');
+}
+/* Marcação de bicho parecida com um pet que já tem nome: "🐾 Parece: Pipoca". Clicar dá o nome
+   (e confirma a marcação, se ainda estiver pendente) */
+let petSugVez = 0;
+async function sugerirPet() {
+  const el = $('petSug'), vez = ++petSugVez;
+  el.hidden = true; el.innerHTML = '';
+  if (modo !== 'uma' || !E || !E.fotos[atual] || marcaPessoa()) return;
+  const f = E.fotos[atual], k = aveAtual, a = avesDe(f)[k - 1];
+  if (!a || !a.caixa || COISAS_G.has(a.grupo)) return;
+  const d = decAve(f, k);
+  if (d && (d.pet || d.status !== 'confirmada' && d.status)) return;
+  let r;
+  try { r = await api('/api/pet_sugerir', { arquivo: f.arquivo, ave: idAve(f, k) }); } catch { return; }
+  if (vez !== petSugVez || !r.ok || !(r.pets || []).length) return;
+  el.innerHTML = '<span class="rot" style="align-self:center">🐾 Parece:</span>' + r.pets.map((p, j) =>
+    `<button type="button" class="chip" data-j="${j}" title="Dar o nome ${esc(p.nome)} a este bicho${d ? '' : ' (confirma a marcação)'}">${esc(p.nome)} <i>${pct(p.sim)}</i></button>`).join('');
+  el.hidden = false;
+  el.querySelectorAll('.chip').forEach(b => b.onclick = async () => {
+    const nome = r.pets[+b.dataset.j].nome;
+    if (!decAve(f, k)) {
+      if (!escolha || escolha.especial) { msg('Escolha antes a espécie.'); return; }
+      if (atual !== E.fotos.indexOf(f) || aveAtual !== k) return;
+      await decidir('confirmada');
+    }
+    const dd = decAve(f, k);
+    if (!dd || dd.status !== 'confirmada') return;
+    const s = await api('/api/pet_nome', { arquivo: f.arquivo, ave: idAve(f, k), nome });
+    if (!s.ok) { avisar('Não deu', esc(s.erro || 'Erro')); return; }
+    dd.pet = nome; PETS[nome] = PETS[nome] || {};
+    mostrar(); msg(`🐾 ${nome}`, 'ok');
+  });
 }
 async function fichaPet(velho) {
   await lerPets(); await lerPessoas();
@@ -4764,6 +4920,7 @@ function painel() {
 
   escolha = padrao();
   marcarEscolha();
+  sugerirPet();
   if (escolha && escolha.daSeq && !(E.fotos[al[0]].decisao)) msg(`Já confirmada nesta sequência: ${maiusc(escolha.nome)}.`, 'ok');
   if (modo === 'uma') posicionarCaixa();
 }
@@ -4806,7 +4963,7 @@ function desenharSugestoes() {
     <div class="sug${o.fora ? ' fora' : ''}${padraoSemAve && !(escolha && escolha.cientifico === o.cientifico) ? ' apagada' : ''}" data-i="${i}" role="button" tabindex="-1" title="${esc(avisos(o, i).join('\n'))}">
       <span class="tecla">${tecla}</span>
       <span class="nomes"><b>${o.grupo && o.grupo !== 'aves' ? iconeTax(o) + ' ' : ''}${esc(maiusc(o.nome))}${o.nome_grupo && !o.nome_pt ? `<span class="nivel">${esc(' (' + o.nome_grupo + ')')}</span>` : ''}${marcaOrigemHtml(o)}${rotNivel(o)}</b>${o.nome !== o.cientifico ? `<i>${esc(o.cientifico)}</i>` : o.nome_en ? `<i>${esc(o.nome_en)}</i>` : ''}</span>
-      <span class="pct">${pct(o.score)}</span>
+      <span class="pct">${o.score != null ? pct(o.score) : o.nPasta ? `<span title="Fotos com esta pessoa nesta pasta">${o.nPasta} aqui</span>` : o.n ? `<span title="Fotos com esta pessoa no catálogo">${o.n} fotos</span>` : ''}</span>
       <button type="button" class="ok" data-ok="${i}" title="Confirmar ${esc(maiusc(o.nome))}">✓</button>
     </div>`;
   // Sempre as 3 primeiras; depois delas, sugestão com 0% (arredondado) não aparece (a não ser a das tags ou a alternativa)
@@ -5488,6 +5645,7 @@ function escolherBusca(i) {
   escolher(o);
   $('busca').value = t.grupo === 'pessoas' ? t.nome : `${maiusc(t.nome)} (${t.cientifico})`;
   fecharBusca();
+  if (t.grupo === 'pessoas') { $('busca').value = ''; $('busca').blur(); pesFreqEm = 0; decidir('confirmada'); return; }  // pessoa: escolher já confirma
   $('btConfirmar').focus();
 }
 $('busca').addEventListener('keydown', e => {

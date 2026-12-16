@@ -258,8 +258,6 @@ def catalogo_sem_acento(t: str) -> str:
 def buscar(q: str, limite: int = 20) -> list[dict]:
     """Pessoas cujo nome tem o texto (começo de qualquer palavra, sem acento)."""
     q = catalogo_sem_acento(q.strip())
-    if not q:
-        return []
     freq = pessoas_frequentes()
     if not q:  # vazio: as mais frequentes
         return [sugestao(n) | {"n": q_} for n, q_ in sorted(freq.items(), key=lambda x: -x[1])[:limite]]

@@ -2868,6 +2868,7 @@ class Catalogo:
             arq = nomes[0]
         try:
             c = P.dar_nome_pet(arq, str(d.get("ave") or "1"), d.get("nome") or "")
+            Catalogo._PET_VETS = None  # as marcações com nome de pet mudaram
         except ValueError as e:
             return {"ok": False, "erro": str(e)}
         nome = " ".join((d.get("nome") or "").split())
@@ -2881,8 +2882,74 @@ class Catalogo:
         self.gravar_auto({"caminhos": [c]})
         return {"ok": True, "caminho": c}
 
+    # ---- Nome do pet pela imagem: a marcação é comparada com as marcações que já têm nome de pet ----
+    _PET_VETS: list | None = None  # [(nome do pet, vetor normalizado)], refeita quando um nome de pet muda
+
+    @staticmethod
+    def _vetor_marca(P, i: int, idm: str):
+        """Vetor (BioCLIP) da marcação `idm` da foto i da pasta P: a 1ª em vetores.npy, as outras em vetores_extras.json."""
+        import numpy as np
+
+        f = P.resultados["fotos"][i]
+        aves = f.get("aves") or []
+        try:
+            if not aves or str(aves[0].get("id") or "1") == idm:
+                V = np.load(P.saida / "vetores.npy", mmap_mode="r")
+                v = np.asarray(V[i], dtype="float32") if i < len(V) else None
+            else:
+                vx = ler_json(P.saida / "vetores_extras.json", {})
+                v = (vx.get(f["caminho"]) or {}).get(idm)
+                v = np.asarray(v, dtype="float32") if v else None
+        except Exception:
+            return None
+        n = float(np.linalg.norm(v)) if v is not None else 0
+        return v / n if n > 0 else None
+
+    def pet_sugerir(self, d: dict):
+        """Bichos de estimação parecidos com esta marcação: [{nome, sim}] (sim de 0 a 1, os mais parecidos antes)."""
+        import numpy as np
+        import revisao as R
+
+        cad = ler_json(self._arq_pessoas(), {}).get("pets") or {}
+        P, arq, idm = self.atual, d.get("arquivo"), str(d.get("ave") or "1")
+        if not cad or not P:
+            return {"ok": True, "pets": []}
+        if isinstance(P, Visao):
+            (P, _rel, nomes), = P._dividir([arq]).values()
+            arq = nomes[0]
+        fotos = P.resultados.get("fotos", [])
+        i = next((j for j, f in enumerate(fotos) if Path(f["caminho"]).name == arq or f["caminho"] == arq), None)
+        v = self._vetor_marca(P, i, idm) if i is not None else None
+        if v is None:
+            return {"ok": True, "pets": []}
+        if Catalogo._PET_VETS is None:
+            vets = []
+            for p in R.pastas_identificadas():
+                Q = self._pasta_viva(p)
+                if not Q.identificada:
+                    continue
+                for j, f in enumerate(Q.resultados.get("fotos", [])):
+                    c = f["caminho"]
+                    for k, a in enumerate(f.get("aves") or []):
+                        x = Q.decisoes.get(c) if k == 0 else (Q.extras.get(c) or {}).get(a.get("id"))
+                        if x and x.get("status") == "confirmada" and x.get("pet"):
+                            w = self._vetor_marca(Q, j, str(a.get("id") or "1"))
+                            if w is not None and w.shape == v.shape:
+                                vets.append((x["pet"], w))
+            Catalogo._PET_VETS = vets
+        melhor: dict = {}
+        c_atual = fotos[i]["caminho"]
+        for nome, w in Catalogo._PET_VETS:
+            sim = float(np.dot(v, w))
+            k = nome.casefold()
+            if sim > melhor.get(k, ("", -1))[1]:
+                melhor[k] = (nome, sim)
+        out = sorted(({"nome": n, "sim": round(s_, 3)} for n, s_ in melhor.values() if s_ >= 0.75), key=lambda x: -x["sim"])
+        return {"ok": True, "pets": out[:3], "caminho": c_atual}
+
     def pet_salvar(self, d: dict):
         """Ficha do pet: {"velho", "nome", "tutores" (nomes por vírgula)}; trocar o nome troca em todas as fotos."""
+        Catalogo._PET_VETS = None
         limpa = lambda s: " ".join(str(s or "").split())
         velho, nome = limpa(d.get("velho")), limpa(d.get("nome")) or limpa(d.get("velho"))
         if not nome:
@@ -3999,6 +4066,7 @@ def criar_handler(app: Catalogo):
                     "/api/pessoa_foto": lambda: app.pessoa_foto(d),
                     "/api/pets": lambda: app.pets(d),
                     "/api/pet_nome": lambda: app.pet_nome(d),
+                    "/api/pet_sugerir": lambda: app.pet_sugerir(d),
                     "/api/pet_salvar": lambda: app.pet_salvar(d),
                     "/api/renomear": lambda: app.renomear(d),
                     "/api/deletar": lambda: app.deletar(d),
