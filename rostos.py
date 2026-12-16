@@ -161,16 +161,25 @@ def confirmadas_da_area(area: Path) -> list[tuple[str, str, dict]]:
     res = _ler(area / "resultados.json", {})
     dec = _ler(area / "confirmacoes.json", {})
     ex = _ler(area / "aves_extras.json", {})
+    apagadas = _ler(area / "aves_apagadas.json", {})
+    manuais = _ler(area / "aves_manuais.json", {})
     out = []
     for f in res.get("fotos", []):
         c = f.get("caminho")
-        aves = f.get("aves") or []
-        for k, a in enumerate(aves, 1):
+        # as marcações como a tela vê (Pasta.aves_da_foto): sem as apagadas e com as feitas à mão (também
+        # as pessoas trazidas do .xmp antigo); a decisão da 1ª fica em confirmacoes.json, as outras pelo id
+        auto = f.get("aves") or [{"caixa": f.get("caixa")}]
+        ms = [dict(m, manual=True) for m in manuais.get(c) or []]
+        if ms and len(auto) == 1 and not auto[0].get("caixa"):
+            auto = []
+        fora = set(apagadas.get(c) or [])
+        aves = [dict(a, id=str(i + 1)) for i, a in enumerate(auto) if str(i + 1) not in fora] + ms
+        for k, a in enumerate(aves):
             if a.get("grupo") != "pessoas":
                 continue
-            d = dec.get(c) if k == 1 else (ex.get(c) or {}).get(a.get("id") or str(k))
+            d = dec.get(c) if k == 0 else (ex.get(c) or {}).get(a["id"])
             if d and d.get("status") == "confirmada" and d.get("grupo") == "pessoas":
-                out.append((c, str(k), d))
+                out.append((c, a["id"], d))
     return out
 
 
@@ -223,7 +232,7 @@ def pessoas_frequentes() -> dict[str, int]:
     total: dict[str, int] = {}
     for area in (catalogo.PASTA_CATALOGO / "pastas").glob("*"):
         assin = []
-        for nome in ("resultados.json", "confirmacoes.json", "aves_extras.json"):
+        for nome in ("resultados.json", "confirmacoes.json", "aves_extras.json", "aves_apagadas.json", "aves_manuais.json"):
             try:
                 st = (area / nome).stat()
                 assin.append((st.st_mtime_ns, st.st_size))

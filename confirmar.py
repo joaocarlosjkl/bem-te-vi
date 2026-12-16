@@ -2793,18 +2793,23 @@ class Catalogo:
         grupos = list(dict.fromkeys(limpa(g) for g in d.get("grupos") or [] if limpa(g)))
         ficha["grupos"] = grupos
         ficha["criacao"] = ", ".join(dict.fromkeys(criacao))
-        antiga = next((f for n, f in p["pessoas"].items() if n.casefold() == nome.casefold()), {})
+        k_antiga = next((n for n in p["pessoas"] if n.casefold() == nome.casefold()), None)
+        antiga = p["pessoas"].get(k_antiga) or {}
         ficha["foto"] = antiga.get("foto")
         ficha = {k: v for k, v in ficha.items() if v}
-        if ficha:
+        # no mesmo lugar da lista (a ordem decide quem a árvore mostra primeiro); outra maiúscula = a mesma pessoa
+        p["pessoas"] = {(nome if n == k_antiga else n): (ficha if n == k_antiga else f) for n, f in p["pessoas"].items()}
+        if not k_antiga:
             p["pessoas"][nome] = ficha
-        else:
+        if not ficha:
             p["pessoas"].pop(nome, None)
         conj = ficha.get("conjuge")
         for outro, f in p["pessoas"].items():  # cônjuge tirado ou trocado: sai também do outro lado
             if outro.casefold() != (conj or "").casefold() and (f.get("conjuge") or "").casefold() == nome.casefold():
                 f.pop("conjuge", None)
         if conj:  # cônjuge vale para os dois lados
+            conj = next((n for n in p["pessoas"] if n.casefold() == conj.casefold() and n != nome), conj)
+            ficha["conjuge"] = conj
             o = p["pessoas"].setdefault(conj, {})
             if o.get("conjuge") and o["conjuge"].casefold() != nome.casefold():
                 old = p["pessoas"].get(o["conjuge"], {})
@@ -2886,19 +2891,24 @@ class Catalogo:
     _PET_VETS: list | None = None  # [(nome do pet, vetor normalizado)], refeita quando um nome de pet muda
 
     @staticmethod
-    def _vetor_marca(P, i: int, idm: str):
-        """Vetor (BioCLIP) da marcação `idm` da foto i da pasta P: a 1ª em vetores.npy, as outras em vetores_extras.json."""
+    def _vetor_marca(P, i: int, idm: str, lidos: dict | None = None):
+        """Vetor (BioCLIP) da marcação `idm` da foto i da pasta P: a 1ª em vetores.npy, as outras em vetores_extras.json.
+        `lidos`: guarda os arquivos já abertos desta pasta (várias marcações da mesma pasta)."""
         import numpy as np
 
         f = P.resultados["fotos"][i]
         aves = f.get("aves") or []
+        lidos = {} if lidos is None else lidos
         try:
             if not aves or str(aves[0].get("id") or "1") == idm:
-                V = np.load(P.saida / "vetores.npy", mmap_mode="r")
+                if "V" not in lidos:
+                    lidos["V"] = np.load(P.saida / "vetores.npy", mmap_mode="r")
+                V = lidos["V"]
                 v = np.asarray(V[i], dtype="float32") if i < len(V) else None
             else:
-                vx = ler_json(P.saida / "vetores_extras.json", {})
-                v = (vx.get(f["caminho"]) or {}).get(idm)
+                if "vx" not in lidos:
+                    lidos["vx"] = ler_json(P.saida / "vetores_extras.json", {})
+                v = (lidos["vx"].get(f["caminho"]) or {}).get(idm)
                 v = np.asarray(v, dtype="float32") if v else None
         except Exception:
             return None
@@ -2928,12 +2938,13 @@ class Catalogo:
                 Q = self._pasta_viva(p)
                 if not Q.identificada:
                     continue
+                lidos = {}
                 for j, f in enumerate(Q.resultados.get("fotos", [])):
                     c = f["caminho"]
                     for k, a in enumerate(f.get("aves") or []):
                         x = Q.decisoes.get(c) if k == 0 else (Q.extras.get(c) or {}).get(a.get("id"))
                         if x and x.get("status") == "confirmada" and x.get("pet"):
-                            w = self._vetor_marca(Q, j, str(a.get("id") or "1"))
+                            w = self._vetor_marca(Q, j, str(a.get("id") or "1"), lidos)
                             if w is not None and w.shape == v.shape:
                                 vets.append((x["pet"], w))
             Catalogo._PET_VETS = vets
@@ -3491,19 +3502,33 @@ class Catalogo:
                 c = [x for i, x in enumerate(c) if x != "--grupos" and (i == 0 or c[i - 1] != "--grupos")]
                 return c + ["--grupos", ",".join(gs)]
 
+            completo = lambda c: "--acrescentar" not in c and "--novas" not in c
+            rodando_aqui = bool(self.job and self.job["rodando"] and iguais(self.job))
+            g_rodando = grupos_de(self.job.get("cmd") or []) if rodando_aqui else []
+            if (rodando_aqui and completo(cmd) and completo(self.job.get("cmd") or [])
+                    and set(grupos_de(cmd)) <= set(g_rodando)):
+                return {"ok": False, "erro": "Esta pasta já está sendo identificada com esses grupos."}
             na_fila = next((p for p in self.fila if iguais(p)), None)
             if na_fila:  # a mesma pasta esperando na fila (ex.: com pessoas): junta os grupos num pedido só
                 juntos = list(dict.fromkeys(grupos_de(na_fila["cmd"]) + grupos_de(cmd)))
-                if "--acrescentar" in na_fila["cmd"]:  # espera a que está rodando: só o que ela não faz
-                    rodando = grupos_de(self.job.get("cmd") or []) if self.job and self.job["rodando"] and iguais(self.job) else []
-                    juntos = [g for g in juntos if g not in rodando] or juntos
+                if completo(na_fila["cmd"]) or completo(cmd):
+                    # identificação completa (a da fila ou a nova) com todos os grupos: as aves só entram assim
+                    na_fila["cmd"] = com_grupos(na_fila["cmd"] if completo(na_fila["cmd"]) else cmd, juntos)
+                else:  # os dois só acrescentam: espera a que está rodando e faz só o que ela não faz
+                    juntos = [g for g in juntos if g not in g_rodando] or juntos
                     na_fila["cmd"] = com_grupos(na_fila["cmd"], juntos)
-                else:
-                    na_fila["cmd"] = com_grupos(cmd, juntos)
                 return {"ok": True, "na_fila": len(self.fila), "juntou": True, "job": self.estado_job()}
-            if self.job and self.job["rodando"] and iguais(self.job):
+            if rodando_aqui:
+                if completo(cmd) and (not completo(self.job.get("cmd") or [])
+                                      or ("aves" in grupos_de(cmd) and "aves" not in g_rodando)):
+                    # rodando só um acréscimo, ou uma 1ª identificação sem aves (ex.: só pessoas), e chegou a
+                    # identificação com aves: ela vem depois, completa, com os grupos dos dois (as aves não
+                    # entram pelo acréscimo; e a completa sem os grupos que estão rodando os perderia)
+                    juntos = list(dict.fromkeys(grupos_de(cmd) + g_rodando))
+                    self.fila.append(dict(pedido, cmd=com_grupos(cmd, juntos)))
+                    return {"ok": True, "na_fila": len(self.fila), "juntou": True, "job": self.estado_job()}
                 # rodando agora: o que faltar entra depois, só os grupos novos (o que está sendo feito fica)
-                faltam = [g for g in grupos_de(cmd) if g not in grupos_de(self.job.get("cmd") or [])]
+                faltam = [g for g in grupos_de(cmd) if g not in g_rodando]
                 if not faltam:
                     return {"ok": False, "erro": "Esta pasta já está sendo identificada com esses grupos."}
                 c = [x for x in com_grupos(cmd, faltam) if x not in ("--novas", "--acrescentar", "--refazer-grupos")]

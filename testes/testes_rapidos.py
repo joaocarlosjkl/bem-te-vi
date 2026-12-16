@@ -1396,6 +1396,132 @@ def pessoas_antigas_lidas_e_tiradas_do_xmp(d: Path):
     assert [g["Name"] for g in r["RegionInfo"]["RegionList"]] == ["Ana"], r
 
 
+@teste
+@com_catalogo_temporario
+def fila_junta_pedidos_sem_perder_as_aves(d):
+    """Pedidos da mesma pasta na fila ou rodando: junta os grupos; a identificação com aves nunca vira só
+    um acréscimo (as aves não entram pelo acréscimo: foi assim que a ave sumiu em 11/12)."""
+    p = pasta_de_teste(d, ["a.CR3"])
+    pasta = p.pasta
+    area = C.catalogo.pasta_dados(pasta)
+    res = (area / "resultados.json").read_text(encoding="utf-8")
+    antes = C.modulos_instalados, C.catalogo.salvar_config
+    C.modulos_instalados = lambda: {"aves", "mamiferos", "pessoas", "objetos"}
+    C.catalogo.salvar_config = lambda c: None  # nunca a configuração de verdade
+    try:
+        app = catalogo_de_teste(None)
+        app.config, app.fila, app.fins = {}, [], []
+        job = lambda pa, cmd: {"pasta": pa, "so": None, "rodando": True, "cmd": cmd, "feitas": 0, "total": 0, "fase": "",
+                               "ultimas": [], "ok": None, "inicio": time.time(), "proc": None, "pausado": False,
+                               "pausa_desde": None, "pausa_total": 0.0}
+        outra = job(str(d / "outra"), ["x", "--grupos", "aves"])
+        gr = lambda c: c[c.index("--grupos") + 1].split(",")
+        pede = lambda gs, **k: app.identificar({"caminho": pasta, "grupos": gs, **k})
+
+        # a) pasta nova: 1º só pessoas (completa), depois espécies = um pedido completo com tudo
+        (area / "resultados.json").unlink()
+        app.job = dict(outra)
+        assert pede(["pessoas"])["ok"] and pede(["aves", "mamiferos"]).get("juntou")
+        assert len(app.fila) == 1 and "--acrescentar" not in app.fila[0]["cmd"]
+        assert set(gr(app.fila[0]["cmd"])) == {"pessoas", "aves", "mamiferos"}, app.fila[0]["cmd"]
+
+        # b) pasta já identificada: acréscimo de pessoas na fila + identificação de espécies = completa
+        (area / "resultados.json").write_text(res, encoding="utf-8")
+        app.fila = []
+        assert pede(["pessoas"], acrescentar=True)["ok"] and "--acrescentar" in app.fila[0]["cmd"]
+        assert pede(["aves"]).get("juntou")
+        assert len(app.fila) == 1 and "--acrescentar" not in app.fila[0]["cmd"] and set(gr(app.fila[0]["cmd"])) == {"pessoas", "aves"}
+
+        # c) rodando um acréscimo de pessoas nesta pasta + identificação de espécies = completa depois, com as duas
+        app.fila = []
+        app.job = job(pasta, ["x", "--grupos", "pessoas", "--acrescentar"])
+        assert pede(["aves"]).get("juntou")
+        assert "--acrescentar" not in app.fila[0]["cmd"] and set(gr(app.fila[0]["cmd"])) == {"pessoas", "aves"}
+
+        # d) rodando a completa com aves + acréscimo de pessoas = só pessoas depois, como acréscimo
+        app.fila = []
+        app.job = job(pasta, ["x", "--grupos", "aves"])
+        assert pede(["pessoas"], acrescentar=True).get("juntou")
+        assert "--acrescentar" in app.fila[0]["cmd"] and gr(app.fila[0]["cmd"]) == ["pessoas"]
+        assert not pede(["aves"])["ok"], "o mesmo pedido que está rodando é recusado"
+
+        # e) rodando a 1ª identificação só com pessoas (completa, sem aves) + espécies = completa depois
+        app.fila = []
+        app.job = job(pasta, ["x", "--grupos", "pessoas"])
+        assert pede(["aves"]).get("juntou")
+        assert "--acrescentar" not in app.fila[0]["cmd"] and set(gr(app.fila[0]["cmd"])) == {"pessoas", "aves"}
+    finally:
+        C.modulos_instalados, C.catalogo.salvar_config = antes
+
+
+@teste
+@com_catalogo_temporario
+def ficha_da_pessoa_sem_nome_repetido_e_conjuge_dos_dois_lados(d):
+    app = catalogo_de_teste(None)
+    (C.catalogo.PASTA_CATALOGO).mkdir(parents=True, exist_ok=True)
+    assert str(d) in str(app._arq_pessoas()), "o teste não pode usar o catálogo de verdade"
+    app.pet_salvar({"nome": "Pipoca", "tutores": "Ana"})
+    app.pessoa_salvar({"nome": "Pedro", "grupos": ["Amigos"]})
+    r = app.pessoa_salvar({"nome": "ana", "conjuge": "pedro"})
+    assert set(r["pessoas"]) == {"Pedro", "ana"}, r["pessoas"]  # "pedro" é o Pedro que já existe
+    assert r["pessoas"]["Pedro"]["conjuge"] == "ana" and r["pessoas"]["ana"]["conjuge"] == "Pedro"
+    r = app.pessoa_salvar({"nome": "Ana", "conjuge": "Pedro", "pai": "José"})
+    assert list(r["pessoas"]) == ["Pedro", "Ana"], r["pessoas"]  # outra maiúscula = a mesma ficha, no mesmo lugar
+    r = app.pessoa_salvar({"nome": "Ana", "conjuge": "Carlos"})  # trocou o cônjuge: sai do outro lado
+    assert "conjuge" not in r["pessoas"]["Pedro"] and r["pessoas"]["Carlos"]["conjuge"] == "Ana"
+    assert r["pessoas"]["Pedro"]["grupos"] == ["Amigos"] and "Pipoca" in r["pets"], "perdeu dados da ficha"
+    assert not app.pessoa_salvar({"nome": "Ana", "pai": "ana"})["ok"]
+    r = app.grupo_excluir({"grupo": "Amigos"})
+    assert "Amigos" not in r["grupos"] and "grupos" not in r["pessoas"].get("Pedro", {})
+
+
+@teste
+@com_catalogo_temporario
+def pet_e_pessoa_renomeados_nas_fotos_e_nas_tags(d):
+    p = pasta_de_teste(d, ["a.CR3", "b.CR3"])
+    ca, cb = list(p.por_caminho)
+    p.decisoes[ca] = dict(JOAO)
+    p.decisoes[cb] = {"status": "confirmada", "nome": "Ana", "cientifico": "Ana", "grupo": "pessoas"}
+    assert p.dar_nome_pet("a.CR3", "1", "  Pipoca  ") == ca and p.decisoes[ca]["pet"] == "Pipoca"
+    assert {"Pets", "Pets|Pipoca"} <= set(p._tags(p.decisoes[ca], ca))
+    try:
+        p.dar_nome_pet("b.CR3", "1", "Rex")
+        raise AssertionError("pessoa não pode ter nome de pet")
+    except ValueError:
+        pass
+    p.gravadas[ca] = {"tags": p._tags(p.decisoes[ca], ca)}
+    assert p.renomear_pet("pipoca", "Pipoca Doce") == [ca]
+    assert p._so_pessoas_mudou(ca, p._tags(p.decisoes[ca], ca)), "só o nome do pet mudou: grava de novo"
+    assert {"Pessoas", "Pessoas|Ana"} <= set(p._tags(p.decisoes[cb], cb))
+    assert p.fotos_da_pessoa("ANA") == [cb] and p.renomear_pessoa("ana", "Ana Maria") == [cb]
+    q = C.Pasta(p.pasta, TAX)  # salvo no disco
+    assert q.decisoes[cb]["nome"] == "Ana Maria" and q.decisoes[ca]["pet"] == "Pipoca Doce"
+    p.dar_nome_pet("a.CR3", "1", "")
+    assert "pet" not in p.decisoes[ca] and not any(t.startswith("Pets") for t in p._tags(p.decisoes[ca], ca))
+    assert C._sobreposicao([0, 0, 1, 1], [0.5, 0.5, 0.7, 0.7]) == 1.0 and C._sobreposicao([0, 0, 0.1, 0.1], [0.5, 0.5, 1, 1]) == 0.0
+
+
+@teste
+def pessoas_confirmadas_contam_as_feitas_a_mao_e_nao_as_apagadas(d):
+    """Contagem das pessoas (lista "Nome da pessoa", memória dos rostos): como a tela vê as marcações."""
+    import rostos
+
+    area = d / "area"
+    area.mkdir()
+    pes = lambda n: {"status": "confirmada", "nome": n, "cientifico": n, "grupo": "pessoas"}
+    w = lambda n, x: (area / n).write_text(json.dumps(x), encoding="utf-8")
+    w("resultados.json", {"fotos": [
+        {"caminho": "a", "aves": [{"caixa": [0, 0, 1, 1], "grupo": "pessoas"}, {"caixa": [0, 0, 1, 1], "grupo": "pessoas"}]},
+        {"caminho": "b", "aves": [{"caixa": None}]}]})
+    w("aves_apagadas.json", {"a": ["1"]})  # a 1ª sumiu: a 2ª passa a ser a principal
+    w("confirmacoes.json", {"a": pes("Ana"), "b": pes("Bia")})
+    w("aves_extras.json", {"a": {"m1": pes("Caio")}})
+    w("aves_manuais.json", {"a": [{"id": "m1", "caixa": [0, 0, 1, 1], "grupo": "pessoas"}],
+                            "b": [{"id": "m1", "caixa": [0, 0, 1, 1], "grupo": "pessoas"}]})
+    r = sorted((c, k, x["nome"]) for c, k, x in rostos.confirmadas_da_area(area))
+    assert r == [("a", "2", "Ana"), ("a", "m1", "Caio"), ("b", "m1", "Bia")], r
+
+
 def main():
     print("Bem-te-vi: testes rápidos")
     res = rodar()
