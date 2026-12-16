@@ -31,6 +31,9 @@ LADO = 1600           # a foto é reduzida a este tamanho para achar os rostos (
 CONF_MIN = 0.6        # certeza mínima do YuNet para contar como rosto
 CONF_SOZINHO = 0.85   # sem uma pessoa em volta, só rosto com esta certeza (medido: 28 de 28 falsos saem, 126 de 126 certos ficam)
 LADO_MIN = 24         # rosto menor que isto (em px, na foto reduzida) fica de fora
+ROSTO_MIN_CORPO = 0.06  # rosto menor que 6% do lado da pessoa em volta é desenho na roupa (medido: rostos de verdade >= 0,10; robô da roupa 0,02)
+CORPO_CONF = 0.5     # pessoa sem rosto visível (bebê de lado, de costas) vira marcação do corpo com esta certeza
+CORPO_AREA = 0.05    # ... e ocupando ao menos 5% da foto (gente pequena ao fundo não vira marcação)
 MAXIMO = 30           # rostos por foto, no máximo
 SEMELHANCA_MIN = 0.45  # abaixo disso o nome não é sugerido (teste: 140 sugeridos, 130 certos)
 MARGEM = 0.35         # folga em volta do rosto no recorte mostrado na tela
@@ -62,6 +65,15 @@ def _dentro(a, b) -> float:
     """Parte da caixa `a` que está dentro da `b` (0 a 1)."""
     i = max(0, min(a[2], b[2]) - max(a[0], b[0])) * max(0, min(a[3], b[3]) - max(a[1], b[1]))
     return i / max((a[2] - a[0]) * (a[3] - a[1]), 1)
+
+
+def _desenho(caixa, ps) -> bool:
+    """Rosto dentro de uma pessoa, mas pequeno demais para ela: figura na roupa, estampa."""
+    dentro = [p for p in ps if _dentro(caixa, p) > 0.5]
+    if not dentro:
+        return False
+    lado = max(caixa[2] - caixa[0], caixa[3] - caixa[1])
+    return all(lado < ROSTO_MIN_CORPO * max(p[2] - p[0], p[3] - p[1]) for p in dentro)
 
 
 class Rostos:
@@ -105,8 +117,28 @@ class Rostos:
 
             ps = deteccao.pessoas(detector(), img)
             out = [r for r in out if r["conf"] >= CONF_SOZINHO or any(_dentro(r["caixa"], p) > 0.5 for p in ps)]
+            out = [r for r in out if not _desenho(r["caixa"], ps)]
         out.sort(key=lambda r: -(r["caixa"][2] - r["caixa"][0]) * (r["caixa"][3] - r["caixa"][1]))
         return out[:MAXIMO]
+
+    @staticmethod
+    def corpos(img, rostos_achados: list, detector) -> list[dict]:
+        """Pessoas que o YOLO vê com certeza, grandes na foto, e sem nenhum rosto achado dentro (bebê de lado,
+        pessoa de costas): [{caixa (px), conf}], viram marcação de pessoa sem vetor de rosto."""
+        import deteccao
+
+        ps = sorted(deteccao.pessoas(detector(), img), key=lambda p: -(p[2] - p[0]) * (p[3] - p[1]))
+        tot = img.width * img.height
+        out = []
+        for p in ps:
+            if len(p) < 5 or p[4] < CORPO_CONF or (p[2] - p[0]) * (p[3] - p[1]) < CORPO_AREA * tot:
+                continue
+            if any(_dentro(r["caixa"], p) > 0.5 for r in rostos_achados):
+                continue
+            if any(_dentro(p, o["caixa"]) > 0.7 or _dentro(o["caixa"], p) > 0.7 for o in out):
+                continue
+            out.append({"caixa": tuple(int(v) for v in p[:4]), "conf": round(float(p[4]), 3)})
+        return out[:5]
 
     @staticmethod
     def recorte(img, caixa):

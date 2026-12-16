@@ -4821,7 +4821,7 @@ function desenharSugestoes() {
   const htmlNiveis = niveis.length ? `<div class="niveis">${niveis.map(([n, x]) =>
     `<button type="button" class="chip nv${escolha && escolha.nivel === n && escolha.cientifico === x.cientifico ? ' sel' : ''}" data-nv="${n}" title="Sem certeza da espécie: confirmar só até ${NIVEL_TAX[n].toLowerCase()} (${esc(x.cientifico)})">${NIVEL_TAX[n]}: <i>${esc(x.cientifico)}</i></button>`).join('')}</div>` : '';
   const html = semDeteccao(E.fotos[atual]) && modo === 'uma' && !outraAve() ? ''
-    : (especies || (marcaPessoa() ? '<div class="sub">Rosto ainda sem nome: digite o nome em “Nome da pessoa” (tecla 4).</div>'
+    : (especies || (marcaPessoa() ? '<div class="sub">Pessoa ainda sem nome: digite o nome em “Nome da pessoa” (tecla 4).</div>'
       : '<div class="sub">Sem sugestões. Digite o nome em “Outra espécie”.</div>'))
       + (temAlvo && htmlNiveis ? htmlNiveis : '<div class="niveis"></div>');
   $('sugestoes').innerHTML = html;

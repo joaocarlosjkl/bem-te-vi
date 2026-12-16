@@ -84,11 +84,12 @@ def guardar_pessoas(img, caixas: list) -> None:
 
 
 def pessoas(detector, img) -> list:
-    """Caixas (px da foto) das pessoas vistas pelo YOLO: as guardadas na passada das aves, ou uma passada agora."""
+    """Caixas [x1, y1, x2, y2, confiança] (px da foto) das pessoas vistas pelo YOLO: as guardadas na passada das aves, ou uma passada agora."""
     g = _guarda(img)
     if "pessoas" not in g:
         menor = reduzida(img)
         esc = img.width / menor.width
         r = detector.predict(menor, classes=[PESSOA], conf=CONF_PESSOA, imgsz=640, verbose=False)[0]
-        g["pessoas"] = [[v * esc for v in cx] for cx in r.boxes.xyxy.tolist()] if r.boxes is not None else []
+        g["pessoas"] = [[v * esc for v in cx] + [cf] for cx, cf in zip(r.boxes.xyxy.tolist(), r.boxes.conf.tolist())
+                        ] if r.boxes is not None else []
     return g["pessoas"]

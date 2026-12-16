@@ -116,7 +116,7 @@ def detectar(detector, img: Image.Image, conf_min: float) -> list[tuple[list, fl
         achadas = [([v * esc for v in cx], cf, int(k)) for cx, cf, k in
                    zip(res.boxes.xyxy.tolist(), res.boxes.conf.tolist(), res.boxes.cls.tolist())] if res.boxes is not None else []
         if tam == 640:  # as pessoas servem para conferir os rostos (rostos.py)
-            deteccao.guardar_pessoas(img, [cx for cx, cf, k in achadas
+            deteccao.guardar_pessoas(img, [cx + [cf] for cx, cf, k in achadas
                                            if k == deteccao.PESSOA and cf >= deteccao.CONF_PESSOA])
         return [(cx, cf) for cx, cf, k in achadas if k == COCO_BIRD]
 
@@ -909,7 +909,8 @@ def main(argv=None, checar=None):
             fortes = [c for c in calc if not c[4]]
             # Rostos: entram depois dos seres vivos, como marcações do grupo "pessoas"
             achados_rostos = achar_rostos.achar(img, yolo_aves) if achar_rostos else []
-            if achados_rostos:  # com rosto, a "foto inteira sem quadrado" não fica
+            corpos = achar_rostos.corpos(img, achados_rostos, yolo_aves) if achar_rostos else []
+            if achados_rostos or corpos:  # com pessoa, a "foto inteira sem quadrado" não fica
                 fortes = [c for c in fortes if c[0]["caixa"] is not None]
             elif not fortes:  # tudo fraco: sem marcação (a 1ª fica, sem quadrado, como "nenhuma ave")
                 if calc:
@@ -926,6 +927,10 @@ def main(argv=None, checar=None):
                 fortes.append(({"rec": rostos.Rostos.recorte(img, r["caixa"]), "conf": r["conf"], "caixa": r["caixa"],
                                 "vetor": None, "vetor_rosto": r["vetor"]}, vazio, sug,
                                {"grupo": "pessoas", "lista": None, "alerta_fora": None}, False))
+            for r in corpos:  # pessoa sem rosto visível: marcação do corpo, sem sugestão de nome
+                fortes.append(({"rec": rostos.Rostos.recorte(img, r["caixa"]), "conf": r["conf"], "caixa": r["caixa"],
+                                "vetor": None}, vazio, [],
+                               {"grupo": "pessoas", "corpo": True, "lista": None, "alerta_fora": None}, False))
             for k, (m, s_k, top_k, extra, _) in enumerate(fortes, 1):
                 if m.get("vetor_rosto"):
                     vetores_rostos.setdefault(caminho_foto, {})[str(k)] = m["vetor_rosto"]
@@ -1278,10 +1283,14 @@ def acrescentar_grupos(args, checar_pausa):
                 if (top and top[0]["grupo"] in novos and top[0].get("score", 0) >= minimo
                         and not (certas and sobra_perto_da_ave(m, top, {"area": max(certas)}))):
                     novas.append((m["rec"].copy(), m["conf"], cx, rot, top, dict(geral.ultimo)))
-            for r in (achar_rostos.achar(img, yolo_aves) if achar_rostos else []):
+            achados_rostos = achar_rostos.achar(img, yolo_aves) if achar_rostos else []
+            for r in achados_rostos:
                 top = memoria_rostos.sugerir(r["vetor"], args.top, ignorar=f["caminho"])
                 novas.append((rostos.Rostos.recorte(img, r["caixa"]), r["conf"], r["caixa"], None, top,
                               {"lista": None, "alerta_fora": None, "grupo": "pessoas", "vetor_rosto": r["vetor"]}))
+            for r in (achar_rostos.corpos(img, achados_rostos, yolo_aves) if achar_rostos else []):
+                novas.append((rostos.Rostos.recorte(img, r["caixa"]), r["conf"], r["caixa"], None, [],
+                              {"lista": None, "alerta_fora": None, "grupo": "pessoas", "corpo": True}))
             if not novas:
                 if not f.get("coisas"):
                     print(f"[{n}/{len(fotos)}] {f['arquivo']}: nada novo {time.time() - t0:.1f}s")
@@ -1297,7 +1306,8 @@ def acrescentar_grupos(args, checar_pausa):
                 if v_rosto:
                     vetores_rostos.setdefault(f["caminho"], {})[str(k)] = v_rosto
                 base.append({"caixa": caixa, "recorte": f"recortes/{nome}", "conf": cf, **ult, "sugestoes": top,
-                             "grupo": "pessoas" if v_rosto else top[0]["grupo"], "detector": rot})
+                             "grupo": "pessoas" if v_rosto or ult.get("grupo") == "pessoas" else top[0]["grupo"],
+                             "detector": rot})
             f["aves"] = base
             if vazia:  # os campos de cima repetem a 1ª marcação
                 f.update(caixa=base[0]["caixa"], recorte=base[0]["recorte"], conf_deteccao=base[0]["conf"],
