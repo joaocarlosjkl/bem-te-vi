@@ -1172,6 +1172,9 @@ def salvar_vetores_extras(saida: Path, novos: dict, trocar: list | None = None, 
         tmp.replace(arq)
 
 
+ARQ_APAGAR = "apagar_marcacoes.json"  # marcações refeitas (--refazer-grupos) que o programa vai apagar
+
+
 def salvar_vetores_rostos(saida: Path, novos: dict, trocar: list | None = None, tudo: bool = False):
     """Vetores dos rostos em <área da pasta>/rostos.json (dado pessoal: só no catálogo, nunca no .xmp).
     `tudo`: a pasta foi identificada de novo (troca o arquivo); `trocar`: só estas fotos mudaram."""
@@ -1240,24 +1243,20 @@ def acrescentar_grupos(args, checar_pausa):
     so = {x.lower() for x in args.so or []}
     fotos = [f for f in res["fotos"] if "erro" not in f and Path(f["caminho"]).is_file()
              and (not so or f["arquivo"].lower() in so)]
-    trocadas = []
+    apagar = {}  # {caminho: [números das marcações antigas que saem]}: aplicado pelo programa (Pasta)
     for n, f in enumerate(fotos, 1):
         checar_pausa()
         t0 = time.time()
         try:
             img = abrir_imagem(Path(f["caminho"]))
             aves = f.get("aves") or []
-            if refazer and any(a.get("grupo") in tirar for a in aves):  # as marcações antigas desses grupos saem
-                trocadas.append(f["caminho"])
-                aves = [a for a in aves if a.get("grupo") not in tirar] or [
-                    {"caixa": None, "recorte": f.get("recorte"), "conf": None, "lista": None, "alerta_fora": None,
-                     "sugestoes": []}]
-                f["aves"] = aves
-                f.update(caixa=aves[0]["caixa"], recorte=aves[0]["recorte"], conf_deteccao=aves[0]["conf"],
-                         sugestoes=aves[0]["sugestoes"], alerta_fora=aves[0].get("alerta_fora"), lista=aves[0].get("lista"))
+            sair = [str(i + 1) for i, a in enumerate(aves) if refazer and a.get("grupo") in tirar and a.get("caixa")]
+            if sair:  # as marcações antigas desses grupos saem da tela: ficam APAGADAS no lugar delas (como o
+                # "Apagar marcação"), para as outras não mudarem de número; as decisões seguem o número de cada uma
+                apagar[f["caminho"]] = sair
             vazia = len(aves) == 1 and not aves[0].get("caixa")  # nenhuma marcação: a "ave" era a foto inteira
             existentes = [[c[0] * img.width, c[1] * img.height, c[2] * img.width, c[3] * img.height]
-                          for c in (a.get("caixa") for a in aves) if c]
+                          for i, c in enumerate(a.get("caixa") for a in aves) if c and str(i + 1) not in sair]
             achados = detectar_outros(detector, img, ids, existentes, min(args.conf_ave, 0.25)) if geral else []
             if novos_coisas:  # objetos e cena: campo "coisas" da foto (troca o que havia), sem cair nas marcações
                 f["coisas"] = coisas.registros(coisas.marcacoes(detector, img, novos_coisas, existentes, args.top),
@@ -1319,8 +1318,14 @@ def acrescentar_grupos(args, checar_pausa):
     if not args.so:  # só algumas fotos: a pasta não passa a contar como feita nesses grupos
         res["grupos"] = sorted(ja) + [g for g in novos + (["pessoas"] if com_pessoas else []) if g not in ja]
     res["gerado_em"] = datetime.now().isoformat(timespec="seconds")  # imagens novas na tela
+    if apagar:  # antes do resultados.json: os números valem tanto no antigo quanto no novo
+        arq_ap = args.saida / ARQ_APAGAR
+        junto = json.loads(arq_ap.read_text(encoding="utf-8")) if arq_ap.exists() else {}
+        for c, ids in apagar.items():
+            junto[c] = list(dict.fromkeys((junto.get(c) or []) + ids))
+        arq_ap.write_text(json.dumps(junto, ensure_ascii=False), encoding="utf-8")
     arq.write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
-    salvar_vetores_rostos(args.saida, vetores_rostos, trocar=trocadas)
+    salvar_vetores_rostos(args.saida, vetores_rostos)
     print("")
     print(f"Pronto: {len(fotos)} fotos.")
 

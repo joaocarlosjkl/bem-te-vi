@@ -729,6 +729,7 @@ class Pasta:
         self.coisas_sem_marcacao()  # antes do tirar(): grava o resultados.json inteiro
         self.tirar(catalogo.fotos_fora(self.saida))
         self.ignoradas_sem_marcacao()
+        self.apagar_refeitas()
         self.prioridade = set()
         local = (self.resultados or {}).get("local")
         try:
@@ -827,6 +828,22 @@ class Pasta:
                 salvar_json(self.arq_extras, self.extras)
             if mudou_ap:
                 salvar_json(self.arq_apagadas, self.apagadas)
+
+    def apagar_refeitas(self):
+        """Grupos identificados de novo (identificar.py --refazer-grupos): as marcações antigas deles saem como
+        no "Apagar marcação" (cada uma no seu número; as outras marcações e as decisões delas não mudam)."""
+        arq = self.saida / "apagar_marcacoes.json"
+        if not self.resultados or not arq.exists():
+            return
+        for c, ids in ler_json(arq, {}).items():
+            f = self.por_caminho.get(c)
+            if not f:
+                continue
+            n = len(f.get("aves") or [])
+            for a in ids:
+                if a.isdigit() and int(a) <= n and a not in self.apagadas.get(c, []):
+                    self.ave_manual({"arquivo": f["arquivo"], "apagar": a})
+        arq.unlink(missing_ok=True)
 
     def ignoradas_sem_marcacao(self):
         """Desde a 1.0.1, "Ignorar" tira a marcação (o quadrado some; dá para trazer de volta).
@@ -3560,6 +3577,18 @@ class Catalogo:
         elif not catalogo.fotos_da_pasta(pasta):  # ex.: "Refazer" com as subpastas juntas (⧉) numa pasta só de subpastas
             return {"ok": False, "erro": "Esta pasta não tem fotos soltas: as fotos estão nas subpastas. "
                                          "Abra a subpasta para identificar."}
+        if ja_identificada and not so and not d.get("novas") and not d.get("acrescentar") and grupos:
+            # Identificar de novo uma pasta já identificada com só alguns grupos: os grupos que ela já tinha e
+            # não foram marcados NÃO podem sumir (antes sumiam: sem "Aves" marcado, as aves e os rostos
+            # saíam e as confirmações caíam nas marcações novas).
+            antes = ler_json(catalogo.pasta_dados(pasta) / "resultados.json", {}).get("grupos") or ["aves"]
+            fora = [g for g in antes if g not in grupos]
+            if fora and "aves" not in grupos:  # refaz só os marcados; o resto fica como está
+                d = dict(d, acrescentar=True, refazer_grupos=True)
+            elif fora:  # com aves é a identificação completa: os grupos de antes vão junto
+                grupos = grupos + fora
+                i = cmd.index("--grupos")
+                cmd[i + 1] = ",".join(grupos)
         if d.get("acrescentar") and ja_identificada:  # grupo a mais numa pasta já identificada (ou só nestas fotos): o resto fica
             cmd = [x for x in cmd if x != "--sensivel"] + ["--acrescentar"] + (["--refazer-grupos"] if d.get("refazer_grupos") else [])
         if not so and d.get("novas"):  # "Atualizar pasta": só as fotos que entraram depois

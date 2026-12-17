@@ -1456,6 +1456,58 @@ def fila_junta_pedidos_sem_perder_as_aves(d):
 
 @teste
 @com_catalogo_temporario
+def identificar_de_novo_sem_aves_nao_apaga_as_aves(d):
+    """Pasta já identificada (aves, plantas, pessoas), identificada de novo só com plantas: refaz só as
+    plantas; as aves, os rostos e as decisões deles ficam (17/12: as aves sumiam e as confirmações caíam
+    nas plantas). Com aves marcadas e sem pessoas: completa, mas com pessoas junto."""
+    p = pasta_de_teste(d, ["a.CR3"])
+    pasta, area = p.pasta, C.catalogo.pasta_dados(p.pasta)
+    res = json.loads((area / "resultados.json").read_text(encoding="utf-8"))
+    res["grupos"] = ["aves", "plantas", "pessoas"]
+    (area / "resultados.json").write_text(json.dumps(res), encoding="utf-8")
+    antes = C.modulos_instalados, C.catalogo.salvar_config
+    C.modulos_instalados = lambda: {"aves", "plantas", "insetos", "pessoas"}
+    C.catalogo.salvar_config = lambda c: None
+    try:
+        app = catalogo_de_teste(None)
+        app.config, app.fila, app.fins = {}, [], []
+        app.job = {"pasta": str(d / "outra"), "so": None, "rodando": True, "cmd": ["x", "--grupos", "aves"], "feitas": 0,
+                   "total": 0, "fase": "", "ultimas": [], "ok": None, "inicio": time.time(), "proc": None, "pausado": False,
+                   "pausa_desde": None, "pausa_total": 0.0}
+        gr = lambda c: c[c.index("--grupos") + 1].split(",")
+        assert app.identificar({"caminho": pasta, "grupos": ["plantas", "insetos"]})["ok"]
+        c = app.fila[-1]["cmd"]
+        assert "--acrescentar" in c and "--refazer-grupos" in c and set(gr(c)) == {"plantas", "insetos"}, c
+        app.fila = []
+        assert app.identificar({"caminho": pasta, "grupos": ["aves", "plantas"]})["ok"]
+        c = app.fila[-1]["cmd"]
+        assert "--acrescentar" not in c and set(gr(c)) == {"aves", "plantas", "pessoas"}, c
+    finally:
+        C.modulos_instalados, C.catalogo.salvar_config = antes
+
+    # As marcações antigas do grupo refeito saem como "apagadas", no lugar delas: os números não mudam
+    f = res["fotos"][0]
+    cam = f["caminho"]
+    f["aves"] = [{"caixa": [0, 0, 0.9, 0.9], "grupo": "plantas", "sugestoes": []},
+                 {"caixa": [0.1, 0.1, 0.3, 0.3], "sugestoes": []},
+                 {"caixa": [0.5, 0.5, 0.6, 0.6], "grupo": "pessoas", "sugestoes": []},
+                 {"caixa": [0.6, 0.6, 0.8, 0.8], "grupo": "plantas", "sugestoes": []}]
+    (area / "resultados.json").write_text(json.dumps(res), encoding="utf-8")
+    planta = {"status": "confirmada", "cientifico": "Mangifera indica", "nome": "manga", "grupo": "plantas"}
+    pessoa = {"status": "confirmada", "cientifico": "Ana", "nome": "Ana", "grupo": "pessoas"}
+    (area / "confirmacoes.json").write_text(json.dumps({cam: planta}), encoding="utf-8")
+    (area / "aves_extras.json").write_text(json.dumps({cam: {"2": JOAO, "3": pessoa}}), encoding="utf-8")
+    (area / "apagar_marcacoes.json").write_text(json.dumps({cam: ["1"]}), encoding="utf-8")
+    p = C.Pasta(pasta, TAX)
+    assert not (area / "apagar_marcacoes.json").exists()
+    aves = p.aves_da_foto(cam)
+    assert [a["id"] for a in aves] == ["2", "3", "4"], aves
+    assert p.decisoes[cam]["cientifico"] == "Furnarius rufus", "a ave vira a 1ª com a decisão dela"
+    assert p.extras[cam] == {"3": pessoa}, p.extras
+
+
+@teste
+@com_catalogo_temporario
 def ficha_da_pessoa_sem_nome_repetido_e_conjuge_dos_dois_lados(d):
     app = catalogo_de_teste(None)
     (C.catalogo.PASTA_CATALOGO).mkdir(parents=True, exist_ok=True)
