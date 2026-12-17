@@ -39,6 +39,7 @@ Image.MAX_IMAGE_PIXELS = 1_000_000_000
 import atualizar
 import catalogo
 import copia
+import previas_externas
 from taxonomia import NIVEIS_PARCIAIS, Taxonomia, grava_dentro, gravar_xmp
 
 AQUI = Path(__file__).parent
@@ -547,6 +548,13 @@ def arquivos_copiados() -> list[str]:
 
 
 _GRANDES: dict = {}  # últimas imagens grandes (zoom), por caminho + data
+_APP = None  # o Catalogo em uso (a opção das prévias editadas fica na config dele)
+
+
+def editada_da_foto(caminho: str, data: str | None = None):
+    """(índice, dados) da prévia editada em outro programa (opção em ⚙), ou (None, None)."""
+    idx = previas_externas.indice(_APP.config) if _APP else None
+    return idx, previas_externas.achar(idx, caminho, data)
 
 
 _IMG_TRAVA = threading.Lock()
@@ -627,8 +635,9 @@ def jpeg_grande(caminho: str) -> bytes:
     return dados
 
 
-def copiar_como_jpg(caminho: str) -> str:
-    """Grava a foto como JPG numa pasta temporária e põe na área de transferência (como arquivo)."""
+def copiar_como_jpg(caminho: str, versao: str = "", data: str | None = None) -> str:
+    """Grava a foto como JPG numa pasta temporária e põe na área de transferência (como arquivo).
+    versao: "editada" (prévia editada em outro programa), "original", ou "" = a editada se for grande."""
     import tempfile
 
     pasta = Path(tempfile.gettempdir()) / "Bem-te-vi" / "copiadas"
@@ -640,7 +649,11 @@ def copiar_como_jpg(caminho: str) -> str:
         except OSError:
             pass
     destino = pasta / (Path(caminho).stem + ".jpg")
-    destino.write_bytes(jpeg_grande(caminho))
+    idx, x = editada_da_foto(caminho, data) if versao != "original" else (None, None)
+    dados = None
+    if x and (versao == "editada" or x["niveis"][-1] >= previas_externas.GRANDE):
+        dados = previas_externas.imagem(idx, x, 100000)  # a maior que houver
+    destino.write_bytes(dados or jpeg_grande(caminho))
     copiar_arquivos([str(destino)])
     return destino.name
 
@@ -949,6 +962,12 @@ class Pasta:
             f["local_usado"] = dict(lf, tags=tags_local(lf)) if lf else None
             f["local_da_foto"] = bool((self.locais_fotos.get(f["caminho"]) or {}).get("uf"))
             fotos.append(f)
+        idx = previas_externas.indice(_APP.config) if _APP else None  # prévias editadas em outro programa (⚙)
+        if idx:
+            for f in fotos:
+                x = previas_externas.achar(idx, f["caminho"], f.get("data"))
+                if x:
+                    f["ed"] = previas_externas.geometria(x)
         sem_local = sum(1 for f in fotos if not f["local_usado"])
         a_gravar = self._a_gravar()
         # local marcado antes de identificar (ou fotos novas): a tela manda gravar ao abrir
@@ -2226,6 +2245,8 @@ class Catalogo:
         import taxonomia
         taxonomia.ARQ_CACHE_XMP = catalogo.PASTA_CATALOGO / "cache_xmp.json"  # leitura dos .xmp guardada entre aberturas
         self.config = catalogo.ler_config()
+        global _APP
+        _APP = self
         self.tax = Taxonomia()
         self.atual: Pasta | None = None
         self.job = None  # identificação rodando (uma por vez)
@@ -2414,6 +2435,30 @@ class Catalogo:
             p.definir_info(cs, d.get("campos") or {})
         a = self.atual
         return {"ok": True, "pendentes_gravar": a._pendentes() if isinstance(a, Visao) else len(a._a_gravar())}
+
+    def previas_editadas(self, d: dict) -> dict:
+        """⚙ → Fotos: usar as prévias editadas de outro programa de fotos (escolher o catálogo dele)."""
+        op = dict(self.config.get("previas_externas") or {})
+        if d.get("escolher"):
+            arq = catalogo.escolher_arquivo_windows("Bem-te-vi: escolha o catálogo do outro programa",
+                                                    [("Catálogo", "*.lrcat")])
+            if not arq:
+                return {"ok": False, "cancelado": True}
+            erro = previas_externas.valido(arq)
+            if erro:
+                return {"ok": False, "erro": erro}
+            op.update(catalogo=arq, ligado=True)
+        if "ligado" in d:
+            op["ligado"] = bool(d["ligado"]) and bool(op.get("catalogo"))
+        if d.get("escolher") or "ligado" in d:
+            self.config["previas_externas"] = op
+            with TRAVA:
+                catalogo.salvar_config(self.config)
+        arq = op.get("catalogo") or ""
+        erro = previas_externas.valido(arq) if arq else None
+        idx = previas_externas.indice(self.config, esperar=True) if op.get("ligado") and not erro else None
+        return {"ok": True, "ligado": bool(op.get("ligado")), "catalogo": arq, "erro": erro,
+                "fotos": len(idx["por_caminho"]) if idx else 0}
 
     def info_padrao(self, d: dict) -> dict:
         """Autor e copyright de Configurações (vão nas fotos que ainda não têm, ao gravar)."""
@@ -3961,6 +4006,13 @@ def criar_handler(app: Catalogo):
                 if u.path == "/api/foto_grande":  # zoom: a foto no tamanho cheio
                     dados = jpeg_grande(self._foto_da_tela(q.get("caminho", [""])[0]))
                     return self._resp(200, dados, "image/jpeg", "max-age=3600")
+                if u.path == "/api/editada":  # prévia editada em outro programa (⚙ → Fotos), já em pé
+                    caminho = self._foto_da_tela(q.get("caminho", [""])[0])
+                    idx, x = editada_da_foto(caminho, q.get("data", [""])[0] or None)
+                    dados = previas_externas.imagem(idx, x, int(q.get("t", ["1600"])[0])) if x else None
+                    if not dados:
+                        return self._resp(404, b"{}")
+                    return self._resp(200, dados, "image/jpeg", "max-age=86400")
                 if u.path == "/api/tags_foto":  # painel "Tags desta foto"
                     caminho = q.get("caminho", [""])[0]
                     p = self._pasta()
@@ -4089,6 +4141,7 @@ def criar_handler(app: Catalogo):
                     "/api/info_fotos": lambda: app.info_fotos(d),
                     "/api/info_definir": lambda: app.definir_info(d),
                     "/api/info_padrao": lambda: app.info_padrao(d),
+                    "/api/previas_editadas": lambda: app.previas_editadas(d),
                     "/api/manter_modelos": lambda: app.manter_modelos(d),
                     "/api/separar_midias": lambda: app.separar_midias(d),
                     "/api/explorer": lambda: app.abrir_explorer(d),
@@ -4113,7 +4166,7 @@ def criar_handler(app: Catalogo):
                     "/api/colar": lambda: app.colar(d),
                     "/api/mudar_pasta": lambda: app.mudar_pasta(d),
                     "/api/copiar_foto": lambda: self._copiar_foto(self._foto_da_tela(d.get("caminho") or "")),
-                    "/api/copiar_jpg": lambda: {"ok": True, "copiados": [copiar_como_jpg(self._foto_da_tela(d.get("caminho") or ""))]},
+                    "/api/copiar_jpg": lambda: {"ok": True, "copiados": [copiar_como_jpg(self._foto_da_tela(d.get("caminho") or ""), d.get("versao") or "", d.get("data"))]},
                     "/api/foto_no_explorer": lambda: (mostrar_no_explorer(self._foto_da_tela(d.get("caminho") or "")),
                                                       {"ok": True})[1],
                 }

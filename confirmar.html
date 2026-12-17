@@ -336,6 +336,9 @@ main{display:flex;flex-wrap:wrap;gap:24px;padding:24px;flex:1}
 .sem-quadros #caixas{display:none}
 #previaGrande{position:absolute;max-width:none;max-height:none;pointer-events:none;transform-origin:0 0}
 #previa{transform-origin:0 0}
+/* Prévia editada em outro programa (⚙ → Fotos): por cima da original, no mesmo lugar; fora do corte fica escuro */
+#edCaixa{position:absolute;overflow:hidden;pointer-events:none;transform-origin:0 0}
+#previaEd{position:absolute;max-width:none;max-height:none;box-shadow:0 0 0 9999px rgba(8,9,10,.92)}
 .quadro.com-zoom{cursor:grab}
 .quadro.com-zoom.arrastando{cursor:grabbing}
 .zoom-nivel{position:absolute;bottom:10px;left:10px;z-index:4;background:rgba(14,16,17,.6);color:#fff;font-size:12px;padding:3px 8px;border-radius:6px;pointer-events:none}.nav-foto.dir{right:10px}
@@ -561,7 +564,7 @@ footer{border-top:1px solid var(--borda);padding:12px 24px;display:flex;gap:3px;
 .vtile .leg{padding:5px 7px 6px;font-size:11px;color:var(--sub);display:flex;flex-direction:column;gap:1px;min-width:0}
 .vtile .leg b{color:var(--txt);font-weight:500;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .quadro video.vmisto{display:block;width:100%;max-height:calc(100vh - 260px);min-height:300px;background:#000}
-main.com-video #previa,main.com-video #caixas,main.com-video aside,main.com-video .abrir-painel{display:none !important}
+main.com-video #previa,main.com-video #edCaixa,main.com-video #caixas,main.com-video aside,main.com-video .abrir-painel{display:none !important}
 dialog{background:var(--card);color:var(--txt);border:1px solid var(--borda2);border-radius:12px;max-width:520px;width:calc(100% - 32px);padding:22px}
 dialog::backdrop{background:rgba(0,0,0,.6)}
 dialog h2{margin:0 0 12px;font-size:17px}
@@ -721,6 +724,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <div class="quadro" id="quadro">
         <img id="previa" alt="Foto">
         <img id="previaGrande" alt="" hidden>
+        <div id="edCaixa" hidden><img id="previaEd" alt=""></div>
         <div id="caixas"></div>
         <div class="nome-rosto" id="nomeRosto" hidden><input type="text" id="nomeRostoIn" autocomplete="off" placeholder="Nome da pessoa"><div class="lista-busca" id="nomeRostoSug" hidden></div></div>
         <button type="button" class="bt-quadros" id="btQuadros" title="Esconder as marcações (H)" hidden>▢</button>
@@ -884,6 +888,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
   <div id="menuRedes"></div>
   <button type="button" data-acao="copiar" id="menuCopiar">📋 Copiar a foto (arquivo original)</button>
   <button type="button" data-acao="copiar_jpg" id="menuCopiarJpg">🖼 Copiar como JPG</button>
+  <button type="button" data-acao="copiar_jpg" data-versao="original" id="menuCopiarJpgOrig" hidden>🖼 Copiar como JPG (original)</button>
   <button type="button" data-acao="explorer">📂 Abrir no Explorer</button>
   <hr class="sep-menu">
   <button type="button" data-acao="restaurar_foto" id="menuRestFoto" hidden>↩ Restaurar (volta para a pasta de cima)</button>
@@ -999,6 +1004,13 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     </div>
     <div class="cfg-opcoes"><label><input type="checkbox" id="cfgAutorLigado"> Gravar nas fotos que ainda não têm autor</label></div>
     <div class="ajuda" style="margin-top:6px">Vai junto quando a foto é gravada. Foto com autor (de outra pessoa) fica como está; para mudar uma foto, use a aba 📝 Metadados, à direita.</div>
+  </div>
+  <div class="cfg-grupo">
+    <b>Fotos editadas</b>
+    <div class="cfg-opcoes"><label><input type="checkbox" id="cfgEdit"> Usar as prévias editadas de outro programa de fotos</label></div>
+    <div class="ajuda" id="cfgEditInfo" style="margin-top:6px"></div>
+    <div style="margin-top:6px"><button type="button" class="bt" id="cfgEditEscolher">Escolher o catálogo…</button></div>
+    <div class="ajuda" style="margin-top:6px">Só para ver: a foto aparece com as edições feitas no outro programa, quando ele tem a prévia em dia. A identificação continua usando a original. Nada é alterado no outro programa.</div>
   </div>
   <div class="cfg-grupo">
     <b>Ao deletar fotos</b>
@@ -1133,6 +1145,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <li>Zoom: roda do mouse; arraste para mover, duplo clique volta.</li>
       <li><b>▢</b> (ou <kbd>H</kbd>) esconde as marcações da foto. A cor dele é a da bolinha da foto.</li>
       <li>Botão direito na foto: copiar o original ou como JPG.</li>
+      <li>Foto editada em outro programa de fotos: em <b>⚙ Configurações → Fotos</b>, escolha o catálogo dele para ver a foto com as edições (a parte cortada fica escura). "Copiar como JPG" leva a editada.</li>
       <li><b>🏷 Tags desta foto</b>, à direita: o que está gravado nela.</li>
       <li>Na grade: <kbd>Ctrl</kbd> ou <kbd>Shift</kbd> + clique seleciona várias.</li></ul></section>
     <section><h3>Deletar fotos</h3><ul>
@@ -4251,7 +4264,11 @@ function abrirMenuFoto(e, ave) {
   $('menuRestaurar').textContent = `↩ Trazer de volta ${f.apagadas > 1 ? `as ${f.apagadas} marcações apagadas` : 'a marcação apagada'}`;
   const ehJpg = /\.jpe?g$/i.test(f.arquivo || '');
   $('menuCopiar').textContent = ehJpg ? '📋 Copiar a foto' : '📋 Copiar a foto (arquivo original)';
-  $('menuCopiarJpg').hidden = ehJpg;  // JPG: a cópia já é o JPG
+  // Com a prévia editada (⚙ → Fotos): a editada (grande ou "menor") e a original
+  $('menuCopiarJpg').hidden = ehJpg && !f.ed;  // JPG sem editada: a cópia já é o JPG
+  $('menuCopiarJpg').dataset.versao = f.ed ? 'editada' : '';
+  $('menuCopiarJpg').textContent = !f.ed ? '🖼 Copiar como JPG' : f.ed.max >= 1500 ? '🖼 Copiar como JPG (editada)' : '🖼 Copiar como JPG (editada, menor)';
+  $('menuCopiarJpgOrig').hidden = !f.ed || ehJpg;
   $('menuRedes').innerHTML = botoesRedes(1);
   $('menuRestFoto').hidden = !naDescartadas(f.caminho || '');
   $('menuMarca').hidden = !aveMenu && !qPesq;  // nada da marcação: sem o bloco (nem a linha)
@@ -4304,7 +4321,7 @@ async function acaoMenuFoto(b) {
   if (b.dataset.acao === 'rede') { return prepararRede(b.dataset.rede, [E.fotos[atual]]); }
   if (b.dataset.acao === 'copiar_jpg') {
     msg('Preparando o JPG…');
-    const r = await api('/api/copiar_jpg', { caminho: E.fotos[atual].caminho });
+    const r = await api('/api/copiar_jpg', { caminho: E.fotos[atual].caminho, versao: b.dataset.versao || '', data: E.fotos[atual].data || '' });
     if (!r.ok) { return msg(r.erro || 'Erro', 'erro'); }
     msg(`Copiada como JPG (${r.copiados[0]}). Cole com Ctrl+V numa pasta, e-mail ou mensagem.`, 'ok');
     return;
@@ -4797,6 +4814,26 @@ function posGrande() {
   const im = $('previa'), g = $('previaGrande');
   Object.assign(g.style, { left: im.offsetLeft + 'px', top: im.offsetTop + 'px', width: im.offsetWidth + 'px', height: im.offsetHeight + 'px',
     transform: im.style.transform });
+  posEd();
+}
+/* Prévia editada (⚙ → Fotos): mesma moldura da original (as marcações não mudam de lugar); a parte
+   cortada no outro programa fica escura. Com zoom, pede a maior que houver. */
+const edSrc = (f, t) => '/api/editada?caminho=' + encodeURIComponent(f.caminho) + '&data=' + encodeURIComponent(f.data || '') + '&v=' + f.ed.v + '&t=' + t;
+function posEd() {
+  const c = $('edCaixa'), g = $('previaEd'), im = $('previa'), f = E && E.fotos && E.fotos[atual], e = f && f.ed;
+  const ok = e && modo === 'uma' && vidAtual == null && im.naturalWidth && zFoto === f.caminho
+    && Math.abs(im.naturalWidth / im.naturalHeight - e.ar) < 0.03;
+  if (!ok) { c.hidden = true; g.dataset.c = ''; return; }
+  const W = im.offsetWidth, H = im.offsetHeight, w = e.w * W, h = e.h * W;
+  Object.assign(c.style, { left: im.offsetLeft + 'px', top: im.offsetTop + 'px', width: W + 'px', height: H + 'px', transform: im.style.transform });
+  Object.assign(g.style, { width: w + 'px', height: h + 'px', left: (e.x * W - w / 2) + 'px', top: (e.y * H - h / 2) + 'px', transform: `rotate(${e.a}deg)` });
+  const src = edSrc(f, zoom >= 1.5 ? e.max : 1600);
+  if (g.dataset.src === src) return;
+  if (g.dataset.c !== f.caminho) c.hidden = true;  // outra foto: só aparece quando carregar
+  g.dataset.src = src; g.dataset.c = f.caminho;
+  g.onload = () => { if (g.dataset.src === src) c.hidden = false; };
+  g.onerror = () => { if (g.dataset.src === src) c.hidden = true; };
+  g.src = src;
 }
 function aplicarZoom() {
   const im = $('previa');
@@ -5439,7 +5476,7 @@ function rotuloTile(f) {
 function tile(i, pilha) {  // pilha: "a-z" = primeira e última foto da sequência empilhada nesta miniatura
   const f = E.fotos[i], n = pilha ? pilha.split('-').reduce((a, z) => z - a + 1) : 0;
   return `<button type="button" class="tile${pilha ? ' empilhada' : ''}" data-i="${i}" ${pilha ? `data-pilha="${pilha}"` : ''} title="${esc(pilha ? `Pilha de ${n} fotos (clique seleciona todas; duplo clique abre a pilha)` : f.arquivo)}" draggable="true">${pilha ? `<span class="n-pilha" title="Abrir a pilha">▣ ${n}</span>` : ''}
-    <img loading="lazy" src="${esc(img(imgGrade === 'foto' ? f.previa : f.recorte))}" alt="" ${imgGrade === 'foto' ? 'style="object-fit:contain"' : ''}>
+    <img loading="lazy" src="${esc(imgGrade === 'foto' ? (f.ed ? edSrc(f, 512) : img(f.previa)) : img(f.recorte))}" alt="" ${imgGrade === 'foto' ? 'style="object-fit:contain"' : ''}>
     <span class="ponto"></span><span class="marca" title="Marcar / desmarcar (junta com as outras selecionadas)"></span><span class="flag" title="Marcada para conferir" ${f.conferir ? '' : 'hidden'}>🚩</span>
     <span class="ok-t" data-okt="${i}" title="Confirmar a espécie sugerida só nesta foto" ${f.decisao || !sugTile(f) ? 'hidden' : ''}>✓</span>
     <span class="leg"><span class="nm">${rotuloTile(f)}</span>${esc(f.data ? f.data.slice(11, 19) : f.arquivo)}${avesDe(f).length > 1 ? ` · <b style="color:var(--txt)">${avesDe(f).length} ${soAves(f) ? 'aves' : 'marcações'}</b>` : ''}<span class="st">${estTile(f)}</span></span></button>`;
@@ -5751,6 +5788,7 @@ $('btConfig').onclick = () => {
   api('/api/info_padrao', {}).then(r => { $('cfgAutor').value = r.autor || ''; $('cfgCopy').value = r.copyright || ''; $('cfgAutorLigado').checked = r.ligado !== false; });
   desenharModulos();
   api('/api/manter_modelos', {}).then(desenharManter);
+  api('/api/previas_editadas', {}).then(desenharEdit);
   api('/api/modulo', { acao: 'estado' }).then(st => { desenharModulos(st); if (st.rodando) acompanharModulos(); });
 };
 async function salvarPadraoInfo() {
@@ -5762,6 +5800,27 @@ function desenharManter(r) {
   $('cfgManter').checked = !!r.ligado;
   $('cfgManterInfo').textContent = r.carregado ? 'Agora: carregado na memória.' : '';
 }
+let edCat = '';
+function desenharEdit(r) {
+  if (!r || r.cancelado) return api('/api/previas_editadas', {}).then(desenharEdit);
+  if (!r.ok) { msg(r.erro || 'Erro', 'erro'); return api('/api/previas_editadas', {}).then(desenharEdit); }
+  $('cfgEdit').checked = !!r.ligado;
+  edCat = r.catalogo || '';
+  const nome = r.catalogo ? r.catalogo.split(/[\\/]/).pop() : '';
+  $('cfgEditInfo').textContent = !r.catalogo ? 'Nenhum catálogo escolhido.'
+    : r.erro ? `⚠ ${nome}: ${r.erro}` : `Catálogo: ${nome}` + (r.ligado ? ` · ${r.fotos} fotos editadas com prévia` : '');
+  $('cfgEditEscolher').textContent = r.catalogo ? 'Trocar o catálogo…' : 'Escolher o catálogo…';
+}
+async function mudarEdit(d) {
+  const r = await api('/api/previas_editadas', d);
+  desenharEdit(r);
+  if (r.ok && E && E.pasta) atualizarTela();  // as fotos abertas passam a mostrar (ou não) a editada
+}
+$('cfgEdit').addEventListener('change', e => {
+  if (e.target.checked && !edCat) { e.target.checked = false; return mudarEdit({ escolher: true }); }
+  mudarEdit({ ligado: e.target.checked });
+});
+$('cfgEditEscolher').addEventListener('click', () => mudarEdit({ escolher: true }));
 $('cfgManter').addEventListener('change', e => api('/api/manter_modelos', { ligado: e.target.checked }).then(desenharManter));
 /* ⚙ Módulos: lista com os instalados (✓) e "Adicionar" nos outros (baixa os dados do grupo) */
 let timerMod = null;

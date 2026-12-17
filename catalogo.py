@@ -390,6 +390,16 @@ def escolher_pasta_windows(titulo: str = "Bem-te-vi: escolha uma pasta de fotos"
     return normalizar(escolhida) if escolhida else ""
 
 
+def escolher_arquivo_windows(titulo: str, tipos: list) -> str:
+    """Janela do Windows para escolher um arquivo (tipos = [(nome, "*.ext")]). '' se cancelar."""
+    import json as _json
+    codigo = ("import sys, json, tkinter as tk; from tkinter import filedialog; r = tk.Tk(); r.withdraw(); "
+              "r.attributes('-topmost', True); print(filedialog.askopenfilename(title=sys.argv[1], "
+              "filetypes=[tuple(t) for t in json.loads(sys.argv[2])]) or '')")
+    escolhido = _rodar_janela(codigo, titulo, _json.dumps(tipos))
+    return normalizar(escolhido) if escolhido else ""
+
+
 def escolher_copia_windows() -> str:
     """Janela do Windows para escolher um arquivo de cópia de segurança (.zip). '' se cancelar."""
     codigo = ("import tkinter as tk; from tkinter import filedialog; r = tk.Tk(); r.withdraw(); "

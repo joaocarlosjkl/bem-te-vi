@@ -147,6 +147,11 @@ como estão). Funciona a partir da 0.9.1; antes disso, instale a versão nova po
   (nome repetido ganha `_2`).
 - **🏷 Tags desta foto** (fim do painel da direita): as tags que a foto tem.
 - **Aparência**: escuro, claro ou igual ao Windows (⚙ Configurações).
+- **Fotos editadas em outro programa de fotos** (⚙ Configurações → Fotos, escolha o catálogo `.lrcat` dele): a
+  foto aparece com as edições (cor, corte, endireitar), pela prévia que esse programa guarda, quando ela está em dia.
+  A parte cortada fica escura e as marcações continuam no lugar. "Copiar como JPG" leva a editada (com a prévia
+  pequena, o menu oferece a editada menor ou a original). Só leitura: nada muda no outro programa; a identificação
+  continua usando a original.
 - **Vídeos e áudios**: os vídeos da pasta aparecem entre as fotos, pela hora, e tocam no lugar da
   foto; o selo 🎞 abre todos os vídeos e áudios juntos (um por vez ou grade), tocados dentro do programa.
   "Mover vídeos e áudios para subpastas" (botão direito na pasta) move esses arquivos para as subpastas `Vídeos` e `Áudios`.

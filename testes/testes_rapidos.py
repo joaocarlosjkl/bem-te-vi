@@ -1522,6 +1522,63 @@ def pessoas_confirmadas_contam_as_feitas_a_mao_e_nao_as_apagadas(d):
     assert r == [("a", "2", "Ana"), ("a", "m1", "Caio"), ("b", "m1", "Bia")], r
 
 
+@teste
+@com_catalogo_temporario  # as prévias guardadas vão para o catálogo: nunca o de verdade
+def previas_editadas_de_outro_programa(d):
+    """Prévia editada em outro programa: só leitura do catálogo dele, só editadas e em dia, cópia achada
+    pelo nome + hora, geometria do corte na foto em pé, imagem girada."""
+    import sqlite3
+
+    from PIL import Image
+
+    import previas_externas as PE
+    lrcat = d / "Cat.lrcat"
+    prev = d / "Cat Previews.lrdata"
+    prev.mkdir()
+    c = sqlite3.connect(lrcat)
+    c.executescript("""
+      create table AgLibraryRootFolder(id_local, absolutePath);
+      create table AgLibraryFolder(id_local, rootFolder, pathFromRoot);
+      create table AgLibraryFile(id_local, folder, baseName, extension);
+      create table Adobe_images(id_local, rootFile, captureTime, orientation, fileWidth, fileHeight, masterImage);
+      create table Adobe_imageDevelopSettings(image, croppedWidth, croppedHeight, text, hasDevelopAdjustmentsEx, digest);
+      insert into AgLibraryRootFolder values (1, 'C:/Fotos/');
+      insert into AgLibraryFolder values (1, 1, 'Dia 1/');
+      insert into AgLibraryFile values (1, 1, 'a', 'CR3'), (2, 1, 'b', 'CR3'), (3, 1, 'c', 'CR3'), (4, 1, 'd', 'CR3');
+      insert into Adobe_images values (1, 1, '2026-01-02T10:00:00.12', 'BC', 600, 400, null),
+        (2, 2, '2026-01-02T10:00:01', 'AB', 600, 400, null), (3, 3, '2026-01-02T10:00:02', 'AB', 600, 400, null),
+        (4, 4, '2026-01-02T10:00:03', 'AB', 600, 400, null);
+      insert into Adobe_imageDevelopSettings values
+        (1, 300, 200, 'CropLeft = 0.1, CropTop = 0.2, CropRight = 0.6, CropBottom = 0.7, CropAngle = -2.5,', 1, 'dA'),
+        (2, 600, 400, '', 0, 'dB'),
+        (3, 600, 400, '', 1, 'dC'),
+        (4, 600, 400, '', 1, 'dD');""")
+    c.commit(); c.close()
+    p = sqlite3.connect(prev / "previews.db")
+    p.executescript("""
+      create table ImageCacheEntry(imageId, uuid, digest, orientation);
+      create table PyramidLevel(uuid, digest, level, longDimension);
+      insert into ImageCacheEntry values (1, 'U1', 'dA', 'BC'), (2, 'U2', 'dB', 'AB'), (3, 'U3', 'velho', 'AB'), (4, 'U4', 'dD', 'AB');
+      insert into PyramidLevel values ('U1', 'dA', 1, 320), ('U1', 'dA', 2, 1800), ('U4', 'dD', 1, 640);""")
+    p.commit(); p.close()
+    (prev / "U" / "U1").mkdir(parents=True)
+    Image.new("RGB", (300, 200), (200, 10, 10)).save(prev / "U" / "U1" / "U1-dA_1800", "JPEG")
+    antes = {x.name: x.stat().st_mtime_ns for x in d.rglob("*")}
+    idx = PE.ler_indice(str(lrcat))
+    assert {x.name: x.stat().st_mtime_ns for x in d.rglob("*")} == antes  # nada criado nem mexido lá
+    assert set(idx["por_caminho"]) == {os.path.normcase(os.path.normpath("C:/Fotos/Dia 1/a.CR3")),
+                                        os.path.normcase(os.path.normpath("C:/Fotos/Dia 1/d.CR3"))}  # b sem edição, c antiga
+    x = PE.achar(idx, r"C:\Fotos\Dia 1\a.CR3")
+    assert x and PE.achar(idx, r"D:\Copia\a.CR3", "2026-01-02T10:00:00") is x  # cópia: mesmo nome e mesma hora
+    assert PE.achar(idx, r"D:\Copia\a.CR3", "2026-01-02T10:00:09") is None  # outra hora: outra foto
+    g = PE.geometria(x)  # sensor 600x400, BC = 1/4 de volta: foto em pé 400x600
+    assert (g["x"], g["y"], g["w"], g["h"], g["a"], g["ar"], g["max"]) == (0.55, 0.35, 0.5, 0.75, -2.5, 0.6667, 1800), g
+    dados = PE.imagem(idx, x, 1600)
+    assert Image.open(__import__("io").BytesIO(dados)).size == (200, 300)  # girada para ficar em pé
+    assert (C.catalogo.PASTA_CATALOGO / "editadas").is_dir() and PE.imagem(idx, x, 1600) == dados
+    assert PE.valido(str(lrcat)) is None and PE.valido(str(d / "x.lrcat"))
+
+
 def main():
     print("Bem-te-vi: testes rápidos")
     res = rodar()
