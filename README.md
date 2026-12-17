@@ -100,6 +100,8 @@ como estão). Funciona a partir da 0.9.1; antes disso, instale a versão nova po
   da foto (com "Abrir a foto"); com várias selecionadas, o mesmo menu da grade. Cada aba fica guardada: voltar a ela é na hora.
 - **Pessoas** (2 Beta): rostos achados nas fotos. Rosto sem nome mostra os nomes prováveis (pelo rosto, as
   pessoas da pasta e as que mais aparecem), cada um com ✓ (1 clique); digitar o nome e `Enter` também confirma.
+  Na aba Pessoas, os rostos sem nome vêm em grupos de rostos parecidos ("Pessoa 1", "Pessoa 2"…): dando o nome
+  a um rosto do grupo, os outros passam a sugerir esse nome (para confirmar depois), também na foto aberta.
   Botão direito no nome (aba Pessoas): ficha com nome (trocar troca em todas as fotos), pai, mãe, cônjuge,
   criado também por e grupos. A 🌳 Árvore da família se monta sozinha: em "Família de:" escolha a pessoa
   (cada cartão diz o parentesco com ela; quem criou sem ser pai/mãe de sangue tem a linha tracejada),
