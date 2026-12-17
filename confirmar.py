@@ -3536,9 +3536,14 @@ class Catalogo:
                 cmd[5] = pasta  # [python, -u, -W, ignore, identificar.py, PASTA, ...]
         so = "|".join(sos) or None
         ja_identificada = (catalogo.pasta_dados(pasta) / "resultados.json").exists()
-        if so:
-            if not ja_identificada or not all(os.path.isfile(os.path.join(pasta, x)) for x in sos):
-                return {"ok": False, "erro": "Foto não encontrada ou pasta ainda não identificada."}
+        if so and not all(os.path.isfile(os.path.join(pasta, x)) for x in sos):
+            return {"ok": False, "erro": "Foto não encontrada."}
+        if so and not ja_identificada:  # pasta nova, só as fotos selecionadas: identificação normal delas;
+            area = catalogo.pasta_dados(pasta)  # as outras ficam como "fotos novas", para depois
+            area.mkdir(parents=True, exist_ok=True)
+            (area / "so_estas.txt").write_text("\n".join(sos), encoding="utf-8")
+            cmd += ["--lista", str(area / "so_estas.txt")]
+        elif so:
             cmd += [a for x in sos for a in ("--so", x)] + ["--sensivel"]
         elif not catalogo.fotos_da_pasta(pasta):  # ex.: "Refazer" com as subpastas juntas (⧉) numa pasta só de subpastas
             return {"ok": False, "erro": "Esta pasta não tem fotos soltas: as fotos estão nas subpastas. "
