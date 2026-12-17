@@ -1103,7 +1103,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <li>Na foto, um rosto sem nome mostra os nomes prováveis: pelo rosto (%), as pessoas desta pasta e as que mais aparecem. O <b>✓</b> ao lado confirma com 1 clique; digitar o nome e teclar <kbd>Enter</kbd> também.</li>
       <li>O nome vai para o <b>.xmp</b> da foto, com o quadrado do rosto.</li>
       <li>Botão direito no nome: ficha com o nome (trocar troca em todas as fotos), pai, mãe, cônjuge e grupos.</li>
-      <li>Com pai, mãe e cônjuge, as famílias e a <b>🌳 Árvore da família</b> se montam sozinhas. Na árvore, escolha por quem começar; o <b>＋</b> no cartão acrescenta pai, mãe ou cônjuge.</li>
+      <li>Com pai, mãe e cônjuge, a <b>🌳 Árvore da família</b> se monta sozinha. Em <b>Família de:</b> escolha a pessoa (cada cartão diz o parentesco com ela); <b>📷 Ver as fotos desta família</b> mostra as fotos de quem está na árvore; o <b>＋</b> no cartão acrescenta pai, mãe ou cônjuge.</li>
       <li>Botão direito num rosto: o mesmo menu da foto, com <b>🖼 Abrir a foto</b>.</li>
       <li>Bicho de estimação: confirme a espécie e, no botão direito da marcação, <b>🐾 Nome do bicho de estimação</b>. Vai para a foto como <b>Pets › Nome</b>; com os tutores, aparece ao lado deles na árvore.</li>
       <li>Bicho parecido com um pet que já tem nome: aparece <b>🐾 Parece: Nome</b> no painel; um clique dá o nome.</li></ul></section>
@@ -2366,8 +2366,9 @@ function desenharArvAves() {
     const n = k => REV.itens.filter(it => revNaVista(it, k)).length;
     const dica = t => `<div class="sub" style="padding:4px 12px;font-size:12px">${t}</div>`;
     const temFam = Object.values(PES.pessoas || {}).some(f => f.pai || f.mae || f.conjuge);
-    extra = `<div class="rot2">👪 FAMÍLIA</div>` + (temFam ? no('fam:arvore', '🌳 Árvore da família', '', 'Pais, avós, filhos e netos, uma geração por linha') : '') + fam.map(g => no(g.k, g.nome, n(g.k), [...g.s].join(', '))).join('')
-      + (!fam.length ? dica('Botão direito numa pessoa → pai, mãe e cônjuge.') : '')
+    extra = `<div class="rot2">👪 FAMÍLIA</div>` + (temFam ? no('fam:arvore', '🌳 Árvore da família', '', 'Pais, avós, filhos e netos, uma geração por linha') : '')
+      + (revVista === 'grp:fam:arvore' && ARV_GRP ? no(ARV_GRP.k, '📷 ' + ARV_GRP.nome, n(ARV_GRP.k), [...ARV_GRP.n].join(', ')) : '')
+      + (!temFam ? dica('Botão direito numa pessoa → pai, mãe e cônjuge.') : '')
       + `<div class="rot2">👥 GRUPOS</div>` + (livres.length ? livres.map(g => no(g.k, g.nome, n(g.k), [...g.s].join(', '))).join('')
         : '<div class="sub" style="padding:4px 12px;font-size:12px">Botão direito numa pessoa → Grupos.</div>')
       + (livres.length ? dica('Botão direito num grupo → excluir.') : '');
@@ -2437,12 +2438,14 @@ function gruposPessoas(nomes) {
   }
   const livres = (PES.grupos || []).map(g => ({ k: 'grp:livre:' + g, nome: g,
     s: new Set(Object.entries(PES.pessoas || {}).filter(([, f]) => (f.grupos || []).includes(g)).map(([n]) => cf(n))) }));
+  if (ARV_GRP) fam.push(ARV_GRP);  // "Ver as fotos desta família" (botão da árvore)
   GRP = new Map([...fam, ...livres].map(g => [g.k, g.s])); GRPN = new Map([...fam, ...livres].map(g => [g.k, g.nome]));
   REL = { todos, fic, pais, filhos, conj };
   return { fam, livres };
 }
 
 /* ---------- Árvore da família: uma geração por linha (avós → netos), a partir de você (ou de quem escolher) ---------- */
+let ARV_GRP = null;
 let REL = null, arvRaiz = lerLS('bemtevi.arvRaiz', ''), arvTodos = lerLS('bemtevi.arvTodos', false);
 function arvoreFamilia() {
   const { todos, pais, filhos, conj } = REL, nome = n => todos.find(m => cf(m) === cf(n)) || n;
@@ -2487,7 +2490,7 @@ function arvoreFamilia() {
     let i = 0; for (const x of unid) for (const m of x.u) pos.set(cf(m), i++);
     linhas.push({ g, unid });
   }
-  return { raiz, linhas, n: quem.size };
+  return { raiz, linhas, n: quem.size, membros: [...quem.values()] };
 }
 /* Grau de parentesco de cada pessoa em relação a quem está em "Família de": o caminho mais curto na família.
    P = pai/mãe, F = filho(a), C = cônjuge, p = criou (padrasto, madrasta, pais de criação), f = foi criado(a) (enteado...) */
@@ -2565,12 +2568,17 @@ function desenharArvoreFamilia() {
       <div class="arv-img">${it ? revImg(it) : '<span>👤</span>'}</div><div class="arv-nome">${esc(n)}</div><div class="arv-rel" title="${esc(gr ? `${n} é ${gr} de ${a.raiz}` : '')}">${esc(gr)}</div><div class="arv-q">${q ? q + ' foto' + (q > 1 ? 's' : '') : '—'}</div></div>`; };
   $('revCorpo').innerHTML = `<div class="arv-topo">Família de: <select id="arvRaiz" title="O parentesco de cada um é em relação a esta pessoa">${nomes.map(n => `<option${cf(n) === cf(a.raiz) ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>
       <label class="linha" style="gap:5px" title="Mostra também tios, primos, sogros, cunhados..."><input type="checkbox" id="arvTodos"${arvTodos ? ' checked' : ''}> Todos os ramos</label>
+      <button type="button" class="bt bt-peq" id="arvFotos" title="${esc(a.membros.join(', '))}">📷 Ver as fotos desta família</button>
       <span class="sub">Clique numa pessoa para ver as fotos; botão direito abre a ficha (pai, mãe, cônjuge).</span></div>
     <div class="arv"><svg class="arv-linhas"></svg>${a.linhas.map(l => `<div class="arv-linha">${l.unid.map(x =>
       `<div class="arv-unid">${x.u.map(card).join('')}${petsDe(x.u).map(cardPet).join('')}</div>`).join('')}</div>`).join('')}</div>`;
   $('arvRaiz').onchange = e => { arvRaiz = e.target.value; salvarLS('bemtevi.arvRaiz', arvRaiz); desenharArvoreFamilia(); };
   $('arvTodos').onchange = e => { arvTodos = e.target.checked; salvarLS('bemtevi.arvTodos', arvTodos); desenharArvoreFamilia(); };
   $('arvRaiz').onkeydown = e => e.stopPropagation();
+  $('arvFotos').onclick = () => {  // as fotos confirmadas de quem está na árvore (o ramo direto, ou todos os ramos)
+    ARV_GRP = { k: 'grp:fam:arvore', nome: 'Família de ' + a.raiz, s: new Set(a.membros.map(cf)), n: a.membros };
+    revVista = ARV_GRP.k; revSel.clear(); revAncora = null; desenharArvAves(); desenharRevisao();
+  };
   $('revCorpo').querySelectorAll('.arv-p.pet').forEach(c => {
     c.onclick = ev => { ev.stopPropagation(); buscarNoCatalogo(c.dataset.pet); };
     c.oncontextmenu = ev => { ev.preventDefault(); ev.stopPropagation(); fichaPet(c.dataset.pet); };
