@@ -1145,7 +1145,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <li>Zoom: roda do mouse; arraste para mover, duplo clique volta.</li>
       <li><b>▢</b> (ou <kbd>H</kbd>) esconde as marcações da foto. A cor dele é a da bolinha da foto.</li>
       <li>Botão direito na foto: copiar o original ou como JPG.</li>
-      <li>Foto editada em outro programa de fotos: em <b>⚙ Configurações → Fotos</b>, escolha o catálogo dele para ver a foto com as edições (a parte cortada fica escura). "Copiar como JPG" leva a editada.</li>
+      <li>Foto editada em outro programa de fotos: em <b>⚙ Configurações → Fotos</b>, escolha o catálogo dele para ver a foto com as edições (a parte cortada fica escura). Prévia muito pequena: fica a original. "Copiar como JPG" leva a editada.</li>
       <li><b>🏷 Tags desta foto</b>, à direita: o que está gravado nela.</li>
       <li>Na grade: <kbd>Ctrl</kbd> ou <kbd>Shift</kbd> + clique seleciona várias.</li></ul></section>
     <section><h3>Deletar fotos</h3><ul>
@@ -4821,7 +4821,7 @@ function posGrande() {
 const edSrc = (f, t) => '/api/editada?caminho=' + encodeURIComponent(f.caminho) + '&data=' + encodeURIComponent(f.data || '') + '&v=' + f.ed.v + '&t=' + t;
 function posEd() {
   const c = $('edCaixa'), g = $('previaEd'), im = $('previa'), f = E && E.fotos && E.fotos[atual], e = f && f.ed;
-  const ok = e && modo === 'uma' && vidAtual == null && im.naturalWidth && zFoto === f.caminho
+  const ok = e && e.max >= 1000 && modo === 'uma' && vidAtual == null && im.naturalWidth && zFoto === f.caminho
     && Math.abs(im.naturalWidth / im.naturalHeight - e.ar) < 0.03;
   if (!ok) { c.hidden = true; g.dataset.c = ''; return; }
   const W = im.offsetWidth, H = im.offsetHeight, w = e.w * W, h = e.h * W;
@@ -5476,7 +5476,7 @@ function rotuloTile(f) {
 function tile(i, pilha) {  // pilha: "a-z" = primeira e última foto da sequência empilhada nesta miniatura
   const f = E.fotos[i], n = pilha ? pilha.split('-').reduce((a, z) => z - a + 1) : 0;
   return `<button type="button" class="tile${pilha ? ' empilhada' : ''}" data-i="${i}" ${pilha ? `data-pilha="${pilha}"` : ''} title="${esc(pilha ? `Pilha de ${n} fotos (clique seleciona todas; duplo clique abre a pilha)` : f.arquivo)}" draggable="true">${pilha ? `<span class="n-pilha" title="Abrir a pilha">▣ ${n}</span>` : ''}
-    <img loading="lazy" src="${esc(imgGrade === 'foto' ? (f.ed ? edSrc(f, 512) : img(f.previa)) : img(f.recorte))}" alt="" ${imgGrade === 'foto' ? 'style="object-fit:contain"' : ''}>
+    <img loading="lazy" src="${esc(imgGrade === 'foto' ? (f.ed && f.ed.max >= 256 ? edSrc(f, 512) : img(f.previa)) : img(f.recorte))}" alt="" ${imgGrade === 'foto' ? 'style="object-fit:contain"' : ''}>
     <span class="ponto"></span><span class="marca" title="Marcar / desmarcar (junta com as outras selecionadas)"></span><span class="flag" title="Marcada para conferir" ${f.conferir ? '' : 'hidden'}>🚩</span>
     <span class="ok-t" data-okt="${i}" title="Confirmar a espécie sugerida só nesta foto" ${f.decisao || !sugTile(f) ? 'hidden' : ''}>✓</span>
     <span class="leg"><span class="nm">${rotuloTile(f)}</span>${esc(f.data ? f.data.slice(11, 19) : f.arquivo)}${avesDe(f).length > 1 ? ` · <b style="color:var(--txt)">${avesDe(f).length} ${soAves(f) ? 'aves' : 'marcações'}</b>` : ''}<span class="st">${estTile(f)}</span></span></button>`;
