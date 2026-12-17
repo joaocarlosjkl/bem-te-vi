@@ -2961,6 +2961,18 @@ class Catalogo:
         n = float(np.linalg.norm(v)) if v is not None else 0
         return v / n if n > 0 else None
 
+    def rostos_sugestoes(self, d: dict):
+        """Rostos sem nome destas fotos: as sugestões de agora, as mesmas da aba Pessoas (rostos já confirmados
+        + nome dado a outro rosto do mesmo grupo "Pessoa N"). {caminho em minúsculas: {id da marcação: [...]}}"""
+        quer = {str(c).lower() for c in d.get("caminhos") or []}
+        out: dict = {}
+        if quer:
+            for it in self.revisao({"aba": "pessoas"}).get("itens") or []:
+                c = it["caminho"].lower()
+                if c in quer and it["situacao"] == "pendente":
+                    out.setdefault(c, {})[str(it["ave"])] = [x for x in it.get("sugestoes") or [] if x]
+        return {"ok": True, "sugestoes": out}
+
     def pet_sugerir(self, d: dict):
         """Bichos de estimação parecidos com esta marcação: [{nome, sim}] (sim de 0 a 1, os mais parecidos antes)."""
         import numpy as np
@@ -4162,6 +4174,7 @@ def criar_handler(app: Catalogo):
                     "/api/pets": lambda: app.pets(d),
                     "/api/pet_nome": lambda: app.pet_nome(d),
                     "/api/pet_sugerir": lambda: app.pet_sugerir(d),
+                    "/api/rostos_sugestoes": lambda: app.rostos_sugestoes(d),
                     "/api/pet_salvar": lambda: app.pet_salvar(d),
                     "/api/renomear": lambda: app.renomear(d),
                     "/api/deletar": lambda: app.deletar(d),

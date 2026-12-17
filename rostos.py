@@ -344,3 +344,31 @@ def preparar_revisao(itens: list[dict]) -> None:
     n = {g: gs.count(g) for g in set(gs)}
     for it, g in zip(sem_nome, gs):  # rosto sem nenhum parecido: fica no grupo "aparecem uma vez" (sem número)
         it["rosto_grupo"] = g if n[g] > 1 else None
+    sugerir_pelo_grupo(sem_nome, vs, gs, mem)
+
+
+def sugerir_pelo_grupo(itens: list[dict], vets: list, grupos: list[int], mem) -> None:
+    """Grupo de rostos parecidos ("Pessoa 1") em que um rosto já ganhou nome: o grupo todo é a mesma
+    pessoa provável, então o nome vira sugestão (para confirmar) em todos os rostos pendentes dele.
+    Usa o centro do grupo: rosto que sozinho não chega na régua ainda recebe o nome do grupo."""
+    if not len(mem):
+        return
+    por_g: dict[int, list] = {}
+    for it, v, g in zip(itens, vets, grupos):
+        por_g.setdefault(g, []).append((it, v))
+    for membros in por_g.values():
+        if len(membros) < 2:
+            continue
+        c = np.sum([np.asarray(v, "float32") for _, v in membros], axis=0)
+        c /= np.linalg.norm(c) or 1
+        sug = mem.sugerir(c, top=1)
+        if not sug:
+            continue
+        s = sug[0] | {"pelo_grupo": True}
+        for it, _ in membros:
+            if it["situacao"] != "pendente":  # rejeitado ("não identificado") continua sem nome sugerido
+                continue
+            atuais = it.get("sugestoes") or []
+            if any((x.get("nome") or "").lower() == s["nome"].lower() for x in atuais):
+                continue
+            it["sugestoes"] = atuais[:2] + [s]  # o nome do grupo sempre aparece entre as 3

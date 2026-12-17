@@ -1221,7 +1221,39 @@ const porHora = (a, b) => (b.em || '').localeCompare(a.em || '');
 
 async function api(caminho, corpo) {
   const r = await fetch(caminho, corpo ? { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(corpo) } : {});
-  return r.json();
+  const j = await r.json();
+  if (['/api/decidir', '/api/revisao_decidir', '/api/renomear_pessoa'].includes(caminho)) agendarSugRostos();
+  return j;
+}
+
+/* Rostos sem nome da pasta aberta: sugestões de agora (pelos rostos já confirmados e pelo grupo de rostos
+   parecidos, o mesmo "Pessoa 1" da aba Pessoas). Na identificação a pessoa ainda não tinha nome. */
+let sugRostosT = null, sugRostosVez = 0;
+function agendarSugRostos(ms = 800) { clearTimeout(sugRostosT); sugRostosT = setTimeout(atualizarSugRostos, ms); }
+async function atualizarSugRostos() {
+  if (!E || !E.fotos) return;
+  const semNome = f => avesDe(f).some((a, j) => a.grupo === 'pessoas' && a.caixa && !decAve(f, j + 1));
+  const fotos = (E.todas || E.fotos).filter(f => f.aves && semNome(f));
+  if (!fotos.length) return;
+  const vez = ++sugRostosVez, pasta = E.pasta;
+  let r;
+  try { r = await api('/api/rostos_sugestoes', { caminhos: fotos.map(f => f.caminho) }); } catch { return; }
+  if (vez !== sugRostosVez || !r.ok || !E || E.pasta !== pasta) return;
+  let naTela = false, mudou = false;
+  fotos.forEach(f => {
+    const m = r.sugestoes[f.caminho.toLowerCase()];
+    if (!m) return;
+    avesDe(f).forEach((a, j) => {
+      const s = m[idAve(f, j + 1)];
+      if (a.grupo !== 'pessoas' || decAve(f, j + 1) || !s || JSON.stringify(s) === JSON.stringify(a.sugestoes || [])) return;
+      a.sugestoes = s; mudou = true;
+      if (E.fotos[atual] === f) naTela = true;
+    });
+  });
+  if (!mudou) return;
+  if (modo === 'grade') atualizarGrade();
+  else if (naTela && !(document.activeElement || {}).matches?.('input, textarea')) mostrar();  // não atrapalha quem está digitando
+  else pintarFila();
 }
 
 /* Perguntas e avisos no estilo do programa (em vez das janelas do navegador). Devolve true/false. */
@@ -1284,6 +1316,7 @@ async function carregar(semFiltro) {
   montarFila();
   trocarModo(modo);
   buscarEstrelasExistentes();
+  agendarSugRostos(1500);
   desenharGravar();
   if (nGravando) vigiarGravacao();
   if ((E.local_por_gravar || []).length) autoGravar(E.local_por_gravar, true);  // local marcado antes de identificar, árvore de tags anterior (fila de fundo)

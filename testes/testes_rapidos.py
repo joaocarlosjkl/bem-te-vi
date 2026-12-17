@@ -1502,6 +1502,36 @@ def pet_e_pessoa_renomeados_nas_fotos_e_nas_tags(d):
 
 
 @teste
+def nome_dado_a_um_rosto_vira_sugestao_no_grupo_todo(d):
+    """"Pessoa 1": um rosto ganhou nome; os outros pendentes do grupo recebem o nome como sugestão."""
+    import numpy as np
+    import rostos
+
+    def un(v):
+        v = np.asarray(v, "float32")
+        return v / np.linalg.norm(v)
+
+    mem = rostos.Memoria.__new__(rostos.Memoria)
+    mem.X = np.stack([un([1, 0.0, 0])]); mem.nomes = ["Ana"]; mem.caminhos = ["x"]
+    # 3 rostos do grupo 1: o do meio sozinho fica abaixo da régua (0,45), o centro do grupo passa
+    vs = [un([1, 0.3, 0]), un([0.35, 1, 0]), un([1, 0, 0.3])]
+    its = [{"situacao": "pendente", "sugestoes": []}, {"situacao": "pendente", "sugestoes": []},
+           {"situacao": "rejeitada", "sugestoes": []}]
+    assert float(mem.X[0] @ vs[1]) < rostos.SEMELHANCA_MIN
+    rostos.sugerir_pelo_grupo(its, vs, [1, 1, 1], mem)
+    assert [s["nome"] for s in its[0]["sugestoes"]] == ["Ana"]
+    assert [s["nome"] for s in its[1]["sugestoes"]] == ["Ana"]
+    assert its[2]["sugestoes"] == []  # rejeitado continua sem nome
+    # rosto sozinho (grupo de 1) não ganha nada; quem já tem 3 sugestões ganha o nome no lugar da 3ª
+    so = [{"situacao": "pendente", "sugestoes": []}]
+    rostos.sugerir_pelo_grupo(so, [un([0, 1, 0])], [2], mem)
+    assert so[0]["sugestoes"] == []
+    cheio = [{"situacao": "pendente", "sugestoes": [{"nome": n} for n in "BCD"]}, {"situacao": "pendente", "sugestoes": []}]
+    rostos.sugerir_pelo_grupo(cheio, vs[:2], [3, 3], mem)
+    assert [s["nome"] for s in cheio[0]["sugestoes"]] == ["B", "C", "Ana"]
+
+
+@teste
 def pessoas_confirmadas_contam_as_feitas_a_mao_e_nao_as_apagadas(d):
     """Contagem das pessoas (lista "Nome da pessoa", memória dos rostos): como a tela vê as marcações."""
     import rostos
