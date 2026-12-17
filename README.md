@@ -128,7 +128,7 @@ como estão). Funciona a partir da 0.9.1; antes disso, instale a versão nova po
 - **Estrelas**: `Shift`+`1`–`5` (`Shift`+`0` tira). Lê as estrelas que já existem (do XMP ou de
   dentro da foto) e grava nos campos de estrelas mais usados.
 - **✗ Rejeitar** (`R`, vai para "Não identificados", na aba Animais) e **⊘ Ignorar** (`I`, tira a marcação;
-  botão direito na foto traz de volta), também na etiqueta da ave na foto. **🚩 conferir depois** (`?`).
+  botão direito na foto traz de volta), também na etiqueta da ave na foto. **⚠ Dúvida** (`?`): marquei, mas pode estar errado; para achar depois, filtro "Dúvida" na busca.
 - Foto sem nenhuma marcação não precisa de nada: não fica pendente. Se faltou algo, botão direito na foto → **✏️ Incluir marcação** (ou **👤 Incluir marcação de pessoa**).
 - **Busca e filtros**: `tuim`, `Psittacidae`, `pardal e rolinha` (as duas na mesma foto),
   `beija-flor em Leandro Ferreira` (espécie + local), tipo de arquivo (RAW, JPG, vídeos, áudios),

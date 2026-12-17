@@ -292,6 +292,8 @@ def casa_busca(f: dict, c: dict, primeiras: list | None = None) -> bool:
     marcada = any(a.get("caixa") for a in (f.get("aves") or [{"caixa": f.get("caixa")}]))
     if (c["situacao"] == "confirmadas" and not decidida) or (c["situacao"] == "pendentes" and (decidida or not marcada)):
         return False
+    if c["situacao"] == "duvida" and not f.get("conferir"):  # ⚠ Dúvida: marcou, mas pode estar errado
+        return False
     n = c.get("estrelas")
     if n is not None:
         est = f["estrelas"] if f.get("estrelas") is not None else (f.get("estrelas_xmp") or 0)
