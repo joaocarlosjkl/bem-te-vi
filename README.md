@@ -105,7 +105,7 @@ como estão). Funciona a partir da 0.9.1; antes disso, instale a versão nova po
   Botão direito no nome (aba Pessoas): ficha com nome (trocar troca em todas as fotos), pai, mãe, cônjuge,
   criado também por e grupos. A 🌳 Árvore da família se monta sozinha: em "Família de:" escolha a pessoa
   (cada cartão diz o parentesco com ela; quem criou sem ser pai/mãe de sangue tem a linha tracejada),
-  "📷 Ver as fotos desta família" mostra as fotos de quem está na árvore e o ＋ no cartão acrescenta pai, mãe ou cônjuge. Pessoas já marcadas antes no `.xmp` (por outros programas) são lidas ao abrir a pasta.
+  "📷 Ver as fotos desta família" mostra as fotos de quem está na árvore e o ＋ no cartão acrescenta pai, mãe ou cônjuge. Em 🎨 dá para trocar o desenho da árvore: Clássico, Leque, Árvore ilustrada, Álbum antigo, Constelação ou Compacto (para imprimir ou salvar em PDF). Pessoas já marcadas antes no `.xmp` (por outros programas) são lidas ao abrir a pasta.
 - **Bichos de estimação**: com a espécie confirmada, botão direito na marcação → "🐾 Nome do bicho de
   estimação" (vai para a foto como `Pets|Nome`). Bicho parecido com um pet que já tem nome: "🐾 Parece: Nome" no painel.
 - **[E] e [I]** junto do nome: espécie exótica (não nativa do Brasil) ou invasora.
