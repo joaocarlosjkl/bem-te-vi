@@ -1380,7 +1380,8 @@ def pessoas_antigas_lidas_e_tiradas_do_xmp(d: Path):
                       "-XMP-lr:HierarchicalSubject=Pessoas|Família Ana", "-XMP-lr:HierarchicalSubject=Brasil|MG",
                       "-XMP-dc:Subject=Ana", "-XMP-dc:Subject=Família Ana", "-XMP-dc:Subject=Pessoas", "-XMP-dc:Subject=MG",
                       "-XMP-mwg-rs:RegionInfo={RegionList=[{Area={X=0.7,Y=0.7,W=0.2,H=0.2,Unit=normalized},Name=Ana,Type=Face},"
-                      "{Area={X=0.2,Y=0.2,W=0.1,H=0.1,Unit=normalized},Name=Festa,Type=Face}]}", str(f)])
+                      "{Area={X=0.2,Y=0.2,W=0.1,H=0.1,Unit=normalized},Name=Festa,Type=Face}]}",
+                      "-XMP-MP:RegionInfoMP={Regions=[{PersonDisplayName=Bia,Rectangle=0.1|, 0.1|, 0.2|, 0.2}]}", str(f)])
     lido = T.ler_pessoas_antigas([str(f)])[str(f)]
     assert lido["ori"] == 6 and set(lido["tags"]) == {"Pessoas|Família Ana|Ana", "Pessoas|Família Ana"}
     ana = next(r for r in lido["regioes"] if r["nome"] == "Ana")
@@ -1394,6 +1395,9 @@ def pessoas_antigas_lidas_e_tiradas_do_xmp(d: Path):
     assert set(r["HierarchicalSubject"]) == {"Pessoas", "Pessoas|Ana", "Brasil|MG"}, r
     assert set(r["Subject"]) == {"Pessoas", "Ana", "MG"}, r
     assert [g["Name"] for g in r["RegionInfo"]["RegionList"]] == ["Ana"], r
+    assert "Bia" in [g["nome"] for g in lido["regioes"]], lido  # rosto no formato da Microsoft lido
+    mp = json.loads(T.rodar_exiftool(["-j", "-XMP-MP:RegionInfoMP", str(x)]).stdout)[0]
+    assert "RegionInfoMP" not in mp, mp  # e tirado ao gravar
 
 
 @teste

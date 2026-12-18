@@ -923,7 +923,7 @@ def ler_pessoas_antigas(fotos: list[str], exiftool: str | None = None) -> dict:
     for d in json.loads(r.stdout or "[]"):
         oris[os.path.normcase(os.path.abspath(d.get("SourceFile", "")))] = int(d.get("Orientation") or 1)
     todos = [x for xs in xmps.values() for x in xs]
-    r = rodar_exiftool(["-j", "-n", "-q", "-q", "-struct", "-XMP-mwg-rs:RegionInfo", "-XMP-MP:RegionInfo",
+    r = rodar_exiftool(["-j", "-n", "-q", "-q", "-struct", "-XMP-mwg-rs:RegionInfo", "-XMP-MP:RegionInfoMP",
                         "-XMP-lr:HierarchicalSubject", "-XMP-digiKam:TagsList", *todos], exiftool)
     lidos = {os.path.normcase(os.path.abspath(d.get("SourceFile", ""))): d for d in json.loads(r.stdout or "[]")}
     out = {}
@@ -1084,7 +1084,7 @@ def gravar_xmp(foto: Path, novas: list[str], antigas: list[str], pasta_backup: P
     reg = (args_regioes(foto, xmp, regioes or [], regioes_antes or [], exiftool, limpar=tirar_pessoas)
            if (regioes or regioes_antes or tirar_pessoas) else [])
     if tirar_pessoas and xmp.exists():
-        reg.append("-XMP-MP:RegionInfo=")  # rostos no formato da Microsoft: já lidos pelo programa
+        reg.append("-XMP-MP:RegionInfoMP=")  # rostos no formato da Microsoft: já lidos pelo programa
     if not xmp.exists() and not ((mexer_tags and novas) or estrelas or any(info.values()) or reg):
         if grava_dentro(foto) and mexer_tags:  # ex.: "sem ave" sem local: ainda limpa as aves do JPG
             gravar_dentro_do_jpg(foto, novas, antigas, pasta_backup, estrelas_escolhidas, mexer_tags, exiftool)
