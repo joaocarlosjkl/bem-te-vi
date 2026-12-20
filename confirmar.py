@@ -294,6 +294,10 @@ def casa_busca(f: dict, c: dict, primeiras: list | None = None) -> bool:
         return False
     if c["situacao"] == "duvida" and not f.get("conferir"):  # ⚠ Dúvida: marcou, mas pode estar errado
         return False
+    if c.get("bandeira") and (f.get("bandeira") or "0") != c["bandeira"]:  # "1" escolhida, "-1" rejeitada, "0" sem
+        return False
+    if c.get("cor") and (f.get("cor") or "sem") != c["cor"]:
+        return False
     n = c.get("estrelas")
     if n is not None:
         est = f["estrelas"] if f.get("estrelas") is not None else (f.get("estrelas_xmp") or 0)
@@ -360,7 +364,8 @@ def criterios(d: dict) -> dict:
     return {"termos": termos, "local": local, "situacao": d.get("situacao") or "",
             "estrelas": int(est) if est not in (None, "") else None, "op": d.get("op") or ">=",
             "varias": bool(d.get("varias")), "especies": bool(d.get("especies")), "tipo": d.get("tipo") if d.get("tipo") in ("raw", "jpg") else "",
-            "taxons": taxons, "grupo": str(d.get("grupo") or "")}
+            "taxons": taxons, "grupo": str(d.get("grupo") or ""),
+            "bandeira": str(d.get("bandeira") or ""), "cor": str(d.get("cor") or "")}
 # Cópia do .xmp (e do JPG) antes de alterar. Desligado por padrão.
 # Desligado, o 2º sidecar (foto.CR3.xmp), depois de juntado ao foto.xmp, vai para a Lixeira.
 FAZER_BACKUP = False
@@ -967,6 +972,9 @@ class Pasta:
             f["xmp_especie"] = ix.get("especie")
             f["estrelas_xmp"] = ix.get("estrelas")
             f["estrelas"] = self.estrelas.get(f["caminho"])
+            nosso = self.info_fotos.get(f["caminho"]) or {}  # bandeira e cor: o escolhido aqui vale mais que o .xmp
+            for k in ("bandeira", "cor"):
+                f[k] = (nosso[k] if k in nosso else (ix.get("marca") or {}).get(k)) or None
             f["decisao"] = self.decisoes.get(f["caminho"])
             f["decisoes_extras"] = self.extras.get(f["caminho"], {})
             f["coisas_dec"] = self.coisas_dec.get(f["caminho"], {})
@@ -1065,7 +1073,11 @@ class Pasta:
                 out_dentro = None
             if a and a["estrelas"] is not None:
                 fontes.append((a["mtime"], -2, a["estrelas"]))
-            out[c] = {"especie": especie, "estrelas": max(fontes)[2] if fontes else None}
+            marca = {}  # bandeira e cor (programas de fotos): o foto.xmp vale mais
+            for x in reversed(xs):
+                ix = lidos.get(chave(x), {}).get("info") or {}
+                marca.update({k: ix[k] for k in ("bandeira", "cor") if k in ix})
+            out[c] = {"especie": especie, "estrelas": max(fontes)[2] if fontes else None, "marca": marca}
             if out_dentro:
                 out[c]["dentro"] = out_dentro
             if bemtevi:
@@ -1456,7 +1468,10 @@ class Pasta:
 
         if any(c not in self.por_caminho for c in caminhos):
             raise ValueError("foto desconhecida")
+        from taxonomia import CORES
         campos = {k: texto_info(v) for k, v in campos.items() if k in CAMPOS_INFO}
+        if campos.get("bandeira") not in (None, "", "1", "-1") or campos.get("cor") not in (None, "", *CORES):
+            raise ValueError("bandeira ou cor desconhecida")
         with TRAVA:
             for c in caminhos:
                 self.info_fotos[c] = {**(self.info_fotos.get(c) or {}), **campos}

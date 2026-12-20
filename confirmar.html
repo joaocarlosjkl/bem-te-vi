@@ -483,6 +483,26 @@ aside.sem-sel #blocoTags,aside.sem-sel #blocoMeta{display:none !important}
 /* Marcador "⚠ Dúvida" */
 .bt-flag{margin-left:auto;background:none;border:1px solid var(--borda2);border-radius:999px;color:var(--fraco);font-size:12px;padding:4px 10px;display:flex;gap:6px;align-items:center}
 .bt-flag:hover{color:var(--txt)}
+/* Bandeira e cor da foto (como nos programas de fotos) */
+:root{--c-vermelho:#e05a5a;--c-amarelo:#e0c040;--c-verde:#4fb35a;--c-azul:#4a8fe0;--c-roxo:#a066d3}
+.linha-marca{display:flex;align-items:center;gap:6px;flex-wrap:wrap;row-gap:6px}
+.bt-band{background:none;border:1px solid var(--borda2);border-radius:999px;color:var(--fraco);font-size:12px;padding:3px 9px;white-space:nowrap}
+.bt-band:hover{color:var(--txt)}
+.bt-band.on{color:var(--txt);border-color:var(--txt);background:var(--borda)}
+.bt-band.rej.on{color:#ec8b8b;border-color:#ec8b8b}
+.cores{display:flex;gap:6px;align-items:center;margin-left:4px}
+.cor-bt{width:16px;height:16px;border-radius:50%;border:2px solid transparent;padding:0;cursor:pointer;opacity:.45}
+.cor-bt:hover{opacity:.85}
+.cor-bt.on{opacity:1;border-color:var(--txt)}
+.bt-pub{margin-left:auto;display:flex;gap:6px;align-items:center;white-space:nowrap}
+.bt-pub i{width:10px;height:10px;border-radius:50%;display:inline-block}
+.mini.band-esc::after{content:"⚑";position:absolute;top:1px;right:4px;font-size:11px}
+.mini.band-rej{opacity:.4}
+.tile.band-rej img{opacity:.4}
+.tile .st .mk-b{color:var(--txt);cursor:default;margin-left:6px;font-size:13px}
+.tile .st .mk-b.rej{color:#ec8b8b}
+.tile .st .mk-b:hover,.tile .st .mk-c:hover{transform:none}
+.tile .st .mk-c{width:11px;height:11px;border-radius:50%;align-self:center;margin-left:5px;padding:0;cursor:default}
 .bt-flag.on{color:var(--ambar);border-color:var(--ambar);background:var(--ambar-bg)}
 #bInfo.aviso{color:var(--ambar);font-weight:600}
 .tile .flag{position:absolute;top:6px;left:32px;font-size:13px}
@@ -753,6 +773,12 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <select class="campo campo-peq" id="bEst"><option value="">★ qualquer</option><option value="0">sem estrela</option>
         <option value="1">★</option><option value="2">★★</option><option value="3">★★★</option><option value="4">★★★★</option><option value="5">★★★★★</option></select>
     </span>
+    <select class="campo campo-peq" id="bBand" title="Bandeira da foto">
+      <option value="">⚑ qualquer</option><option value="1">⚑ Escolhidas</option><option value="-1">✕ Rejeitadas</option><option value="0">Sem bandeira</option>
+    </select>
+    <select class="campo campo-peq" id="bCor" title="Cor da foto">
+      <option value="">● qualquer cor</option><option value="vermelho">Vermelho</option><option value="amarelo">Amarelo</option><option value="verde">Verde</option><option value="azul">Azul</option><option value="roxo">Roxo</option><option value="sem">Sem cor</option>
+    </select>
     <button class="bt bt-peq" type="button" id="bEsp" title="Só fotos com duas ou mais espécies diferentes (as confirmadas; nas pendentes, a sugestão)">2+ espécies</button>
     <span class="seg" id="bEscopo"><button type="button" data-esc="pasta" class="on">Nesta pasta</button><button type="button" data-esc="catalogo">Catálogo todo</button></span>
     <button class="bt bt-peq" type="button" id="bLimpar" hidden>✕ Limpar</button>
@@ -829,6 +855,12 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
         <span class="rot" id="estInfo"></span>
         <button type="button" class="bt-flag" id="btConferir" title="Dúvida (tecla ?): marquei, mas pode estar errado. Não muda a resposta.">⚠ Dúvida <kbd>?</kbd></button>
       </div>
+      <div class="linha-marca" id="blocoMarca">
+        <button type="button" class="bt-band" data-band="1" title="Bandeira da foto: escolhida (P). U tira a bandeira.">⚑ Escolhida</button>
+        <button type="button" class="bt-band rej" data-band="-1" title="Bandeira da foto: rejeitada (X). U tira a bandeira. Não mexe na marcação da espécie.">✕ Rejeitada</button>
+        <span class="cores" id="coresFoto"></span>
+        <button type="button" class="bt-flag bt-pub" id="btPublicar"></button>
+      </div>
 
       <div class="col" id="blocoAves" style="gap:6px" hidden>
         <span class="rot" id="rotAvesFoto">Aves nesta foto (clique ou tecla A para trocar)</span>
@@ -847,13 +879,13 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
         <div class="col" id="sugestoes"></div>
         <div class="col" id="resumoPasta" hidden></div>
         <div class="col" id="blocoRecentes" style="gap:6px;margin-top:4px" hidden>
-          <span class="rot">Recentes (5–7)</span>
+          <span class="rot">Recentes (Shift+5–9)</span>
           <div class="chips" id="recentes"></div>
         </div>
         <div class="chips" id="petSug" style="margin-top:4px" hidden></div>
         <label class="col busca" style="gap:6px;margin-top:4px">
-          <span class="rot" id="rotBusca" hidden>Outra espécie (4)</span>
-          <input type="text" id="busca" placeholder="Outra espécie…" title="Nome comum ou científico (tecla 4)" autocomplete="off">
+          <span class="rot" id="rotBusca" hidden>Outra espécie (/)</span>
+          <input type="text" id="busca" placeholder="Outra espécie…" title="Nome comum ou científico (tecla /)" autocomplete="off">
           <div class="lista-busca" id="listaBusca" hidden></div>
         </label>
       </div>
@@ -1065,6 +1097,12 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     <div class="ajuda" style="margin-top:6px">Vai junto quando a foto é gravada. Foto com autor (de outra pessoa) fica como está; para mudar uma foto, use a aba 📝 Metadados, à direita.</div>
   </div>
   <div class="cfg-grupo">
+    <b>Cores</b>
+    <div class="col" id="cfgCores" style="gap:6px;margin-top:6px"></div>
+    <label class="cfg-campo" style="margin-top:6px"><span class="rot">Botão 📤 Publicar</span><select class="campo campo-peq" id="cfgCorPub"></select></label>
+    <div class="ajuda" style="margin-top:6px">Escreva o que cada cor quer dizer para você (ex.: roxo = WikiAves). Aparece só aqui; na foto vai o nome da cor, como nos programas de fotos. O botão 📤 Publicar põe ou tira a cor escolhida.</div>
+  </div>
+  <div class="cfg-grupo">
     <b>Fotos editadas</b>
     <div class="cfg-opcoes"><label><input type="checkbox" id="cfgEdit"> Usar as prévias editadas de outro programa de fotos</label></div>
     <div class="ajuda" id="cfgEditInfo" style="margin-top:6px"></div>
@@ -1232,17 +1270,22 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     <div><kbd>Shift</kbd> <kbd>Enter</kbd> confirmar a sequência</div>
     <div><kbd>Ctrl</kbd> <kbd>Z</kbd> desfazer a confirmação</div>
     <div><kbd>Del</kbd> deletar a foto</div>
-    <div><kbd>1</kbd>–<kbd>3</kbd> sugestões</div>
-    <div><kbd>4</kbd> digitar a espécie</div>
-    <div><kbd>5</kbd>–<kbd>7</kbd> recentes</div>
+    <div><kbd>Shift</kbd> <kbd>1</kbd>–<kbd>3</kbd> sugestões</div>
+    <div><kbd>/</kbd> digitar a espécie</div>
+    <div><kbd>Shift</kbd> <kbd>5</kbd>–<kbd>9</kbd> recentes</div>
     <div><kbd>F</kbd> espécie fora da lista</div>
     <div><kbd>R</kbd> rejeitar (vai para Não identificados)</div>
     <div><kbd>I</kbd> ignorar (tira a marcação)</div>
     <div><kbd>A</kbd> trocar de ave</div>
     <div><kbd>H</kbd> esconder as marcações</div>
     <div><kbd>?</kbd> dúvida</div>
-    <div><kbd>Shift</kbd> <kbd>1</kbd>–<kbd>5</kbd> estrelas</div>
-    <div><kbd>Shift</kbd> <kbd>0</kbd> tirar estrelas</div>
+    <div><kbd>1</kbd>–<kbd>5</kbd> estrelas</div>
+    <div><kbd>0</kbd> tirar estrelas</div>
+    <div><kbd>6</kbd>–<kbd>9</kbd> cor (vermelho, amarelo, verde, azul)</div>
+    <div><kbd>P</kbd> bandeira escolhida</div>
+    <div><kbd>X</kbd> bandeira rejeitada</div>
+    <div><kbd>U</kbd> tirar a bandeira</div>
+    <div><kbd>E</kbd> ver uma por vez</div>
     <div><kbd>←</kbd> <kbd>→</kbd> mudar de foto</div>
     <div><kbd>G</kbd> grade</div>
     <div>Roda do mouse: zoom na foto</div>
@@ -1399,8 +1442,9 @@ let avancarAoConfirmar = lerLS('bemtevi.avancar', true);  // ao confirmar, ir pa
 let escopo = 'pasta', timerB = null, buscando = false, tipoMudou = false;
 let ETQ = [];  // etiquetas da busca: {rotulo, valor} — todas precisam bater
 const critB = () => ({ texto: $('bTexto').value.trim(), etiquetas: ETQ.map(e => e.valor), situacao: $('bSit').value,
-  op: $('bOp').value, estrelas: $('bEst').value, varias: false, especies: $('bEsp').classList.contains('on'), tipo: tipoFoto(), grupo: $('bGrupo').value });
-const temCrit = c => !!(c.texto || c.etiquetas.length || c.situacao || c.estrelas !== '' || c.varias || c.especies || c.tipo || c.grupo);
+  op: $('bOp').value, estrelas: $('bEst').value, varias: false, especies: $('bEsp').classList.contains('on'), tipo: tipoFoto(), grupo: $('bGrupo').value,
+  bandeira: $('bBand').value, cor: $('bCor').value });
+const temCrit = c => !!(c.texto || c.etiquetas.length || c.situacao || c.estrelas !== '' || c.varias || c.especies || c.tipo || c.grupo || c.bandeira || c.cor);
 $('bEsp').onclick = () => { $('bEsp').classList.toggle('on'); buscar(); };
 /* Tipo de arquivo: RAW/JPG filtram as fotos; Vídeos/Áudios abrem a vista de vídeos e áudios só com esse tipo */
 const tipoFoto = () => ['raw', 'jpg'].includes($('bTipo').value) ? $('bTipo').value : '';
@@ -1599,7 +1643,7 @@ async function buscar() {
       if (!E || !E.identificada) { $('bInfo').textContent = 'Abra uma pasta já identificada, ou busque no “Catálogo todo”.'; return; }
       const r = await api('/api/buscar_fotos', { ...c, escopo });
       if (!r.ok) { $('bInfo').textContent = r.erro || 'Erro'; return; }
-      if (!r.total && c.situacao === 'pendentes' && !c.texto && !c.etiquetas.length && c.estrelas === '' && !c.varias && !c.especies && !c.tipo && !c.grupo) {
+      if (!r.total && c.situacao === 'pendentes' && !c.texto && !c.etiquetas.length && c.estrelas === '' && !c.varias && !c.especies && !c.tipo && !c.grupo && !c.bandeira && !c.cor) {
         $('bSit').value = ''; buscando = false; buscar();
         msg('Nenhuma foto pendente nesta pasta: todas já foram decididas.', 'ok'); return;
       }
@@ -1630,7 +1674,7 @@ async function voltarDaBusca(redesenhar = true) {
 }
 function limparBusca() {
   ETQ = []; desenharEtq(); fecharSug();
-  $('bTexto').value = ''; $('bSit').value = ''; $('bEst').value = ''; $('bOp').value = '>='; $('bEsp').classList.remove('on'); $('bGrupo').value = '';
+  $('bTexto').value = ''; $('bSit').value = ''; $('bEst').value = ''; $('bOp').value = '>='; $('bEsp').classList.remove('on'); $('bGrupo').value = ''; $('bBand').value = ''; $('bCor').value = '';
   if (tipoMidia()) { $('bTipo').value = ''; return carregar(true).then(buscar); }
   $('bTipo').value = '';
   return buscar();
@@ -1653,7 +1697,7 @@ $('bTexto').addEventListener('keydown', e => {
   e.stopPropagation();
 });
 $('bTexto').addEventListener('blur', () => setTimeout(fecharSug, 150));
-['bSit', 'bOp', 'bEst', 'bGrupo'].forEach(id => $(id).addEventListener('change', buscar));
+['bSit', 'bOp', 'bEst', 'bGrupo', 'bBand', 'bCor'].forEach(id => $(id).addEventListener('change', buscar));
 $('bLimpar').onclick = limparBusca;
 $('bEscopo').addEventListener('click', e => {
   const b = e.target.closest('[data-esc]');
@@ -4306,10 +4350,13 @@ function pintarFila() {
   agendarTags();  // decisão, estrelas ou gravação mudaram: o painel de tags acompanha
   document.querySelectorAll('.mini').forEach((b, i) => {  // só mexe na que mudou (milhares de fotos)
     const f = E.fotos[i], d = f.decisao, a = i === atual && vidAtual == null;
-    const sig = `${d ? d.status : ''}|${!d && semDeteccao(f)}|${a}|${!!f.conferir}`;
+    const sig = `${d ? d.status : ''}|${!d && semDeteccao(f)}|${a}|${!!f.conferir}|${f.bandeira || ''}|${f.cor || ''}`;
     if (b._sig === sig) return;
     b._sig = sig;
     pintarPonto(b.querySelector('.ponto'), f);
+    b.classList.toggle('band-esc', f.bandeira === '1');
+    b.classList.toggle('band-rej', f.bandeira === '-1');
+    b.style.borderBottom = f.cor ? `3px solid var(--c-${f.cor})` : '';
     b.classList.toggle('atual', a);
     b.classList.toggle('conferir', !!f.conferir);
   });
@@ -5256,7 +5303,7 @@ function painel() {
 
   OPS = opcoes();
   const pes = marcaPessoa();
-  $('rotBusca').textContent = pes ? 'Nome da pessoa (4)' : 'Outra espécie (4)';
+  $('rotBusca').textContent = pes ? 'Nome da pessoa (/)' : 'Outra espécie (/)';
   $('busca').placeholder = pes ? 'Nome da pessoa…' : 'Outra espécie…';
   const s = mesmaSeq(al) && !outraAve() ? seqDe(al[0]) : null;  // sequência vale só para a ave principal
   const daSeq = s && (al.length > 1 || usarSeq);
@@ -5271,7 +5318,7 @@ function painel() {
   if (aveMao) {  // ave à mão: aviso no lugar do "Sem sugestões" (o "Ignorar" continua embaixo)
     const nota = document.createElement('div');
     nota.className = 'sub';
-    nota.innerHTML = 'Ave marcada à mão: digite o nome em “Outra espécie” (tecla 4). <button type="button" class="link" id="btApagarAve">apagar marcação</button>';
+    nota.innerHTML = 'Ave marcada à mão: digite o nome em “Outra espécie” (tecla /). <button type="button" class="link" id="btApagarAve">apagar marcação</button>';
     const vazio = $('sugestoes').querySelector(':scope > .sub');
     vazio ? vazio.replaceWith(nota) : $('sugestoes').prepend(nota);
     $('btApagarAve').onclick = () => apagarQuadrado();
@@ -5280,7 +5327,7 @@ function painel() {
   REC = recentes();
   $('blocoRecentes').hidden = !REC.length;
   $('recentes').innerHTML = REC.map((o, i) =>
-    `<button type="button" class="chip" data-i="${i}" title="${esc(o.cientifico)} · escolher (tecla ${i + 5})"><span class="tecla">${i + 5}</span>${esc(maiusc(o.nome))}</button>`).join('');
+    `<button type="button" class="chip" data-i="${i}" title="${esc(o.cientifico)} · escolher (Shift+${i + 5})"><span class="tecla">${i + 5}</span>${esc(maiusc(o.nome))}</button>`).join('');
   $('recentes').querySelectorAll('.chip').forEach(b => b.onclick = () => escolher(REC[+b.dataset.i]));
 
   // Sequência
@@ -5343,7 +5390,7 @@ function desenharSugestoes() {
     !o.nome_pt && !(o.grupo && o.grupo !== 'aves') && 'Sem nome em português (espécie de fora do Brasil?)'].filter(Boolean);
   const linha = (o, i, tecla) => `
     <div class="sug${o.fora ? ' fora' : ''}${padraoSemAve && !(escolha && escolha.cientifico === o.cientifico) ? ' apagada' : ''}" data-i="${i}" role="button" tabindex="-1" title="${esc(avisos(o, i).join('\n'))}">
-      <span class="tecla" title="${/^[1-3F]$/.test(tecla) ? `Escolher (tecla ${tecla})` : ''}">${tecla}</span>
+      <span class="tecla" title="${/^[1-3]$/.test(tecla) ? `Escolher (Shift+${tecla})` : tecla === 'F' ? 'Escolher (tecla F)' : ''}">${tecla}</span>
       <span class="nomes"><b>${o.grupo && o.grupo !== 'aves' ? iconeTax(o) + ' ' : ''}${esc(maiusc(o.nome))}${o.nome_grupo && !o.nome_pt ? `<span class="nivel">${esc(' (' + o.nome_grupo + ')')}</span>` : ''}${marcaOrigemHtml(o)}${rotNivel(o)}</b>${o.nome !== o.cientifico ? `<i>${esc(o.cientifico)}</i>` : o.nome_en ? `<i>${esc(o.nome_en)}</i>` : ''}</span>
       <span class="pct">${o.score != null ? pct(o.score) : o.nPasta ? `<span title="Fotos com esta pessoa nesta pasta">${o.nPasta} aqui</span>` : o.n ? `<span title="Fotos com esta pessoa no catálogo">${o.n} fotos</span>` : ''}</span>
       <button type="button" class="ok" data-ok="${i}" title="Confirmar ${esc(maiusc(o.nome))}${escolha && escolha.cientifico === o.cientifico ? ' (Enter ou ↑)' : ''}">✓</button>
@@ -5360,7 +5407,7 @@ function desenharSugestoes() {
   const htmlNiveis = niveis.length ? `<div class="niveis">${niveis.map(([n, x]) =>
     `<button type="button" class="chip nv${escolha && escolha.nivel === n && escolha.cientifico === x.cientifico ? ' sel' : ''}" data-nv="${n}" title="Sem certeza da espécie: confirmar só até ${NIVEL_TAX[n].toLowerCase()} (${esc(x.cientifico)})">${NIVEL_TAX[n]}: <i>${esc(x.cientifico)}</i></button>`).join('')}</div>` : '';
   const html = semDeteccao(E.fotos[atual]) && modo === 'uma' && !outraAve() ? ''
-    : (especies || (marcaPessoa() ? '<div class="sub">Pessoa ainda sem nome: digite o nome em “Nome da pessoa” (tecla 4).</div>'
+    : (especies || (marcaPessoa() ? '<div class="sub">Pessoa ainda sem nome: digite o nome em “Nome da pessoa” (tecla /).</div>'
       : '<div class="sub">Sem sugestões. Digite o nome em “Outra espécie”.</div>'))
       + (temAlvo && htmlNiveis ? htmlNiveis : '<div class="niveis"></div>');
   $('sugestoes').innerHTML = html;
@@ -5432,15 +5479,69 @@ async function alternarConferir() {
   msg(valor ? `⚠ Dúvida (${al.length}).` : 'Dúvida tirada.', 'ok');
 }
 
+/* ---------- Bandeira e cor da foto (mesmos campos e valores dos programas de fotos) ---------- */
+const CORES = [['vermelho', 'Vermelho', 6], ['amarelo', 'Amarelo', 7], ['verde', 'Verde', 8], ['azul', 'Azul', 9], ['roxo', 'Roxo', null]];
+let CORES_SIG = lerLS('bemtevi.coresSig', {}), corPub = lerLS('bemtevi.corPublicar', 'roxo');
+const nomeCor = k => { const c = CORES.find(x => x[0] === k); return c ? c[1] + (CORES_SIG[k] ? ` (${CORES_SIG[k]})` : '') : ''; };
+function desenharMarca() {
+  const al = alvos();
+  $('blocoMarca').hidden = !al.length;
+  if (!al.length) return;
+  const igual = c => { const vs = al.map(i => E.fotos[i][c] || ''); return vs.every(x => x === vs[0]) ? vs[0] : null; };
+  const b = igual('bandeira'), c = igual('cor');
+  document.querySelectorAll('#blocoMarca [data-band]').forEach(x => x.classList.toggle('on', b === x.dataset.band));
+  $('coresFoto').innerHTML = CORES.map(([k, , t]) => `<button type="button" class="cor-bt${c === k ? ' on' : ''}" data-cor="${k}" style="background:var(--c-${k})" title="${esc(nomeCor(k))}${t ? ` (tecla ${t})` : ''}; clique de novo tira"></button>`).join('');
+  const pb = $('btPublicar');
+  pb.innerHTML = `<i style="background:var(--c-${corPub})"></i>📤 Publicar`;
+  pb.title = `Marcar para publicar: põe a cor ${nomeCor(corPub)} (escolha a cor em ⚙ → Fotos). Clique de novo tira.`;
+  pb.classList.toggle('on', c === corPub);
+}
+$('blocoMarca').addEventListener('click', e => {
+  const t = e.target.closest('[data-band],[data-cor],#btPublicar');
+  if (!t) return;
+  if (t.dataset.band) darMarca('bandeira', t.dataset.band);
+  else darMarca('cor', t.dataset.cor || corPub);
+});
+/* Clicar/teclar o que a foto (ou todas as selecionadas) já tem tira; U tira a bandeira */
+async function darMarca(campo, valor, alternar = true) {
+  const al = alvos().filter(i => !E.fotos[i].video);
+  if (!al.length) return;
+  if (alternar && valor && al.every(i => (E.fotos[i][campo] || '') === valor)) valor = '';
+  const caminhos = al.map(i => E.fotos[i].caminho);
+  const r = await api('/api/info_definir', { caminhos, campos: { [campo]: valor } });
+  if (!r.ok) { msg(r.erro || 'Não deu para guardar.', 'erro'); return; }
+  al.forEach(i => { E.fotos[i][campo] = valor || null; });
+  if (r.pendentes_gravar != null) E.pendentes_gravar = r.pendentes_gravar;
+  if (gravarAuto) enviarGravacao(caminhos);
+  desenharMarca();
+  if (modo === 'grade') atualizarGrade();
+  pintarFila();
+  const n = al.length > 1 ? ` em ${al.length} fotos` : '';
+  msg(campo === 'bandeira' ? (valor === '1' ? `⚑ Escolhida${n}.` : valor === '-1' ? `✕ Rejeitada${n}.` : `Bandeira tirada${n}.`)
+    : valor ? `Cor ${nomeCor(valor)}${n}.` : `Cor tirada${n}.`, 'ok');
+}
+function montarCfgCores() {
+  $('cfgCores').innerHTML = CORES.map(([k, nm]) => `<label class="cfg-campo"><span class="rot"><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--c-${k})"></i> ${nm}</span><input class="campo campo-peq" data-corsig="${k}" autocomplete="off" placeholder="o que quer dizer (opcional)" value="${esc(CORES_SIG[k] || '')}"></label>`).join('');
+  $('cfgCorPub').innerHTML = CORES.map(([k]) => `<option value="${k}">${esc(nomeCor(k))}</option>`).join('');
+  $('cfgCorPub').value = corPub;
+  $('cfgCores').querySelectorAll('[data-corsig]').forEach(inp => inp.addEventListener('change', () => {
+    CORES_SIG[inp.dataset.corsig] = inp.value.trim(); salvarLS('bemtevi.coresSig', CORES_SIG);
+    const v = $('cfgCorPub').value; montarCfgCores(); $('cfgCorPub').value = v; if (E) desenharMarca();
+  }));
+}
+$('cfgCorPub').addEventListener('change', () => { corPub = $('cfgCorPub').value; salvarLS('bemtevi.corPublicar', corPub); if (E) desenharMarca(); });
+montarCfgCores();
+
 function desenharEstrelas() {
   desenharConferir();
+  desenharMarca();
   const al = alvos();
   $('blocoEst').hidden = !al.length;
   if (!al.length) return;
   const vals = al.map(i => estDe(E.fotos[i]));
   const v = vals.every(x => x === vals[0]) ? vals[0] : null;
   $('estrelas').innerHTML = [1, 2, 3, 4, 5].map(k =>
-    `<button type="button" class="estrela${v != null && k <= v ? ' on' : ''}" data-k="${k}" title="${k} estrela(s) (Shift+${k})">★</button>`).join('');
+    `<button type="button" class="estrela${v != null && k <= v ? ' on' : ''}" data-k="${k}" title="${k} estrela(s) (tecla ${k})">★</button>`).join('');
   let info = '';
   if (v == null) info = 'várias';
   else if (al.some(i => estPendente(E.fotos[i]))) info = 'ainda não gravada';
@@ -5497,8 +5598,8 @@ function marcarEscolha() {
   $('btSeq').disabled = !escolha;
   $('btConferir').disabled = !n;
   $('ajuda').innerHTML = modo === 'uma'
-    ? '<kbd>1</kbd>–<kbd>3</kbd> escolher · <kbd>5</kbd>–<kbd>9</kbd> recentes · <kbd>4</kbd> digitar outra · <kbd>Enter</kbd> confirmar · <kbd>Shift</kbd>+<kbd>Enter</kbd> confirmar a sequência · <kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>5</kbd> estrelas · <kbd>R</kbd> rejeitar · <kbd>I</kbd> ignorar (tira a marcação) · <kbd>?</kbd> conferir depois · <kbd>←</kbd> <kbd>→</kbd> anterior/próxima · <kbd>A</kbd> outra ave da foto · <kbd>H</kbd> esconder/mostrar marcações · <kbd>Ctrl</kbd>+<kbd>Z</kbd> desfazer · <kbd>Del</kbd> deletar · <kbd>G</kbd> grade'
-    : '<kbd>1</kbd>–<kbd>3</kbd> escolher · <kbd>5</kbd>–<kbd>9</kbd> recentes · <kbd>4</kbd> digitar outra · <kbd>Enter</kbd> confirmar as selecionadas · <kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>5</kbd> estrelas · <kbd>R</kbd> rejeitar · <kbd>I</kbd> ignorar (tira a marcação) · <kbd>?</kbd> conferir depois · <kbd>Ctrl</kbd>+<kbd>Z</kbd> desfazer · <kbd>Del</kbd> deletar · <kbd>Esc</kbd> limpar seleção · <kbd>G</kbd> uma foto';
+    ? '<kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>3</kbd> escolher · <kbd>Shift</kbd>+<kbd>5</kbd>–<kbd>9</kbd> recentes · <kbd>/</kbd> digitar outra · <kbd>Enter</kbd> confirmar · <kbd>Shift</kbd>+<kbd>Enter</kbd> confirmar a sequência · <kbd>1</kbd>–<kbd>5</kbd> estrelas · <kbd>6</kbd>–<kbd>9</kbd> cor · <kbd>P</kbd> <kbd>X</kbd> <kbd>U</kbd> bandeira · <kbd>R</kbd> rejeitar a marcação · <kbd>I</kbd> ignorar (tira a marcação) · <kbd>?</kbd> dúvida · <kbd>←</kbd> <kbd>→</kbd> anterior/próxima · <kbd>A</kbd> outra ave da foto · <kbd>H</kbd> esconder/mostrar marcações · <kbd>Ctrl</kbd>+<kbd>Z</kbd> desfazer · <kbd>Del</kbd> deletar · <kbd>G</kbd> grade'
+    : '<kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>3</kbd> escolher · <kbd>Shift</kbd>+<kbd>5</kbd>–<kbd>9</kbd> recentes · <kbd>/</kbd> digitar outra · <kbd>Enter</kbd> confirmar as selecionadas · <kbd>1</kbd>–<kbd>5</kbd> estrelas · <kbd>6</kbd>–<kbd>9</kbd> cor · <kbd>P</kbd> <kbd>X</kbd> <kbd>U</kbd> bandeira · <kbd>R</kbd> rejeitar a marcação · <kbd>I</kbd> ignorar (tira a marcação) · <kbd>?</kbd> dúvida · <kbd>Ctrl</kbd>+<kbd>Z</kbd> desfazer · <kbd>Del</kbd> deletar · <kbd>Esc</kbd> limpar seleção · <kbd>G</kbd> ou <kbd>E</kbd> uma foto';
 }
 
 /* "Só pendentes" ligado: foto decidida sai da tela na hora (fica a próxima pendente). true = tirou alguma */
@@ -5855,6 +5956,7 @@ function atualizarGrade() {
     t.querySelector('.st').innerHTML = st;
     t.querySelector('.ok-t').hidden = semOk;
     t.querySelector('.flag').hidden = !f.conferir;
+    t.classList.toggle('band-rej', f.bandeira === '-1');
   });
   $('nSel').textContent = sel.size ? `${sel.size} selecionada(s)` : '';
 }
@@ -5892,7 +5994,9 @@ $('mosaico').addEventListener('click', e => {
 /* Estrelas clicáveis em cada miniatura da grade (clicar na mesma quantidade tira) */
 function estTile(f) {
   const v = estDe(f);
-  return [1, 2, 3, 4, 5].map(k => `<span data-est="${k}" class="${k <= v ? 'on' : ''}" title="${k} estrela(s)">★</span>`).join('');
+  return [1, 2, 3, 4, 5].map(k => `<span data-est="${k}" class="${k <= v ? 'on' : ''}" title="${k} estrela(s)">★</span>`).join('')
+    + (f.bandeira === '1' ? '<span class="mk-b" title="Bandeira: escolhida">⚑</span>' : f.bandeira === '-1' ? '<span class="mk-b rej" title="Bandeira: rejeitada">✕</span>' : '')
+    + (f.cor ? `<span class="mk-c" style="background:var(--c-${f.cor})" title="Cor: ${esc(nomeCor(f.cor))}"></span>` : '');
 }
 $('mosaico').addEventListener('click', e => {
   const s = e.target.closest('[data-est]');
@@ -6359,13 +6463,22 @@ document.addEventListener('keydown', e => {
     else if (e.key === 'g' || e.key === 'G') trocarModo('grade');
     return;
   }
-  // Shift+1 a Shift+5 = estrelas, Shift+0 tira (pelo código da tecla: funciona em qualquer teclado)
-  if (e.shiftKey && /^(Digit|Numpad)[0-5]$/.test(e.code)) { darEstrelas(+e.code.slice(-1)); e.preventDefault(); return; }
+  // Números como nos programas de fotos (pelo código da tecla: funciona em qualquer teclado):
+  // 0–5 estrelas, 6–9 cor; com Shift, as espécies: 1–3 sugestões, 5–9 recentes
+  if (/^(Digit|Numpad)[0-9]$/.test(e.code)) {
+    const n = +e.code.slice(-1);
+    if (!e.shiftKey) { if (n <= 5) darEstrelas(n); else darMarca('cor', CORES[n - 6][0]); }
+    else if (n >= 1 && n <= 3 && OPS[n - 1] && !OPS[n - 1].fora) escolher(OPS[n - 1]);
+    else if (n >= 5 && REC[n - 5]) escolher(REC[n - 5]);
+    e.preventDefault(); return;
+  }
   const k = e.key;
-  if (/^[1-3]$/.test(k) && OPS[+k - 1] && !OPS[+k - 1].fora) { escolher(OPS[+k - 1]); e.preventDefault(); }
-  else if (/^[5-9]$/.test(k) && REC[+k - 5]) { escolher(REC[+k - 5]); e.preventDefault(); }
-  else if (k === 'f' || k === 'F') { const o = OPS.find(o => o.fora); if (o) escolher(o); }
-  else if (k === '4') { $('busca').focus(); e.preventDefault(); }
+  if (k === 'f' || k === 'F') { const o = OPS.find(o => o.fora); if (o) escolher(o); }
+  else if (k === '/') { $('busca').focus(); e.preventDefault(); }
+  else if (k === 'p' || k === 'P') darMarca('bandeira', '1');
+  else if (k === 'x' || k === 'X') darMarca('bandeira', '-1');
+  else if (k === 'u' || k === 'U') darMarca('bandeira', '', false);
+  else if ((k === 'e' || k === 'E') && modo === 'grade') trocarModo('uma');
   else if (k === 'Enter' && e.shiftKey && modo === 'uma') { if (escolha) decidir('confirmada', outraAve() ? undefined : alvosSeq()); e.preventDefault(); }
   else if ((k === 'h' || k === 'H') && modo === 'uma') alternarQuadros();
   else if ((k === 'a' || k === 'A') && modo === 'uma') { const n = avesDe(E.fotos[atual]).length; if (n > 1) trocarAve(aveAtual % n + 1); }

@@ -433,7 +433,7 @@ def ler_xmp_varios(xmps: list[Path], exiftool: str | None = None, stats: dict | 
                 continue
             st = (s.st_mtime, s.st_size)
         guardado = _CACHE_XMP.get(c)
-        if guardado and guardado[0] == st[0] and guardado[1] == st[1] and "info" in guardado[2]:
+        if guardado and guardado[0] == st[0] and guardado[1] == st[1] and guardado[2].get("v") == VERSAO_CACHE_XMP:
             out[c] = guardado[2]
         else:
             ler.append((x, c, st))
@@ -442,7 +442,7 @@ def ler_xmp_varios(xmps: list[Path], exiftool: str | None = None, stats: dict | 
     try:
         r = rodar_exiftool(["-j", "-n", "-G1", "-XMP-lr:HierarchicalSubject", "-XMP-digiKam:TagsList",
                             "-XMP-microsoft:LastKeywordXMP", *[f"-{c}" for c in CAMPOS_ESTRELAS[:3]],
-                            *[f"-{c}" for c in CAMPOS_INFO.values()],
+                            *[f"-{c}" for c in CAMPOS_INFO_LER],
                             *[str(x) for x, _, _ in ler]], exiftool)
         dados = json.loads(r.stdout or "[]")
     except Exception:
@@ -454,7 +454,7 @@ def ler_xmp_varios(xmps: list[Path], exiftool: str | None = None, stats: dict | 
             v = d.get(c)
             tags += [str(x) for x in (v if isinstance(v, list) else [v])] if v is not None else []
         lidos[os.path.normcase(os.path.abspath(d.get("SourceFile", "")))] = {"tags": tags, "estrelas": estrelas_de(d),
-                                                                            "info": info_de(d)}
+                                                                            "info": info_de(d), "v": VERSAO_CACHE_XMP}
     for x, c, st in ler:
         if c in lidos:
             _CACHE_XMP[c] = (st[0], st[1], lidos[c])
@@ -507,6 +507,18 @@ def grava_dentro(foto: Path) -> bool:
     return GRAVAR_DENTRO_DO_JPG and pode_gravar_dentro(foto)
 
 
+def _config_exiftool() -> str:
+    """O exiftool lê o photoshop:LabelColor (nome da cor em inglês, gravado pelos programas de fotos),
+    mas não sabe gravá-lo: este arquivo de configuração ensina o campo (só para as gravações de cor)."""
+    arq = Path(tempfile.gettempdir()) / "Bem-te-vi" / "exiftool_cores.config"
+    texto = ("%Image::ExifTool::UserDefined = (\n"
+             "    'Image::ExifTool::XMP::photoshop' => { LabelColor => { } },\n);\n1;\n")
+    if not arq.exists() or arq.read_text(encoding="utf-8") != texto:
+        arq.parent.mkdir(parents=True, exist_ok=True)
+        arq.write_text(texto, encoding="utf-8")
+    return str(arq)
+
+
 def rodar_exiftool(args: list[str], exiftool: str | None = None) -> subprocess.CompletedProcess:
     """Roda o exiftool com os argumentos num arquivo UTF-8. Caminhos e tags com acento
     (ex.: "Viagem São João") chegam certos; na linha de comando, o Windows os estraga."""
@@ -515,8 +527,9 @@ def rodar_exiftool(args: list[str], exiftool: str | None = None) -> subprocess.C
         # "Saíra" lido de um JPG sem a marca de charset vira "SaÃ­ra" e a tag antiga não sai
         f.write("\n".join(["-charset", "filename=utf8", "-charset", "iptc=utf8", *args]))
         arq = f.name
+    cfg = ["-config", _config_exiftool()] if any(str(x).startswith("-XMP-photoshop:LabelColor=") for x in args) else []
     try:
-        return subprocess.run([exiftool or achar_exiftool(), "-@", arq], capture_output=True, text=True,
+        return subprocess.run([exiftool or achar_exiftool(), *cfg, "-@", arq], capture_output=True, text=True,
                               encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL)
     finally:
         Path(arq).unlink(missing_ok=True)
@@ -525,13 +538,42 @@ def rodar_exiftool(args: list[str], exiftool: str | None = None) -> subprocess.C
 # Informações da foto (aba 📝 Informações): campo do Bem-te-vi -> campo do .xmp (padrões Dublin Core e IPTC,
 # os que os programas de fotos mostram como Criador, Copyright, Título, Legenda e Sublocal/Lugar).
 CAMPOS_INFO = {"autor": "XMP-dc:Creator", "copyright": "XMP-dc:Rights", "titulo": "XMP-dc:Title",
-               "legenda": "XMP-dc:Description", "lugar": "XMP-iptcCore:Location"}
+               "legenda": "XMP-dc:Description", "lugar": "XMP-iptcCore:Location",
+               # bandeira e cor como os programas de fotos gravam no .xmp (mesmos campos e valores)
+               "bandeira": "XMP-xmpDM:Pick", "cor": "XMP-xmp:Label"}
+# Lidos junto (não são campos próprios): o nome da cor em inglês, que vale em qualquer idioma
+CAMPOS_INFO_LER = [*CAMPOS_INFO.values(), "XMP-photoshop:LabelColor"]
+# Cores: chave interna -> (nome gravado em xmp:Label, nome em photoshop:LabelColor). O nome em
+# português é o que o programa de fotos em português grava; na leitura vale também o inglês.
+CORES = {"vermelho": ("Vermelho", "red"), "amarelo": ("Amarelo", "yellow"), "verde": ("Verde", "green"),
+         "azul": ("Azul", "blue"), "roxo": ("Roxo", "purple")}
+_COR_POR_NOME = {n.lower(): k for k, (pt, en) in CORES.items() for n in (pt, en, k)}
+VERSAO_CACHE_XMP = 2  # sobe quando a leitura passa a trazer campos novos (o cache antigo é relido)
+
+
+def _bandeira_de(v) -> str | None:
+    n = _num(v)
+    return None if n is None or int(n) == 0 else ("1" if n > 0 else "-1")
+
+
+def _cor_de(label, label_color=None) -> str | None:
+    for v in (label, label_color):
+        k = _COR_POR_NOME.get(str(v or "").strip().lower())
+        if k:
+            return k
+    return None
 
 
 def info_de(d: dict) -> dict:
     """{campo: texto} das informações lidas pelo exiftool (-G1). Autor com vários nomes: "A; B"."""
     out = {}
+    if b := _bandeira_de(d.get(CAMPOS_INFO["bandeira"])):
+        out["bandeira"] = b
+    if c := _cor_de(d.get(CAMPOS_INFO["cor"]), d.get("XMP-photoshop:LabelColor")):
+        out["cor"] = c
     for k, tag in CAMPOS_INFO.items():
+        if k in ("bandeira", "cor"):
+            continue
         v = d.get(tag)
         if v is None or v == "":
             continue
@@ -549,7 +591,13 @@ def _args_info(info: dict) -> list[str]:
     a = []
     for k, v in info.items():
         tag, v = CAMPOS_INFO[k], texto_info(v)
-        if k == "autor" and v:
+        if k == "bandeira":  # como o programa de fotos: escolhida = 1 + Good true; rejeitada = -1 + Good false
+            b = v if v in ("1", "-1") else "0"
+            a += [f"-{tag}={b}", "-XMP-xmpDM:Good=" + {"1": "true", "-1": "false"}.get(b, "")]
+        elif k == "cor":  # nome da cor nos dois campos; "" tira
+            pt, en = CORES.get(v, ("", ""))
+            a += [f"-{tag}={pt}", f"-XMP-photoshop:LabelColor={en}"]
+        elif k == "autor" and v:
             nomes = [x.strip() for x in v.split(";") if x.strip()]
             a += [f"-{tag}={x}" for x in nomes]  # vários "=" no mesmo comando: a lista fica exatamente esta
         else:
@@ -594,7 +642,7 @@ def ler_xmp(xmp: Path, exiftool: str | None = None, info: dict | None = None) ->
     campos = CAMPOS_TAGS_JPG if pode_gravar_dentro(xmp) else CAMPOS_TAGS
     r = rodar_exiftool(["-j", "-n", "-struct", "-G1", *[f"-{c}" for c in campos],
                         *[f"-{c}" for c in CAMPOS_ESTRELAS],
-                        *([f"-{c}" for c in CAMPOS_INFO.values()] if info is not None else []), str(xmp)], exiftool)
+                        *([f"-{c}" for c in CAMPOS_INFO_LER] if info is not None else []), str(xmp)], exiftool)
     if r.returncode != 0:
         raise RuntimeError(f"exiftool não conseguiu ler {xmp.name}: {r.stderr.strip()}")
     d = (json.loads(r.stdout or "[]") or [{}])[0]

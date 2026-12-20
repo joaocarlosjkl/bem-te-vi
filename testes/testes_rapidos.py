@@ -1087,7 +1087,40 @@ def informacoes_autor_legenda_e_padrao(d):
     # 4) leitura em lote (painel) traz as informações
     lidos = ler_xmp_varios([d / "b.xmp"])
     assert next(iter(lidos.values()))["info"]["titulo"] == "Ninho"
-    assert set(CAMPOS_INFO) == {"autor", "copyright", "titulo", "legenda", "lugar"}
+    assert set(CAMPOS_INFO) == {"autor", "copyright", "titulo", "legenda", "lugar", "bandeira", "cor"}
+
+
+@teste
+def bandeira_e_cor_como_os_programas_de_fotos(d):
+    """Bandeira (xmpDM:Pick + Good) e cor (xmp:Label em português + photoshop:LabelColor em inglês):
+    gravadas e lidas como os programas de fotos; tirar apaga; a busca filtra."""
+    from confirmar import casa_busca, criterios
+
+    def campos(x):
+        r = rodar_exiftool(["-j", "-n", "-G1", "-XMP-xmpDM:Pick", "-XMP-xmpDM:Good", "-XMP-xmp:Label", "-XMP-photoshop:LabelColor", str(x)])
+        return {k.split(":")[1]: v for k, v in json.loads(r.stdout)[0].items() if ":" in k}
+
+    def info(x):
+        i = {}
+        ler_xmp(x, info=i)
+        return {k: i.get(k) for k in ("bandeira", "cor")}
+    a = raw_falso(d, "a.CR3")
+    gravar_xmp(a, [], [], None, mexer_tags=False, info={"bandeira": "1", "cor": "roxo"})
+    c = campos(d / "a.xmp")
+    assert c == {"Pick": 1, "Good": True, "Label": "Roxo", "LabelColor": "purple"}, c
+    assert info(d / "a.xmp") == {"bandeira": "1", "cor": "roxo"}
+    gravar_xmp(a, [], [], None, mexer_tags=False, info={"bandeira": "-1", "cor": ""})
+    c = campos(d / "a.xmp")
+    assert c == {"Pick": -1, "Good": False}, c
+    gravar_xmp(a, [], [], None, mexer_tags=False, info={"bandeira": ""})
+    assert campos(d / "a.xmp") == {"Pick": 0} and info(d / "a.xmp") == {"bandeira": None, "cor": None}
+    # cor gravada em inglês por outro programa também é lida
+    exif(["-XMP-xmp:Label=Green", str(d / "a.xmp")])
+    assert info(d / "a.xmp")["cor"] == "verde"
+    f = {"caminho": str(a), "aves": [], "bandeira": "1", "cor": "verde"}
+    assert casa_busca(f, criterios({"bandeira": "1", "cor": "verde"}))
+    assert not casa_busca(f, criterios({"bandeira": "-1"})) and not casa_busca(f, criterios({"cor": "sem"}))
+    assert casa_busca({**f, "bandeira": None}, criterios({"bandeira": "0"}))
 
 
 @teste

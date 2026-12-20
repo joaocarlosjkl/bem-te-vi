@@ -77,7 +77,7 @@ do código, `Bem-te-vi.bat` abre a mesma tela no navegador, ou `pythonw janela.p
    mesma tela de sempre (foto grande, miniaturas embaixo, `G` para a grade).
 2. **Identificar**: botão na tela, ou botão direito na pasta. Antes de começar, você escolhe o
    estado e a cidade. Dá para pausar; pedir outra pasta enquanto uma roda põe a nova numa fila.
-3. **Confirmar**: escolha a espécie (teclas `1`–`3`, ou ✓ na sugestão) e `Enter`.
+3. **Confirmar**: escolha a espécie (`Shift`+`1`–`3`, ou ✓ na sugestão) e `Enter`.
    A espécie é gravada na hora, e também as estrelas e o local que você marcar.
 4. Enquanto usa, deixe fechados os outros programas de fotos e pausada a sincronização da nuvem
    (OneDrive, Google Drive…). Se um programa de fotos estiver aberto, nada é gravado: feche-o e clique
@@ -125,8 +125,13 @@ como estão). Funciona a partir da 0.9.1; antes disso, instale a versão nova po
 - Depois do ✓, vai sozinho para a próxima foto da pasta (ou do filtro) (dá para desligar em ⚙ Configurações).
 - **Grade** (`G`): todos os recortes, seleção como no Explorer (`Ctrl`/`Shift`+clique),
   confirmar várias de uma vez, "Só pendentes".
-- **Estrelas**: `Shift`+`1`–`5` (`Shift`+`0` tira). Lê as estrelas que já existem (do XMP ou de
+- **Estrelas**: `1`–`5` (`0` tira). Lê as estrelas que já existem (do XMP ou de
   dentro da foto) e grava nos campos de estrelas mais usados.
+- **Bandeira e cor**, nos mesmos campos do .xmp que os programas de fotos usam: bandeira `P` escolhida,
+  `X` rejeitada, `U` tira; cor `6`–`9` (vermelho, amarelo, verde, azul) ou clique (também roxo). O botão
+  **📤 Publicar** põe a cor escolhida em ⚙ → Fotos, onde também dá para escrever o que cada cor quer dizer.
+  Filtros de bandeira e cor na busca. As teclas seguem as dos programas de fotos: números = estrelas e cor;
+  `Shift`+número = espécie (sugestões `1`–`3`, recentes `5`–`9`); `/` digita outra espécie; `E` volta para uma foto.
 - **✗ Rejeitar** (`R`, vai para "Não identificados", na aba Animais) e **⊘ Ignorar** (`I`, tira a marcação;
   botão direito na foto traz de volta), também na etiqueta da ave na foto. **⚠ Dúvida** (`?`): marquei, mas pode estar errado; para achar depois, filtro "Dúvida" na busca.
 - Foto sem nenhuma marcação não precisa de nada: não fica pendente. Se faltou algo, botão direito na foto → **✏️ Incluir marcação** (ou **👤 Incluir marcação de pessoa**).
