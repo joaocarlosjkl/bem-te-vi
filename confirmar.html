@@ -229,8 +229,8 @@ aside.so-info > :not(#ladoInfo):not(.cab-painel){display:none !important}
 }
 .no .caminho-busca{font-size:11px;color:var(--fraco);overflow:hidden;text-overflow:ellipsis}
 /* Barra de busca e filtros */
-.barra-busca{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 24px;border-bottom:1px solid var(--borda);background:var(--bg)}
-.caixa-etq{position:relative;flex:1 1 320px;min-width:220px;display:flex;flex-wrap:wrap;gap:5px;align-items:center;background:var(--fundo);border:1px solid var(--borda2);border-radius:8px;padding:4px 6px;cursor:text}
+.barra-busca{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 24px;border-bottom:1px solid var(--borda);background:var(--bg)}
+.caixa-etq{position:relative;flex:1 1 200px;min-width:150px;display:flex;flex-wrap:wrap;gap:5px;align-items:center;background:var(--fundo);border:1px solid var(--borda2);border-radius:8px;padding:4px 6px;cursor:text}
 .caixa-etq:focus-within{outline:2px solid var(--verde);outline-offset:-1px}
 .caixa-etq #bEtq{display:contents}
 .caixa-etq input{flex:1;min-width:140px;background:none;border:0;color:var(--txt);font-size:13px;padding:4px 2px;outline:none}
@@ -238,7 +238,8 @@ aside.so-info > :not(#ladoInfo):not(.cab-painel){display:none !important}
 .etq button{background:none;border:0;color:var(--sub);font-size:14px;line-height:1;padding:0 4px}
 .etq button:hover{color:var(--txt)}
 #bSug{top:100%;left:0;right:auto;min-width:320px}
-.barra-busca select.campo{width:auto;padding:6px 8px}
+.barra-busca select.campo{width:auto;max-width:112px;padding:5px 4px;font-size:12px}
+.barra-busca .bt-peq,.barra-busca .seg button{font-size:12px;padding:5px 8px}
 .grupo-est{display:flex;gap:2px}
 .seg{display:flex;border:1px solid var(--borda2);border-radius:8px;overflow:hidden}
 .seg button{background:var(--btn);border:0;padding:6px 10px;font-size:13px;color:var(--sub)}
@@ -485,22 +486,31 @@ aside.sem-sel #blocoTags,aside.sem-sel #blocoMeta{display:none !important}
 .bt-flag:hover{color:var(--txt)}
 /* Bandeira e cor da foto (como nos programas de fotos) */
 :root{--c-vermelho:#e05a5a;--c-amarelo:#e0c040;--c-verde:#4fb35a;--c-azul:#4a8fe0;--c-roxo:#a066d3}
-.linha-marca{display:flex;align-items:center;gap:6px;flex-wrap:wrap;row-gap:6px}
-.bt-band{background:none;border:1px solid var(--borda2);border-radius:999px;color:var(--fraco);font-size:12px;padding:3px 9px;white-space:nowrap}
-.bt-band:hover{color:var(--txt)}
-.bt-band.on{color:var(--txt);border-color:var(--txt);background:var(--borda)}
-.bt-band.rej.on{color:#ec8b8b;border-color:#ec8b8b}
-.cores{display:flex;gap:6px;align-items:center;margin-left:4px}
-.cor-bt{width:16px;height:16px;border-radius:50%;border:2px solid transparent;padding:0;cursor:pointer;opacity:.45}
+.linha-marca{display:flex;align-items:center;gap:3px;margin-left:auto}
+#blocoEst{flex-wrap:nowrap;gap:6px}
+#blocoEst .estrela{font-size:18px;padding:0 1px}
+.bt-band{background:none;border:1px solid transparent;border-radius:6px;font-size:15px;line-height:1;padding:2px 4px;opacity:.35;cursor:pointer}
+/* bandeira branca = escolhida, preta = rejeitada (com contorno, para aparecer no tema escuro e no claro) */
+.fl-b{color:#fff;-webkit-text-stroke:.7px #777}
+.fl-p{color:#111;-webkit-text-stroke:.7px #bbb}
+.bt-band:hover{opacity:.8;border-color:var(--borda2)}
+.bt-band.on{opacity:1;border-color:var(--txt);background:var(--borda)}
+.cores{display:flex;gap:4px;align-items:center;margin:0 2px}
+.sug-ics{display:flex;gap:6px;align-items:center}
+.duv-ic{width:32px;height:24px;font-size:13px;border:1px solid var(--borda2);background:var(--btn);border-radius:6px;cursor:pointer;color:var(--fraco)}
+.duv-ic:hover{color:var(--txt)}
+.duv-ic.on{color:var(--ambar);border-color:var(--ambar);background:var(--ambar-bg)}
+.cor-bt{width:14px;height:14px;border-radius:50%;border:2px solid transparent;padding:0;cursor:pointer;opacity:.45}
 .cor-bt:hover{opacity:.85}
 .cor-bt.on{opacity:1;border-color:var(--txt)}
-.bt-pub{margin-left:auto;display:flex;gap:6px;align-items:center;white-space:nowrap}
-.bt-pub i{width:10px;height:10px;border-radius:50%;display:inline-block}
-.mini.band-esc::after{content:"⚑";position:absolute;top:1px;right:4px;font-size:11px}
-.mini.band-rej{opacity:.4}
+.bt-pub{display:flex;gap:3px;align-items:center;white-space:nowrap}
+.bt-pub i{width:8px;height:8px;border-radius:50%;display:inline-block}
+.mini.band-esc::after,.mini.band-rej::after{content:"⚑";position:absolute;top:1px;right:4px;font-size:12px;color:#fff;-webkit-text-stroke:.6px #555}
+.mini.band-rej::after{color:#111;-webkit-text-stroke:.6px #ccc}
+.mini.band-rej{opacity:.55}
 .tile.band-rej img{opacity:.4}
-.tile .st .mk-b{color:var(--txt);cursor:default;margin-left:6px;font-size:13px}
-.tile .st .mk-b.rej{color:#ec8b8b}
+.tile .st .mk-b{cursor:default;margin-left:6px;font-size:14px}
+.tile .st .mk-b.fl-b{color:#fff}.tile .st .mk-b.fl-p{color:#111}
 .tile .st .mk-b:hover,.tile .st .mk-c:hover{transform:none}
 .tile .st .mk-c{width:11px;height:11px;border-radius:50%;align-self:center;margin-left:5px;padding:0;cursor:default}
 .bt-flag.on{color:var(--ambar);border-color:var(--ambar);background:var(--ambar-bg)}
@@ -759,28 +769,28 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <div class="lista-busca" id="bSug" hidden></div>
     </div>
     <select class="campo campo-peq" id="bSit" title="Situação">
-      <option value="">Todas</option><option value="confirmadas">Confirmadas</option><option value="pendentes">Pendentes</option><option value="duvida">Dúvida</option>
+      <option value="">Situação</option><option value="confirmadas">Confirmadas</option><option value="pendentes">Pendentes</option><option value="duvida">Dúvida</option>
     </select>
     <select class="campo campo-peq" id="bTipo" title="Tipo de arquivo (JPG inclui também PNG e TIFF)">
-      <option value="">Todos os tipos</option><option value="raw">RAW</option><option value="jpg">JPG</option>
+      <option value="">Tipo</option><option value="raw">RAW</option><option value="jpg">JPG</option>
       <option value="video">Vídeos</option><option value="audio">Áudios</option>
     </select>
     <select class="campo campo-peq" id="bGrupo" title="Só as fotos com uma marcação deste grupo" hidden>
-      <option value="">Todos os grupos</option>
+      <option value="">Grupo</option>
     </select>
     <span class="grupo-est" title="Estrelas">
       <select class="campo campo-peq" id="bOp"><option value=">=">≥</option><option value="=">=</option><option value="<=">≤</option></select>
-      <select class="campo campo-peq" id="bEst"><option value="">★ qualquer</option><option value="0">sem estrela</option>
+      <select class="campo campo-peq" id="bEst"><option value="">★</option><option value="0">sem estrela</option>
         <option value="1">★</option><option value="2">★★</option><option value="3">★★★</option><option value="4">★★★★</option><option value="5">★★★★★</option></select>
     </span>
     <select class="campo campo-peq" id="bBand" title="Bandeira da foto">
-      <option value="">⚑ qualquer</option><option value="1">⚑ Escolhidas</option><option value="-1">✕ Rejeitadas</option><option value="0">Sem bandeira</option>
+      <option value="">Bandeira</option><option value="1">Escolhidas (branca)</option><option value="-1">Rejeitadas (preta)</option><option value="0">Sem bandeira</option>
     </select>
     <select class="campo campo-peq" id="bCor" title="Cor da foto">
-      <option value="">● qualquer cor</option><option value="vermelho">Vermelho</option><option value="amarelo">Amarelo</option><option value="verde">Verde</option><option value="azul">Azul</option><option value="roxo">Roxo</option><option value="sem">Sem cor</option>
+      <option value="">Cor</option><option value="vermelho">Vermelho</option><option value="amarelo">Amarelo</option><option value="verde">Verde</option><option value="azul">Azul</option><option value="roxo">Roxo</option><option value="sem">Sem cor</option>
     </select>
     <button class="bt bt-peq" type="button" id="bEsp" title="Só fotos com duas ou mais espécies diferentes (as confirmadas; nas pendentes, a sugestão)">2+ espécies</button>
-    <span class="seg" id="bEscopo"><button type="button" data-esc="pasta" class="on">Nesta pasta</button><button type="button" data-esc="catalogo">Catálogo todo</button></span>
+    <span class="seg" id="bEscopo"><button type="button" data-esc="pasta" class="on" title="Buscar só nesta pasta">Pasta</button><button type="button" data-esc="catalogo" title="Buscar no catálogo todo">Catálogo</button></span>
     <button class="bt bt-peq" type="button" id="bLimpar" hidden>✕ Limpar</button>
     <span class="sub" id="bInfo"></span>
     <button type="button" class="bt-rec" id="recBusca" title="Recolher a barra de busca">▴</button>
@@ -850,16 +860,13 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
         </div>
       </div>
       <div class="linha-est" id="blocoEst">
-        <span class="rot">Estrelas</span>
         <span class="estrelas" id="estrelas"></span>
-        <span class="rot" id="estInfo"></span>
-        <button type="button" class="bt-flag" id="btConferir" title="Dúvida (tecla ?): marquei, mas pode estar errado. Não muda a resposta.">⚠ Dúvida <kbd>?</kbd></button>
-      </div>
-      <div class="linha-marca" id="blocoMarca">
-        <button type="button" class="bt-band" data-band="1" title="Bandeira da foto: escolhida (P). U tira a bandeira.">⚑ Escolhida</button>
-        <button type="button" class="bt-band rej" data-band="-1" title="Bandeira da foto: rejeitada (X). U tira a bandeira. Não mexe na marcação da espécie.">✕ Rejeitada</button>
-        <span class="cores" id="coresFoto"></span>
-        <button type="button" class="bt-flag bt-pub" id="btPublicar"></button>
+        <span class="linha-marca" id="blocoMarca">
+          <button type="button" class="bt-band" data-band="1" title="Bandeira branca: escolhida (P). U tira a bandeira."><span class="fl-b">⚑</span></button>
+          <button type="button" class="bt-band" data-band="-1" title="Bandeira preta: rejeitada (X). U tira a bandeira. Não mexe na marcação da espécie."><span class="fl-p">⚑</span></button>
+          <span class="cores" id="coresFoto"></span>
+          <button type="button" class="bt-band bt-pub" id="btPublicar"></button>
+        </span>
       </div>
 
       <div class="col" id="blocoAves" style="gap:6px" hidden>
@@ -875,7 +882,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
         <div class="aviso-sem-ave" id="avisoSemAve" hidden>
           <b>Nenhuma marcação nesta foto</b>
         </div>
-        <div class="sug-cab"><div class="rot" id="rotSug">Sugestões</div><span id="sugIc"></span></div>
+        <div class="sug-cab"><div class="rot" id="rotSug">Sugestões</div><span class="sug-ics"><button type="button" class="duv-ic" id="btConferir" title="Dúvida (tecla ?): marquei, mas pode estar errado. Não muda a resposta.">⚠</button><span id="sugIc"></span></span></div>
         <div class="col" id="sugestoes"></div>
         <div class="col" id="resumoPasta" hidden></div>
         <div class="col" id="blocoRecentes" style="gap:6px;margin-top:4px" hidden>
@@ -1640,7 +1647,7 @@ async function buscar() {
       $('bInfo').textContent = `${r.total} foto(s) em ${r.pastas} pasta(s)`;
     } else {
       if (E && E.busca) await voltarDaBusca(false);  // estava no resultado do catálogo: volta à pasta
-      if (!E || !E.identificada) { $('bInfo').textContent = 'Abra uma pasta já identificada, ou busque no “Catálogo todo”.'; return; }
+      if (!E || !E.identificada) { $('bInfo').textContent = 'Abra uma pasta já identificada, ou busque no “Catálogo”.'; return; }
       const r = await api('/api/buscar_fotos', { ...c, escopo });
       if (!r.ok) { $('bInfo').textContent = r.erro || 'Erro'; return; }
       if (!r.total && c.situacao === 'pendentes' && !c.texto && !c.etiquetas.length && c.estrelas === '' && !c.varias && !c.especies && !c.tipo && !c.grupo && !c.bandeira && !c.cor) {
@@ -2408,7 +2415,7 @@ function mostrarAbasReino() {
   document.querySelectorAll('#abas [data-reino]').forEach(b => { if (b.dataset.reino !== 'animais') b.hidden = b.dataset.reino === 'pessoas' ? !temRostos : !inst.has(b.dataset.reino); });
   // Filtro por grupo na barra de busca: um item por módulo instalado (some com um só)
   const mods = (C && C.modulos || []).filter(m => m.instalado), sg = $('bGrupo'), v = sg.value;
-  sg.innerHTML = '<option value="">Todos os grupos</option>' + mods.map(m => `<option value="${m.chave}">${m.icone} ${esc(m.nome)}</option>`).join('');
+  sg.innerHTML = '<option value="">Grupo</option>' + mods.map(m => `<option value="${m.chave}">${m.icone} ${esc(m.nome)}</option>`).join('');
   sg.value = mods.some(m => m.chave === v) ? v : '';
   sg.hidden = mods.length < 2;
 }
@@ -5287,7 +5294,7 @@ function painel() {
   $('busca').closest('label').hidden = !al.length;
   $('busca').closest('aside').classList.toggle('sem-sel', !al.length);  // grade sem seleção: sem tags/metadados
   $('resumoPasta').hidden = !!al.length;
-  $('sugIc').innerHTML = '';
+  $('sugIc').innerHTML = ''; $('btConferir').hidden = true;
   if (!al.length) {
     OPS = []; REC = [];
     $('rotSug').textContent = E.busca ? 'Resumo da busca' : 'Resumo da pasta';
@@ -5412,6 +5419,7 @@ function desenharSugestoes() {
       + (temAlvo && htmlNiveis ? htmlNiveis : '<div class="niveis"></div>');
   $('sugestoes').innerHTML = html;
   $('sugIc').innerHTML = temAlvo && html ? linhaEspecial() : '';
+  $('btConferir').hidden = !$('sugIc').innerHTML;
   $('sugIc').querySelectorAll('.resp-ic button').forEach(b => b.onclick = () => decidir(b.dataset.r));
   // Mostra 3 sugestões; as outras, rolando a lista
   const sl = $('sugLista'), rs = sl ? sl.querySelectorAll('.sug') : [];
@@ -5462,7 +5470,7 @@ const conferirAve = (f, k) => (f.conferir || []).includes(idAve(f, k));
 function desenharConferir() {
   const al = alvos(), on = al.length > 0 && al.every(i => modo === 'uma' ? conferirAve(E.fotos[i], aveAtual) : E.fotos[i].conferir);
   $('btConferir').classList.toggle('on', on);
-  $('btConferir').innerHTML = '⚠ Dúvida <kbd>?</kbd>';  // o texto não muda: ligado = botão aceso
+  // ligado = botão aceso
   $('btConferir').title = on ? 'Em dúvida. Clique (ou ?) para tirar.' : 'Dúvida (tecla ?): marquei, mas pode estar errado. Não muda a resposta.';
 }
 async function alternarConferir() {
@@ -5492,8 +5500,8 @@ function desenharMarca() {
   document.querySelectorAll('#blocoMarca [data-band]').forEach(x => x.classList.toggle('on', b === x.dataset.band));
   $('coresFoto').innerHTML = CORES.map(([k, , t]) => `<button type="button" class="cor-bt${c === k ? ' on' : ''}" data-cor="${k}" style="background:var(--c-${k})" title="${esc(nomeCor(k))}${t ? ` (tecla ${t})` : ''}; clique de novo tira"></button>`).join('');
   const pb = $('btPublicar');
-  pb.innerHTML = `<i style="background:var(--c-${corPub})"></i>📤 Publicar`;
-  pb.title = `Marcar para publicar: põe a cor ${nomeCor(corPub)} (escolha a cor em ⚙ → Fotos). Clique de novo tira.`;
+  pb.innerHTML = `📤<i style="background:var(--c-${corPub})"></i>`;
+  pb.title = `Publicar: põe a cor ${nomeCor(corPub)} (escolha a cor em ⚙ → Fotos). Clique de novo tira.`;
   pb.classList.toggle('on', c === corPub);
 }
 $('blocoMarca').addEventListener('click', e => {
@@ -5517,7 +5525,7 @@ async function darMarca(campo, valor, alternar = true) {
   if (modo === 'grade') atualizarGrade();
   pintarFila();
   const n = al.length > 1 ? ` em ${al.length} fotos` : '';
-  msg(campo === 'bandeira' ? (valor === '1' ? `⚑ Escolhida${n}.` : valor === '-1' ? `✕ Rejeitada${n}.` : `Bandeira tirada${n}.`)
+  msg(campo === 'bandeira' ? (valor === '1' ? `Bandeira branca: escolhida${n}.` : valor === '-1' ? `Bandeira preta: rejeitada${n}.` : `Bandeira tirada${n}.`)
     : valor ? `Cor ${nomeCor(valor)}${n}.` : `Cor tirada${n}.`, 'ok');
 }
 function montarCfgCores() {
@@ -5546,7 +5554,7 @@ function desenharEstrelas() {
   if (v == null) info = 'várias';
   else if (al.some(i => estPendente(E.fotos[i]))) info = 'ainda não gravada';
   else if (al.length === 1 && E.fotos[al[0]].estrelas == null && E.fotos[al[0]].estrelas_xmp > 0) info = 'já estava na foto';
-  $('estInfo').textContent = info;
+  $('estrelas').title = info ? `Estrelas: ${info}` : 'Estrelas (teclas 1–5; 0 tira)';
 }
 $('estrelas').addEventListener('click', e => {
   const b = e.target.closest('.estrela');
@@ -5995,7 +6003,7 @@ $('mosaico').addEventListener('click', e => {
 function estTile(f) {
   const v = estDe(f);
   return [1, 2, 3, 4, 5].map(k => `<span data-est="${k}" class="${k <= v ? 'on' : ''}" title="${k} estrela(s)">★</span>`).join('')
-    + (f.bandeira === '1' ? '<span class="mk-b" title="Bandeira: escolhida">⚑</span>' : f.bandeira === '-1' ? '<span class="mk-b rej" title="Bandeira: rejeitada">✕</span>' : '')
+    + (f.bandeira === '1' ? '<span class="mk-b fl-b" title="Bandeira branca: escolhida">⚑</span>' : f.bandeira === '-1' ? '<span class="mk-b fl-p" title="Bandeira preta: rejeitada">⚑</span>' : '')
     + (f.cor ? `<span class="mk-c" style="background:var(--c-${f.cor})" title="Cor: ${esc(nomeCor(f.cor))}"></span>` : '');
 }
 $('mosaico').addEventListener('click', e => {
