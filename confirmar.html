@@ -486,8 +486,9 @@ aside.sem-sel #blocoTags,aside.sem-sel #blocoMeta{display:none !important}
 .bt-flag:hover{color:var(--txt)}
 /* Bandeira e cor da foto (como nos programas de fotos) */
 :root{--c-vermelho:#e05a5a;--c-amarelo:#e0c040;--c-verde:#4fb35a;--c-azul:#4a8fe0;--c-roxo:#a066d3}
-.linha-marca{display:flex;align-items:center;gap:3px;margin-left:auto}
-#blocoEst{flex-wrap:nowrap;gap:6px}
+.linha-marca{display:flex;align-items:center;gap:2px}
+.linha-marca .cores{margin:0 8px 0 0}
+#blocoEst{flex-wrap:nowrap;gap:12px}
 #blocoEst .estrela{font-size:18px;padding:0 1px}
 .bt-band{background:none;border:1px solid transparent;border-radius:6px;font-size:15px;line-height:1;padding:2px 4px;opacity:.35;cursor:pointer}
 /* bandeira branca = escolhida, preta = rejeitada (com contorno, para aparecer no tema escuro e no claro) */
@@ -495,7 +496,7 @@ aside.sem-sel #blocoTags,aside.sem-sel #blocoMeta{display:none !important}
 .fl-p{color:#111;-webkit-text-stroke:.7px #bbb}
 .bt-band:hover{opacity:.8;border-color:var(--borda2)}
 .bt-band.on{opacity:1;border-color:var(--txt);background:var(--borda)}
-.cores{display:flex;gap:4px;align-items:center;margin:0 2px}
+.cores{display:flex;gap:5px;align-items:center}
 .sug-ics{display:flex;gap:6px;align-items:center}
 .duv-ic{width:32px;height:24px;font-size:13px;border:1px solid var(--borda2);background:var(--btn);border-radius:6px;cursor:pointer;color:var(--fraco)}
 .duv-ic:hover{color:var(--txt)}
@@ -862,9 +863,9 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <div class="linha-est" id="blocoEst">
         <span class="estrelas" id="estrelas"></span>
         <span class="linha-marca" id="blocoMarca">
+          <span class="cores" id="coresFoto"></span>
           <button type="button" class="bt-band" data-band="1" title="Bandeira branca: escolhida (P). U tira a bandeira."><span class="fl-b">⚑</span></button>
           <button type="button" class="bt-band" data-band="-1" title="Bandeira preta: rejeitada (X). U tira a bandeira. Não mexe na marcação da espécie."><span class="fl-p">⚑</span></button>
-          <span class="cores" id="coresFoto"></span>
           <button type="button" class="bt-band bt-pub" id="btPublicar"></button>
         </span>
       </div>
