@@ -496,16 +496,14 @@ aside.sem-sel #blocoTags,aside.sem-sel #blocoMeta{display:none !important}
 .fl-p{color:#111;-webkit-text-stroke:.7px #bbb}
 .bt-band:hover{opacity:.8;border-color:var(--borda2)}
 .bt-band.on{opacity:1;border-color:var(--txt);background:var(--borda)}
-.cores{display:flex;gap:5px;align-items:center}
+.cores{display:flex;gap:4px;align-items:center}
 .sug-ics{display:flex;gap:6px;align-items:center}
 .duv-ic{width:32px;height:24px;font-size:13px;border:1px solid var(--borda2);background:var(--btn);border-radius:6px;cursor:pointer;color:var(--fraco)}
 .duv-ic:hover{color:var(--txt)}
 .duv-ic.on{color:var(--ambar);border-color:var(--ambar);background:var(--ambar-bg)}
-.cor-bt{width:14px;height:14px;border-radius:50%;border:2px solid transparent;padding:0;cursor:pointer;opacity:.45}
+.cor-bt{width:11px;height:11px;border-radius:50%;border:2px solid transparent;padding:0;cursor:pointer;opacity:.45}
 .cor-bt:hover{opacity:.85}
 .cor-bt.on{opacity:1;border-color:var(--txt)}
-.bt-pub{display:flex;gap:3px;align-items:center;white-space:nowrap}
-.bt-pub i{width:8px;height:8px;border-radius:50%;display:inline-block}
 .mini.band-esc::after,.mini.band-rej::after{content:"⚑";position:absolute;top:1px;right:4px;font-size:12px;color:#fff;-webkit-text-stroke:.6px #555}
 .mini.band-rej::after{color:#111;-webkit-text-stroke:.6px #ccc}
 .mini.band-rej{opacity:.55}
@@ -866,7 +864,6 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
           <span class="cores" id="coresFoto"></span>
           <button type="button" class="bt-band" data-band="1" title="Bandeira branca: escolhida (P). U tira a bandeira."><span class="fl-b">⚑</span></button>
           <button type="button" class="bt-band" data-band="-1" title="Bandeira preta: rejeitada (X). U tira a bandeira. Não mexe na marcação da espécie."><span class="fl-p">⚑</span></button>
-          <button type="button" class="bt-band bt-pub" id="btPublicar"></button>
         </span>
       </div>
 
@@ -1107,8 +1104,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
   <div class="cfg-grupo">
     <b>Cores</b>
     <div class="col" id="cfgCores" style="gap:6px;margin-top:6px"></div>
-    <label class="cfg-campo" style="margin-top:6px"><span class="rot">Botão 📤 Publicar</span><select class="campo campo-peq" id="cfgCorPub"></select></label>
-    <div class="ajuda" style="margin-top:6px">Escreva o que cada cor quer dizer para você (ex.: roxo = WikiAves). Aparece só aqui; na foto vai o nome da cor, como nos programas de fotos. O botão 📤 Publicar põe ou tira a cor escolhida.</div>
+    <div class="ajuda" style="margin-top:6px">Escreva o que cada cor quer dizer para você (ex.: roxo = WikiAves). Aparece só aqui; na foto vai o nome da cor, como nos programas de fotos.</div>
   </div>
   <div class="cfg-grupo">
     <b>Fotos editadas</b>
@@ -5490,7 +5486,7 @@ async function alternarConferir() {
 
 /* ---------- Bandeira e cor da foto (mesmos campos e valores dos programas de fotos) ---------- */
 const CORES = [['vermelho', 'Vermelho', 6], ['amarelo', 'Amarelo', 7], ['verde', 'Verde', 8], ['azul', 'Azul', 9], ['roxo', 'Roxo', null]];
-let CORES_SIG = lerLS('bemtevi.coresSig', {}), corPub = lerLS('bemtevi.corPublicar', 'roxo');
+let CORES_SIG = lerLS('bemtevi.coresSig', {});
 const nomeCor = k => { const c = CORES.find(x => x[0] === k); return c ? c[1] + (CORES_SIG[k] ? ` (${CORES_SIG[k]})` : '') : ''; };
 function desenharMarca() {
   const al = alvos();
@@ -5500,16 +5496,12 @@ function desenharMarca() {
   const b = igual('bandeira'), c = igual('cor');
   document.querySelectorAll('#blocoMarca [data-band]').forEach(x => x.classList.toggle('on', b === x.dataset.band));
   $('coresFoto').innerHTML = CORES.map(([k, , t]) => `<button type="button" class="cor-bt${c === k ? ' on' : ''}" data-cor="${k}" style="background:var(--c-${k})" title="${esc(nomeCor(k))}${t ? ` (tecla ${t})` : ''}; clique de novo tira"></button>`).join('');
-  const pb = $('btPublicar');
-  pb.innerHTML = `📤<i style="background:var(--c-${corPub})"></i>`;
-  pb.title = `Publicar: põe a cor ${nomeCor(corPub)} (escolha a cor em ⚙ → Fotos). Clique de novo tira.`;
-  pb.classList.toggle('on', c === corPub);
 }
 $('blocoMarca').addEventListener('click', e => {
-  const t = e.target.closest('[data-band],[data-cor],#btPublicar');
+  const t = e.target.closest('[data-band],[data-cor]');
   if (!t) return;
   if (t.dataset.band) darMarca('bandeira', t.dataset.band);
-  else darMarca('cor', t.dataset.cor || corPub);
+  else darMarca('cor', t.dataset.cor);
 });
 /* Clicar/teclar o que a foto (ou todas as selecionadas) já tem tira; U tira a bandeira */
 async function darMarca(campo, valor, alternar = true) {
@@ -5531,14 +5523,11 @@ async function darMarca(campo, valor, alternar = true) {
 }
 function montarCfgCores() {
   $('cfgCores').innerHTML = CORES.map(([k, nm]) => `<label class="cfg-campo"><span class="rot"><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--c-${k})"></i> ${nm}</span><input class="campo campo-peq" data-corsig="${k}" autocomplete="off" placeholder="o que quer dizer (opcional)" value="${esc(CORES_SIG[k] || '')}"></label>`).join('');
-  $('cfgCorPub').innerHTML = CORES.map(([k]) => `<option value="${k}">${esc(nomeCor(k))}</option>`).join('');
-  $('cfgCorPub').value = corPub;
   $('cfgCores').querySelectorAll('[data-corsig]').forEach(inp => inp.addEventListener('change', () => {
     CORES_SIG[inp.dataset.corsig] = inp.value.trim(); salvarLS('bemtevi.coresSig', CORES_SIG);
-    const v = $('cfgCorPub').value; montarCfgCores(); $('cfgCorPub').value = v; if (E) desenharMarca();
+    if (E) desenharMarca();
   }));
 }
-$('cfgCorPub').addEventListener('change', () => { corPub = $('cfgCorPub').value; salvarLS('bemtevi.corPublicar', corPub); if (E) desenharMarca(); });
 montarCfgCores();
 
 function desenharEstrelas() {

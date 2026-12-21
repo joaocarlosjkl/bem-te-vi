@@ -128,8 +128,8 @@ como estão). Funciona a partir da 0.9.1; antes disso, instale a versão nova po
 - **Estrelas**: `1`–`5` (`0` tira). Lê as estrelas que já existem (do XMP ou de
   dentro da foto) e grava nos campos de estrelas mais usados.
 - **Bandeira e cor**, nos mesmos campos do .xmp que os programas de fotos usam: bandeira `P` escolhida,
-  `X` rejeitada, `U` tira; cor `6`–`9` (vermelho, amarelo, verde, azul) ou clique (também roxo). O botão
-  **📤 Publicar** põe a cor escolhida em ⚙ → Fotos, onde também dá para escrever o que cada cor quer dizer.
+  `X` rejeitada, `U` tira; cor `6`–`9` (vermelho, amarelo, verde, azul) ou clique (também roxo). Em ⚙ → Fotos
+  dá para escrever o que cada cor quer dizer (ex.: roxo = publicar).
   Filtros de bandeira e cor na busca. As teclas seguem as dos programas de fotos: números = estrelas e cor;
   `Shift`+número = espécie (sugestões `1`–`3`, recentes `5`–`9`); `/` digita outra espécie; `E` volta para uma foto.
 - **✗ Rejeitar** (`R`, vai para "Não identificados", na aba Animais) e **⊘ Ignorar** (`I`, tira a marcação;
