@@ -153,10 +153,12 @@ def _baixar_fauna() -> None:
                                       quoting=csv.QUOTE_NONE)
 
     ufs: dict[str, set] = {}
+    meios: dict[str, set] = {}
     for d in linhas("distribution.txt"):
         loc = d.get("locationID") or ""
         if loc.startswith("BR-"):
             ufs.setdefault(d["id"], set()).add(loc[3:])
+        meios.setdefault(d["id"], set()).add(d.get("establishmentMeans") or "")
     populares: dict[str, str] = {}
     for d in linhas("vernacularname.txt"):
         if (d.get("language") or "").upper().startswith("PORTUG") and (d.get("vernacularName") or "").strip():
@@ -165,6 +167,9 @@ def _baixar_fauna() -> None:
     especies: dict[str, set] = {}
     nomes: dict[str, str] = {}
     aceitos: dict[str, str] = {}
+    # Introduzida sem nenhum estado = bicho de criação/estimação de fora que o catálogo cita, sem
+    # população conhecida (ex.: lagarto-de-vela da Indonésia, agama africana). Não entra como esperada.
+    exoticas: set[str] = set()
     for d in linhas("taxon.txt"):
         if d.get("class") == "Aves" or not d.get("specificEpithet") or d.get("infraspecificEpithet"):
             continue
@@ -174,6 +179,8 @@ def _baixar_fauna() -> None:
         sinonimo = d.get("taxonomicStatus") == "synonym" and d.get("acceptedNameUsageID")
         alvo = d["acceptedNameUsageID"] if sinonimo else d["id"]
         especies.setdefault(b, set()).update(ufs.get(alvo, set()) | ufs.get(d["id"], set()) or {"BR"})
+        if not (ufs.get(alvo) or ufs.get(d["id"])) and (meios.get(alvo) or meios.get(d["id"])) == {"introduced"}:
+            exoticas.add(b)
         if not sinonimo:
             aceitos[b] = d["id"]
         elif b not in aceitos and alvo in populares:
@@ -182,11 +189,14 @@ def _baixar_fauna() -> None:
         if i in populares:
             nomes[b] = populares[i]
     PASTA.mkdir(parents=True, exist_ok=True)
-    saida = {"especies": {b: sorted(u) for b, u in especies.items()}, "nomes": nomes}
+    exoticas = {b for b in exoticas if especies.get(b) == {"BR"}}
+    saida = {"especies": {b: sorted(u) for b, u in especies.items()}, "nomes": nomes,
+             "exoticas_sem_estado": sorted(exoticas)}
     tmp = ARQ_FAUNA.with_suffix(".tmp")
     tmp.write_text(json.dumps(saida, ensure_ascii=False), encoding="utf-8")
     tmp.replace(ARQ_FAUNA)
-    print(f"  {len(especies)} espécies de animais; {len(nomes)} com nome popular.")
+    print(f"  {len(especies)} espécies de animais; {len(nomes)} com nome popular; "
+          f"{len(exoticas)} de fora sem estado.")
 
 
 def _fauna(baixar: bool = True) -> dict:
@@ -199,7 +209,14 @@ def _fauna(baixar: bool = True) -> dict:
             except Exception as e:
                 print(f"  Não consegui baixar a lista de animais do Brasil ({e}); seguindo sem ela.")
                 return {}
-        _CACHE["fauna"] = json.loads(ARQ_FAUNA.read_text(encoding="utf-8"))
+        dados = json.loads(ARQ_FAUNA.read_text(encoding="utf-8"))
+        if "exoticas_sem_estado" not in dados and baixar:  # lista de antes de 23/12: baixa de novo uma vez
+            try:
+                _baixar_fauna()
+                dados = json.loads(ARQ_FAUNA.read_text(encoding="utf-8"))
+            except Exception as e:
+                print(f"  Não consegui atualizar a lista de animais do Brasil ({e}); seguindo com a antiga.")
+        _CACHE["fauna"] = dados
     return _CACHE["fauna"]
 
 
@@ -272,6 +289,9 @@ def _baixar_gbif(grupo: str, uf: str | None) -> None:
 
 # ---------- uso ----------
 
+MIN_REG_EXOTICA = 10  # registros no estado para um bicho de fora "sem estado" no catálogo contar como esperado
+
+
 def lista(grupo: str, uf: str | None, baixar: bool = True) -> set[str]:
     """Espécies (binômios) do grupo esperadas no estado `uf` (ex.: "MG") ou, com uf=None, no Brasil.
     Conjunto vazio = sem lista (grupo sem fonte, estado desconhecido, ou sem internet)."""
@@ -293,15 +313,20 @@ def lista(grupo: str, uf: str | None, baixar: bool = True) -> set[str]:
                     _baixar_gbif(grupo, uf)
                 except Exception as e:
                     print(f"  Não consegui baixar ({e}); seguindo sem essa lista.")
-            gbif: set[str] = set()
+            gbif: dict[str, int] = {}
             if arq.exists():
                 with open(arq, encoding="utf-8") as f:
-                    gbif = {l["especie"] for l in csv.DictReader(f, delimiter=";")}
+                    gbif = {l["especie"]: int(l.get("registros") or 0) for l in csv.DictReader(f, delimiter=";")}
             # O Catálogo da Fauna vale mais (lista de especialistas; os registros do GBIF têm erros de
             # identificação). O GBIF fica só para as espécies que o catálogo não conhece.
-            esp = _fauna(baixar).get("especies", {})
-            no_estado = set(esp) if not uf else {b for b, u in esp.items() if uf in u}
-            out = no_estado | {b for b in gbif if b not in esp}
+            fauna = _fauna(baixar)
+            esp = fauna.get("especies", {})
+            # De fora sem estado no catálogo: só com vários registros NO ESTADO (tigre-d'água em MG sim;
+            # leão de zoológico, cobra de estimação com 3 ou 4 registros, não; no Brasil todo, nunca).
+            fora = set(fauna.get("exoticas_sem_estado", [])) - set(NOMES_FIXOS)  # domésticos ficam
+            no_estado = (set(esp) if not uf else {b for b, u in esp.items() if uf in u}) - fora
+            out = no_estado | {b for b, n in gbif.items()
+                               if b not in esp or (uf and b in fora and n >= MIN_REG_EXOTICA)}
         _CACHE[chave] = out
         return out
 

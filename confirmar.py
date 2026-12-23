@@ -1204,12 +1204,18 @@ class Pasta:
             livres = [a for a in aves if a.get("grupo") == "pessoas" and a.get("caixa") and not dec_de(a)]
             ja = {chave((dec_de(a) or {}).get("nome") or "") for a in aves if (dec_de(a) or {}).get("grupo") == "pessoas"}
             usados, ignorados, novos_reg = set(), [], {}
+            postos = []  # (caixa, nome) já trazidos nesta foto
             for r in d["regioes"]:
                 k = chave(r["nome"])
                 if k not in grafia:
                     ignorados.append(r["nome"])
                     continue
                 if k in ja:
+                    continue
+                # O mesmo rosto marcado duas vezes no .xmp (por dois programas, ou por este e por outro, com
+                # quadrados um pouco diferentes): entra uma vez só. Dois rostos com o mesmo nome em lugares
+                # diferentes continuam entrando os dois.
+                if any(kk == k and _sobreposicao(r["caixa"], cx) >= 0.4 for cx, kk in postos):
                     continue
                 usados.add(k)  # o mesmo nome em dois rostos da foto: os dois entram (a pessoa decide)
                 nome = grafia[k]
@@ -1220,9 +1226,11 @@ class Pasta:
                         melhor, nota = a, nt
                 reg = {"status": "confirmada", "em": agora, "origem": "xmp", "cientifico": nome, "nome": nome,
                        "grupo": "pessoas"}
+                postos.append((r["caixa"], k))
                 if melhor is not None and nota >= 0.4:
                     livres.remove(melhor)
                     id_ = melhor["id"]
+                    postos.append((melhor["caixa"], k))
                 else:  # rosto marcado antes que a identificação não achou (de perfil, pequeno, de costas...)
                     lista = self.manuais.setdefault(c, [])
                     n = max([int(m["id"][1:]) for m in lista] + [0]) + 1
@@ -2304,6 +2312,10 @@ class Visao:
         return Visao(self.pasta, self.tax)
 
 
+def _mesmo_caminho(a: str, b: str) -> bool:
+    return os.path.normcase(os.path.normpath(a or "")) == os.path.normcase(os.path.normpath(b or ""))
+
+
 class Catalogo:
     """Estado do programa: pastas-raiz salvas, pasta aberta e identificação em andamento."""
 
@@ -2329,6 +2341,9 @@ class Catalogo:
         self.grav_n = 0
         self.grav_erro = None  # {"n", "texto"}
         self.cl_job = None  # "⭐ Classificar…" rodando ou o último: {"pasta", "rodando", "feitas", "total", ...}
+        self.cl_fila = []  # pedidos de "⭐ Classificar…" esperando: {"pasta", "itens", "niveis", "gravar", "primeiro"}
+        self.cl_fim = None  # o último que terminou (a tela avisa o resultado, mesmo com outro já rodando)
+        self.cl_trava = threading.Lock()
         if self.config.get("ultima") and os.path.isdir(self.config["ultima"]):
             self.atual = Pasta(self.config["ultima"], self.tax)
         self.copia_trava = threading.Lock()
@@ -2662,11 +2677,15 @@ class Catalogo:
         "iniciar" {niveis, gravar}: classifica em segundo plano; "estado"; "parar"."""
         acao = d.get("acao")
         if acao == "estado":
-            return {"ok": True, "job": self.cl_job}
+            return {"ok": True, "job": self.cl_job, "fim": self.cl_fim, "fila": [x["pasta"] for x in self.cl_fila]}
         if acao == "parar":
             if self.cl_job and self.cl_job.get("rodando"):
                 self.cl_job["parar"] = True
             return {"ok": True}
+        if acao == "tirar":  # tira da fila (o ✕ ao lado do nome)
+            with self.cl_trava:
+                self.cl_fila = [x for x in self.cl_fila if not _mesmo_caminho(x["pasta"], d.get("pasta") or "")]
+            return {"ok": True, "fila": [x["pasta"] for x in self.cl_fila]}
         itens = self._itens_abertos()
         if not itens:
             return {"ok": False, "erro": "Abra uma pasta já identificada."}
@@ -2678,18 +2697,32 @@ class Catalogo:
             return {"ok": True, "niveis": cont}
         if acao != "iniciar":
             return {"ok": False, "erro": "ação desconhecida"}
-        if self.cl_job and self.cl_job.get("rodando"):
-            return {"ok": False, "erro": "Já estou classificando uma pasta. Espere terminar."}
         niveis = {int(n) for n in d.get("niveis") or [] if 0 <= int(n) <= 5}
         if not niveis:
             return {"ok": False, "erro": "Escolha quais fotos classificar."}
-        job = {"n": (self.cl_job or {}).get("n", 0) + 1, "pasta": self.atual.pasta, "rodando": True,
+        pedido = {"pasta": self.atual.pasta, "itens": itens, "niveis": niveis,
+                  "gravar": bool(d.get("gravar")), "primeiro": bool(d.get("primeiro"))}
+        with self.cl_trava:
+            rodando = self.cl_job and self.cl_job.get("rodando")
+            if rodando and _mesmo_caminho(self.cl_job["pasta"], pedido["pasta"]):
+                return {"ok": False, "erro": "Esta pasta já está sendo classificada."}
+            if any(_mesmo_caminho(x["pasta"], pedido["pasta"]) for x in self.cl_fila):
+                return {"ok": False, "erro": "Esta pasta já está na fila para classificar."}
+            if rodando:  # entra na fila: começa sozinha quando a de agora terminar
+                self.cl_fila.append(pedido)
+                return {"ok": True, "na_fila": True, "job": self.cl_job, "fila": [x["pasta"] for x in self.cl_fila]}
+            job = self._iniciar_cl(pedido)
+        return {"ok": True, "job": job, "fila": [x["pasta"] for x in self.cl_fila]}
+
+    def _iniciar_cl(self, pedido: dict) -> dict:
+        job = {"n": (self.cl_job or {}).get("n", 0) + 1, "pasta": pedido["pasta"], "rodando": True,
                "feitas": 0, "total": 0, "mudaram": 0, "classificadas": 0, "erro": None, "parar": False,
                "estrelas": {}, "pendentes_gravar": None}
         self.cl_job = job
-        threading.Thread(target=self._classificar, args=(job, itens, niveis, bool(d.get("gravar")), bool(d.get("primeiro"))),
+        threading.Thread(target=self._classificar,
+                         args=(job, pedido["itens"], pedido["niveis"], pedido["gravar"], pedido["primeiro"]),
                          daemon=True).start()
-        return {"ok": True, "job": job}
+        return job
 
     def _classificar(self, job: dict, itens: list, niveis: set, gravar: bool, primeiro: bool):
         """`primeiro`: o 1º registro da espécie no acervo também é protegido (⚙; bom só com o acervo todo no programa)."""
@@ -2718,7 +2751,11 @@ class Catalogo:
         except Exception as e:  # noqa: BLE001
             job["erro"] = str(e)
         finally:
-            job["rodando"] = False
+            with self.cl_trava:
+                job["rodando"] = False
+                self.cl_fim = job
+                if self.cl_fila:  # "Parar" para só a de agora; a próxima da fila começa
+                    self._iniciar_cl(self.cl_fila.pop(0))
 
     def definir_local(self, d: dict):
         """Local da pasta aberta; as subpastas sem local próprio herdam. "previa": só conta o que muda

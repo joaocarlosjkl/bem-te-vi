@@ -1945,7 +1945,11 @@ $('arvore').addEventListener('contextmenu', async e => {
   }
   itens.push(['-']);
   if (E.identificada) {  // "Confirmar todas as pendentes" saiu
-    if (!E.busca && moduloExtra('estrelas')) itens.push(['classificar', CL && CL.rodando ? '⭐ Classificando…' : '⭐ Classificar…', !!(CL && CL.rodando)]);
+    if (!E.busca && moduloExtra('estrelas')) {  // com outra pasta classificando, entra na fila
+      const aqui = (CL && CL.rodando && mesma(CL.pasta, E.pasta)) || CLFILA.some(x => mesma(x, E.pasta));
+      const outra = CL && CL.rodando && !aqui;
+      itens.push(['classificar', aqui ? (CL && CL.rodando && mesma(CL.pasta, E.pasta) ? '⭐ Classificando…' : '⭐ Na fila para classificar') : `⭐ Classificar…${outra ? ' (entra na fila)' : ''}`, aqui]);
+    }
   }
   itens.push(['-']);
   if (!E.busca && (nf || E.identificada || E.tem_sub)) itens.push(['local', `📍 Local: ${rotuloLocalPasta()}…`, false]);
@@ -1998,7 +2002,7 @@ $('menuPasta').addEventListener('click', async e => {
 });
 
 /* ---------- ⭐ Classificar (módulo Estrelas automáticas): estrelas pela beleza da foto; classificar.py ---------- */
-let CL = null, timerCl = null;
+let CL = null, timerCl = null, CLFILA = [], clAvisado = 0;
 const rotEstrelas = n => n ? '★'.repeat(n) : 'Sem estrela';
 async function abrirClassificar() {
   msg('Contando as estrelas…');
@@ -2021,7 +2025,9 @@ async function abrirClassificar() {
   if (!niveis.length) { msg('Nenhuma opção marcada.', 'erro'); return; }
   const s = await api('/api/classificar', { acao: 'iniciar', niveis, gravar: gravarAuto, primeiro: lerLS('bemtevi.primeiroRegistro', false) });
   if (!s.ok) { msg(s.erro || 'Erro', 'erro'); return; }
-  CL = s.job; desenharCl(); vigiarCl();
+  CL = s.job; CLFILA = s.fila || [];
+  if (s.na_fila) msg(`⭐ “${nomeDe(E.pasta)}” entrou na fila: começa quando “${nomeDe(CL.pasta)}” terminar.`, 'ok');
+  desenharCl(); vigiarCl();
 }
 // Barra no canto de baixo do menu de pastas, igual à da identificação; ao terminar fica o resumo por alguns segundos
 let timerClFim = null;
@@ -2032,13 +2038,20 @@ function desenharCl() {
   el.hidden = false;
   if (j.rodando) {
     const p = j.total ? Math.round(100 * j.feitas / j.total) : 2;
-    el.innerHTML = `<div>⭐ Classificando <b>${esc(nomeDe(j.pasta))}</b>: ${j.total ? `${j.feitas}/${j.total}` : '…'}</div><div class="barra-prog"><div style="width:${p}%"></div></div><div><button type="button" class="bt bt-peq" id="btPararCl"${j.parar ? ' disabled' : ''}>${j.parar ? 'Parando…' : 'Parar'}</button></div>`;
+    const fila = CLFILA.length ? `<div class="ajuda" style="margin-top:4px">Na fila (${CLFILA.length}): ${CLFILA.map(x => `<span style="white-space:nowrap">${esc(nomeDe(x))} <button type="button" class="link" data-tirarcl="${esc(x)}" title="Tirar da fila">✕</button></span>`).join(' · ')}</div>` : '';
+    el.innerHTML = `<div>⭐ Classificando <b>${esc(nomeDe(j.pasta))}</b>: ${j.total ? `${j.feitas}/${j.total}` : '…'}</div><div class="barra-prog"><div style="width:${p}%"></div></div><div><button type="button" class="bt bt-peq" id="btPararCl"${j.parar ? ' disabled' : ''}>${j.parar ? 'Parando…' : 'Parar'}</button></div>${fila}`;
     return;
   }
   el.innerHTML = `<div>${j.erro ? '⚠ Erro ao classificar' : '⭐ Classificada'}: <b>${esc(nomeDe(j.pasta))}</b> (${j.classificadas || 0} foto(s))</div>`;
   timerClFim = setTimeout(() => { el.hidden = true; }, 8000);
 }
 document.addEventListener('click', async e => {
+  const t = e.target.closest('[data-tirarcl]');
+  if (t) {
+    const r = await api('/api/classificar', { acao: 'tirar', pasta: t.dataset.tirarcl });
+    CLFILA = r.fila || []; desenharCl();
+    return;
+  }
   if (!e.target.closest('#btPararCl')) return;
   await api('/api/classificar', { acao: 'parar' });
   if (CL) { CL.parar = true; desenharCl(); }
@@ -2047,11 +2060,14 @@ function vigiarCl() { clearTimeout(timerCl); timerCl = setTimeout(verCl, 600); }
 async function verCl() {
   let r;
   try { r = await api('/api/classificar', { acao: 'estado' }); } catch { return; }
-  const j = r.job;
-  if (!j) return;
-  CL = j;
+  CL = r.job; CLFILA = r.fila || [];
+  if (!CL) return;
   desenharCl();
-  if (j.rodando) { vigiarCl(); return; }
+  const j = r.fim;  // a que terminou por último (com fila, a próxima já pode estar rodando)
+  if (j && j.n !== clAvisado) { clAvisado = j.n; avisarCl(j); }
+  if (CL.rodando) vigiarCl();
+}
+function avisarCl(j) {
   const por = j.estrelas || {};
   if (E && E.identificada && E.fotos.length && !E.busca && mesma(E.pasta, j.pasta)) {
     (E.todas || E.fotos).forEach(f => { if (por[f.arquivo] != null) f.estrelas = por[f.arquivo]; });
@@ -4113,7 +4129,8 @@ async function inicio() {
   adiantarRevisao();
   try {  // ⭐ Classificar rodando (tela recarregada): a barra volta
     const c = await api('/api/classificar', { acao: 'estado' });
-    if (c.job && c.job.rodando) { CL = c.job; desenharCl(); vigiarCl(); }
+    if (c.fim) clAvisado = c.fim.n;  // o que terminou antes de recarregar não é avisado de novo
+    if (c.job && c.job.rodando) { CL = c.job; CLFILA = c.fila || []; desenharCl(); vigiarCl(); }
   } catch {}
 }
 
