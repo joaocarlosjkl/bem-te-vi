@@ -49,6 +49,7 @@ input::placeholder{color:var(--fraco)}
 .coisa-it.conf button.c-ok{color:var(--verde)}.coisa-it.rej button.c-rej{color:var(--vermelho)}
 #caixaCoisa{position:absolute;border:2px dashed var(--azul);border-radius:3px;pointer-events:none;z-index:60}
 aside.sem-marc .sug-cab,aside.sem-marc #sugestoes,aside.sem-marc #blocoRecentes,aside.sem-marc label.busca,aside.sem-marc #btSeq{display:none !important}
+aside.sem-marc.busca-coisas label.busca{display:flex !important}
 /* Abas na borda esquerda: cada uma troca o painel da esquerda (clicar na aberta recolhe) */
 .abas{width:34px;flex-shrink:0;border-right:1px solid var(--borda);display:flex;flex-direction:column;gap:2px;padding-top:6px;background:var(--fundo)}
 .abas button{background:none;border:0;border-left:3px solid transparent;color:var(--sub);padding:12px 0;font-size:13px;writing-mode:vertical-rl;transform:rotate(180deg);display:flex;align-items:center;gap:6px;cursor:pointer}
@@ -303,6 +304,10 @@ footer.recolhida .mini,footer.recolhida .legenda{display:none}
 .md-fita button.atual{border:2px solid var(--txt)}
 .item-fila{display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--sub)}
 .item-fila .link{margin-left:auto;text-decoration:none;color:var(--sub)}
+.fila-lat{margin-top:6px}.fila-lat summary{cursor:pointer;display:flex;align-items:center;gap:6px}
+.fila-lat summary::before{content:'▸'}.fila-lat[open] summary::before{content:'▾'}
+.fila-lat summary .link{margin-left:auto;text-decoration:none;color:var(--sub);font-size:12px}
+.fila-lat .fila-itens{max-height:150px;overflow:auto;margin-top:4px}
 .conteudo{flex:1;min-width:0;display:flex;flex-direction:column;overflow:auto}
 .vazio{margin:48px auto;width:100%;max-width:560px;display:flex;flex-direction:column;gap:14px;padding:0 24px}
 .vazio h2{margin:0;font-size:20px}
@@ -464,7 +469,7 @@ aside{flex:1 1 300px;min-width:0;max-width:400px;display:flex;flex-direction:col
 .sug-cab .resp-ic{margin-top:0}
 .sug-cab .resp-ic button{width:32px;height:24px;font-size:14px}
 .sug-lista{display:flex;flex-direction:column;gap:5px;overflow-y:auto;scrollbar-width:thin}
-/* Altura FIXA (pedido do João): o número de sugestões, nomes longos e os níveis não mudam a posição dos botões */
+/* Altura FIXA: o número de sugestões, nomes longos e os níveis não mudam a posição dos botões */
 .sug-lista{height:154px;flex-shrink:0}
 .sug-lista .sug{height:48px;flex-shrink:0;box-sizing:border-box}
 .sug-lista .nomes b,.sug-lista .nomes i{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -3389,6 +3394,25 @@ async function abrirPasta(c) {
   $('vazio').dataset.pasta = '';  // remonta a galeria (a pasta pode ter fotos novas)
   await carregar();
   desenharArvore();
+  if (r.renomeada) perguntarRenomeada(r.renomeada);
+}
+/* Pasta renomeada ou movida FORA do Bem-te-vi (explorador, outro programa de fotos): ela abre como nova, mas
+   as fotos são as de uma pasta já identificada que não existe mais. Pergunta se leva os dados de lá. */
+async function perguntarRenomeada(x) {
+  const chave = (x.velho + '>' + x.novo).toLowerCase(), nao = lerLS('bemtevi.renomeadaNao', []);
+  if (nao.includes(chave)) return;
+  const sub = x.pasta_antiga.toLowerCase() !== x.velho.toLowerCase();
+  const html = `<p>Esta pasta parece ser uma pasta já identificada que foi renomeada ou movida fora do Bem-te-vi:
+    <b>${x.iguais}</b> das ${x.total} fotos dela têm o mesmo nome.</p>
+    <p style="word-break:break-all">Antes: ${esc(x.velho)}<br>Agora: <b>${esc(x.novo)}</b></p>
+    ${sub ? '<p class="sub">Vai junto tudo o que está dentro dela (subpastas).</p>' : ''}
+    <p>Levar para cá as identificações, decisões, estrelas e locais de antes?</p>`;
+  if (!await perguntar('Pasta renomeada?', html, 'Levar para cá')) { salvarLS('bemtevi.renomeadaNao', [...nao, chave].slice(-50)); return; }
+  const r = await api('/api/reconectar_disco', { velho: x.velho, novo: x.novo, renomeada: true });
+  if (!r.ok) { avisar('Não deu para levar', emHtml(r.erro || 'Erro')); return; }
+  await aplicarMudancaPasta(r);
+  await abrirPasta(E.pasta);  // a pasta aberta é a de agora: relê, já identificada
+  msg('Dados da pasta antiga trazidos para cá.', 'ok');
 }
 
 /* ---------- Pasta ainda não identificada: fotos à vista + identificação ---------- */
@@ -4020,8 +4044,25 @@ function desenharJob() {
   el.innerHTML = (j.rodando
     ? `<div>${j.pausado ? 'Pausado' : 'Identificando'} <b>${esc(nomeDe(j.pasta))}</b>: ${j.total ? `${j.feitas}/${j.total}` : '…'}</div><div class="barra-prog"><div style="width:${p}%"></div></div><div>${btPausa(j)}</div>`
     : `<div>${j.ok ? '✓ Identificada' : '⚠ Erro ao identificar'}: <b>${esc(nomeDe(j.pasta))}</b></div>`)
-    + (fila ? `<div class="rot" style="margin-top:6px">Na fila (${j.fila.length}):</div>${fila}` : '');
+    + (fila ? `<details class="fila-lat"${filaAberta ? ' open' : ''}><summary class="rot">Na fila (${j.fila.length})`
+      + `<button type="button" class="link" data-tirartodas title="Tirar todas da fila (a que está rodando continua)">✕ todas</button></summary>`
+      + `<div class="fila-itens">${fila}</div></details>` : '');
+  const d = el.querySelector('details.fila-lat');
+  if (d) d.ontoggle = () => { filaAberta = d.open; salvarLS('bemtevi.filaAberta', filaAberta); };
 }
+// Fila longa (várias pastas): lista recolhível e com altura limitada, para não tomar o menu de pastas
+var filaAberta = lerLS('bemtevi.filaAberta', false);
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-tirartodas]');
+  if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  const lista = [...((JOB && JOB.fila) || [])];
+  if (!lista.length || !await perguntar(`Tirar ${lista.length} pasta(s) da fila?`, 'A identificação que está rodando agora continua até o fim.', 'Tirar da fila')) return;
+  for (const x of lista) { const r = await api('/api/fila', { pasta: x.pasta, so: x.so || null }); if (r.job) JOB = r.job; }
+  desenharJob();
+  if (E && E.pasta && !E.identificada) desenharVazio();
+  msg(`${lista.length} pasta(s) tirada(s) da fila.`, 'ok');
+});
 const aquiPasta = p => !!(E && E.pasta && p && (mesma(p, E.pasta)
   || (E.subpastas && p.toLowerCase().startsWith(E.pasta.toLowerCase().replace(/[\\/]$/, '') + '\\'))));
 let marcaFila = '';
@@ -4087,7 +4128,11 @@ function idxSeq(i) {
   const g = E.fotos[i].grupo;
   return E.fotos.map((_, k) => k).filter(k => E.fotos[k].grupo === g);
 }
-const mesmaSeq = al => al.length > 0 && seqDe(al[0]) && al.every(i => E.fotos[i].grupo === E.fotos[al[0]].grupo);
+// A sugestão da sequência só vale para marcação do mesmo grupo (pastas antigas: a sequência de abelhas e flores
+// podia ter sugestão de ave, e o inseto aparecia como joão-de-barro)
+const grupoDe = o => (o && o.grupo) || 'aves';
+const seqServe = i => { const s = seqDe(i), o = s && (s.sugestoes || [])[0]; return !!o && grupoDe(o) === grupoDe(avesDe(E.fotos[i])[0]); };
+const mesmaSeq = al => al.length > 0 && !!seqDe(al[0]) && al.every(i => E.fotos[i].grupo === E.fotos[al[0]].grupo) && seqServe(al[0]);
 
 /* ---------- Fotos sobre as quais o painel age ---------- */
 function alvos() { return modo === 'uma' ? [atual] : [...sel].sort((a, b) => a - b); }
@@ -4129,7 +4174,11 @@ function calcPadraoSemAve() {
   const nada = !!f && !outraAve() && semDeteccao(f);
   $('avisoSemAve').hidden = !nada;
   $('avisoSemAve').closest('aside').classList.toggle('sem-marc', nada);
+  // Sem marcação de ser vivo: a busca continua, para incluir um objeto ou uma cena
+  $('avisoSemAve').closest('aside').classList.toggle('busca-coisas', nada && buscaDeCoisas());
 }
+const coisasInstaladas = () => !!(C && C.modulos || []).some(m => m.instalado && COISAS_G.has(m.chave));
+const buscaDeCoisas = () => { const f = modo === 'uma' && E.fotos[atual]; return !!f && !outraAve() && semDeteccao(f) && coisasInstaladas(); };
 
 /* ---------- Várias aves na mesma foto (ave 1 = a maior, a principal) ---------- */
 let aveAtual = 1, fotoDaAve = -1;
@@ -4401,7 +4450,7 @@ function mostrar() {
   if (f.erro) partes.push(`<span class="aviso">Erro: ${esc(f.erro)}</span>`);
   else {
     const na = avesDe(f).filter(a => !a.manual).length, nm = avesDe(f).length - na, oa = soAves(f);
-    partes.push((f.conf_deteccao == null && oa ? (nm ? 'nenhuma ave detectada' : '<span class="aviso">nenhuma ave detectada (foto inteira)</span>')
+    partes.push((!temMarcacao(f) ? 'sem marcação' : f.conf_deteccao == null && oa ? (nm ? 'nenhuma ave detectada' : '<span class="aviso">nenhuma ave detectada (foto inteira)</span>')
       : f.conf_deteccao == null && na === 1 ? `${iconeGrupo(avesDe(f)[0].grupo)} foto inteira`
       : na > 1 ? `<b style="color:var(--txt)">${na} ${oa ? 'aves detectadas' : 'marcações'}</b>` : `${oa ? 'ave detectada' : iconeGrupo(avesDe(f)[0].grupo) + ' detectado'} ${pct(f.conf_deteccao)}`)
       + (nm ? ` + ${nm} marcada(s) à mão` : ''));
@@ -5260,7 +5309,7 @@ function painel() {
   $('recorte').src = f0 ? img(modo === 'uma' ? (avesDe(f0)[aveAtual - 1].recorte || f0.previa) : f0.recorte) : '';
   // Botões das aves da foto (só quando há mais de uma)
   const nAves = modo === 'uma' && f0 ? avesDe(f0).length : 1;
-  // Fixo na foto com marcação (pedido do João): a linha e o botão sempre no mesmo lugar, para as sugestões não pularem
+  // Fixo na foto com marcação: a linha e o botão sempre no mesmo lugar, para as sugestões não pularem
   $('blocoAves').hidden = !(modo === 'uma' && f0 && temMarcacao(f0));
   if (!$('blocoAves').hidden) {
     $('avesFoto').innerHTML = avesDe(f0).map((_, i) => {
@@ -5308,7 +5357,7 @@ function painel() {
   OPS = opcoes();
   const pes = marcaPessoa();
   $('rotBusca').textContent = pes ? 'Nome da pessoa (/)' : 'Outra espécie (/)';
-  $('busca').placeholder = pes ? 'Nome da pessoa…' : 'Outra espécie…';
+  $('busca').placeholder = pes ? 'Nome da pessoa…' : buscaDeCoisas() ? 'Incluir objeto ou cena…' : 'Outra espécie…';
   const s = mesmaSeq(al) && !outraAve() ? seqDe(al[0]) : null;  // sequência vale só para a ave principal
   const daSeq = s && (al.length > 1 || usarSeq);
   const ave_ = soAves(E.fotos[atual] || {}) ? 'ave' : 'marcação';
@@ -5771,9 +5820,23 @@ function mostrarCaixaCoisa(x) {
   el.style.cssText = `left:${r.left - q.left + x1 * r.width}px;top:${r.top - q.top + y1 * r.height}px;width:${(x2 - x1) * r.width}px;height:${(y2 - y1) * r.height}px`;
   $('quadro').appendChild(el);
 }
+/* Foto sem marcação: objeto ou cena escolhido na busca entra na foto já confirmado (vai para as tags) */
+async function incluirCoisa(f, t) {
+  $('busca').value = ''; fecharBusca(); $('busca').blur();
+  const r = await api('/api/coisa_decidir', { arquivo: f.arquivo, id: 'novo', status: 'confirmada',
+    nome: t.nome, cientifico: t.cientifico, classe: t.classe, reino: t.reino, grupo: t.grupo });
+  if (!r.ok) { msg(r.erro || 'Erro', 'erro'); return; }
+  f.coisas = r.coisas; f.coisas_dec = r.coisas_dec;
+  E.pendentes_gravar = r.pendentes_gravar;
+  autoGravar([f.arquivo]);
+  if (E.fotos[atual] === f) desenharCoisas(f);
+  agendarTags();
+  msg(`${t.grupo === 'cenas' ? 'Cena' : 'Objeto'} incluído: ${maiusc(t.nome)}.`, 'ok');
+}
 async function decidirCoisa(f, id, status) {
   const r = await api('/api/coisa_decidir', { arquivo: f.arquivo, id, status });
   if (!r.ok) { msg(r.erro || 'Erro', 'erro'); return; }
+  if (r.coisas) f.coisas = r.coisas;
   f.coisas_dec = r.coisas_dec;
   E.pendentes_gravar = r.pendentes_gravar;
   autoGravar([f.arquivo]);
@@ -6107,6 +6170,7 @@ $('busca').addEventListener('input', () => {
       buscaQ = nome; ativoBusca = 0; desenharBusca(); return;
     }
     resultadosBusca = await api('/api/buscar?q=' + encodeURIComponent(q));
+    if (buscaDeCoisas()) resultadosBusca = resultadosBusca.filter(t => COISAS_G.has(t.grupo));  // sem marcação: só objetos e cenas
     ativoBusca = resultadosBusca.length ? 0 : -1;
     desenharBusca();
   }, 150);
@@ -6124,6 +6188,7 @@ function fecharBusca() { $('listaBusca').hidden = true; resultadosBusca = []; at
 function escolherBusca(i) {
   const t = resultadosBusca[i];
   if (!t) return;
+  if (buscaDeCoisas() && COISAS_G.has(t.grupo)) { incluirCoisa(E.fotos[atual], t); return; }
   const o = { ...t, nome_pt: !t.grupo || t.grupo === 'aves' || !!t.nome_pt };
   buscadas = [{ ...o, em: agora() }, ...buscadas.filter(b => b.cientifico !== o.cientifico)].slice(0, 10);
   escolher(o);

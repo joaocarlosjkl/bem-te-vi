@@ -1053,7 +1053,9 @@ def main(argv=None, checar=None):
         grupos.setdefault(g, []).append((r, p, v))
     seqs = {}
     for g, itens in grupos.items():
-        ps = [p for _, p, _ in itens if p is not None]
+        # só as fotos em que a 1ª marcação é ave entram na média das aves (abelha na flor: o classificador de
+        # aves também roda no recorte, e a sequência dava nome de ave ao inseto: joão-de-barro na abelha)
+        ps = [p for r, p, _ in itens if p is not None and not (r.get("aves") or [{}])[0].get("grupo")]
         if len(itens) >= 2 and not ps and geral:  # outro grupo (planta...): média das probabilidades das fotos
             vs = [v for r, _, v in itens if v is not None and (r.get("aves") or [{}])[0].get("grupo")]
             gs = {(r.get("aves") or [{}])[0].get("grupo") for r, _, _ in itens}

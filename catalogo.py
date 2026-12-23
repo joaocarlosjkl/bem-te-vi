@@ -158,6 +158,44 @@ def achar_em_outro_disco(caminho: str) -> str | None:
     return None
 
 
+def achar_renomeada(caminho: str) -> dict | None:
+    """Pasta ainda sem dados que parece ser uma pasta já identificada que foi renomeada ou movida FORA do
+    Bem-te-vi (ex.: pelo explorador ou por outro programa de fotos): a pasta antiga não existe mais e as
+    fotos têm os mesmos nomes. Devolve {"velho", "novo", "iguais", "total"}; "velho"/"novo" já são o nível que
+    mudou (renomear a pasta de cima leva junto as subpastas). Nada é mudado aqui."""
+    caminho = normalizar(caminho)
+    if (pasta_dados(caminho) / "resultados.json").exists():
+        return None
+    try:
+        atuais = {e.name.lower() for e in os.scandir(caminho) if e.is_file() and Path(e.name).suffix.lower() in EXT_FOTOS}
+    except OSError:
+        return None
+    if len(atuais) < 3:
+        return None
+    melhor = None
+    for arq in (PASTA_CATALOGO / "pastas").glob("*/resultados.json"):
+        velho = pasta_do_resultado(arq)
+        if not velho or os.path.isdir(velho) or disco_desconectado(velho):
+            continue
+        if os.path.splitdrive(velho)[0].lower() != os.path.splitdrive(caminho)[0].lower():
+            continue
+        nomes = {f.get("arquivo", "").lower() for f in (_ler_json(arq, {}).get("fotos") or [])}
+        iguais = len(nomes & atuais)
+        if iguais >= 3 and iguais >= 0.6 * min(len(nomes), len(atuais)) and (not melhor or iguais > melhor["iguais"]):
+            melhor = {"velho": normalizar(velho), "iguais": iguais, "total": len(nomes)}
+    if not melhor:
+        return None
+    # o nível que mudou: tira do fim as partes iguais (Pasta\Sub renomeada para Nova\Sub = Pasta -> Nova)
+    v, n = Path(melhor["velho"]).parts, Path(caminho).parts
+    k = 0
+    while k < min(len(v), len(n)) - 1 and v[-1 - k].lower() == n[-1 - k].lower():
+        k += 1
+    velho, novo = str(Path(*v[:len(v) - k])), str(Path(*n[:len(n) - k]))
+    if os.path.isdir(velho):  # o nível de cima ainda existe: só esta pasta mudou
+        velho, novo = melhor["velho"], caminho
+    return dict(melhor, velho=normalizar(velho), novo=normalizar(novo), pasta_antiga=melhor["velho"])
+
+
 def erro_pasta(caminho: str) -> str:
     """Mensagem para pasta que não está no disco: disco desconectado ou pasta que sumiu."""
     if disco_desconectado(caminho):
@@ -487,7 +525,7 @@ def migrar_dados(velho: str, novo: str) -> int:
 # ---------- Mover fotos entre pastas: o que o Bem-te-vi sabe de cada uma vai junto ----------
 POR_FOTO = ("confirmacoes.json", "gravadas.json", "estrelas.json", "aves_extras.json", "aves_manuais.json",
             "conferir.json", "aves_apagadas.json", "locais_fotos.json", "aves_antes.json", "info.json", "estrelas_auto.json",
-            "rostos.json", "coisas_dec.json", "vetores_extras.json", "pessoas_xmp.json")
+            "rostos.json", "coisas_dec.json", "vetores_extras.json", "pessoas_xmp.json", "coisas_manuais.json")
 
 
 def _salvar_json(arq: Path, dados):

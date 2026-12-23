@@ -227,6 +227,8 @@ def primeiras_opcoes(est: dict) -> dict:
             g = f.get("grupo")
             s = seqs.get(str(g)) if g is not None else None
             s = s if s and len(s.get("fotos") or []) > 1 else None
+            if s and ((s.get("sugestoes") or [{}])[0].get("grupo") or "aves") != (aves[0].get("grupo") or "aves"):
+                s = None  # sugestão da sequência de outro grupo (ave numa sequência de abelhas): não vale
             if s and confirmadas.get(g):
                 esps.append(confirmadas[g][0])
             elif f.get("xmp_especie"):
@@ -693,6 +695,9 @@ class Pasta:
             # formato da 1ª versão de teste ({"c:Grupo|Cena": "sim"}): guardado de lado, começa de novo
             self.arq_coisas_dec.replace(self.saida / "coisas_dec_teste.json")
             self.coisas_dec = {}
+        # Objetos e cenas incluídos à mão pela busca (ex.: foto sem marcação de ser vivo): {caminho: [item]}
+        self.arq_coisas_man = self.saida / "coisas_manuais.json"
+        self.coisas_man = ler_json(self.arq_coisas_man, {})
         # Aves marcadas à mão (quadrado desenhado na tela): {caminho: [{"id": "m1", "caixa": [...]}]}
         self.arq_manuais = self.saida / "aves_manuais.json"
         self.manuais = ler_json(self.arq_manuais, {})
@@ -978,6 +983,8 @@ class Pasta:
             f["decisao"] = self.decisoes.get(f["caminho"])
             f["decisoes_extras"] = self.extras.get(f["caminho"], {})
             f["coisas_dec"] = self.coisas_dec.get(f["caminho"], {})
+            if self.coisas_man.get(f["caminho"]):
+                f["coisas"] = self._coisas_de(f)
             f["aves"] = self.aves_da_foto(f["caminho"])
             f["conferir"] = self._conferir(f["caminho"], f["aves"])
             if self.apagadas.get(f["caminho"]):  # a foto passa a valer pelo que sobrou
@@ -1751,19 +1758,43 @@ class Pasta:
                 salvar_json(self.arq_extras, self.extras)
         return list(dict.fromkeys(mudou))
 
+    def _coisas_de(self, f: dict) -> list[dict]:
+        """Objetos e cena achados na identificação + os incluídos à mão."""
+        return list(f.get("coisas") or []) + list(self.coisas_man.get(f["caminho"]) or [])
+
     def decidir_coisa(self, d: dict):
         """Objeto ou cena da foto: {"arquivo", "id", "status": confirmada | rejeitada | limpar}; com
-        "nome" (escolhido na aba Coisas), confirma com esse nome."""
+        "nome" (escolhido na aba Coisas), confirma com esse nome. id "novo" + nome/grupo = inclui à mão
+        (já confirmado); "limpar" num incluído à mão tira ele da foto."""
         f = next((x for x in self.resultados["fotos"] if x["arquivo"] == d.get("arquivo")), None)
         if not f:
             raise ValueError("foto desconhecida")
-        item = next((x for x in f.get("coisas") or [] if x["id"] == d.get("id")), None)
+        c, st = f["caminho"], d.get("status")
+        if d.get("id") == "novo":
+            from grupos import COISAS
+            if d.get("grupo") not in COISAS or not d.get("nome"):
+                raise ValueError("objeto ou cena sem nome")
+            man = self.coisas_man.setdefault(c, [])
+            n = 1 + max([int(x["id"][1:]) for x in man if x["id"][1:].isdigit()] or [0])
+            s = {k: d.get(k) for k in ("nome", "cientifico", "classe", "reino", "grupo")}
+            s.update(cientifico=s["cientifico"] or s["nome"], score=None)
+            man.append({"id": f"m{n}", "grupo": d["grupo"], "caixa": None, "conf": None, "manual": True, "sugestoes": [s]})
+            d = dict(d, id=f"m{n}", status="confirmada")
+            st = "confirmada"
+            with TRAVA:
+                salvar_json(self.arq_coisas_man, self.coisas_man)
+        item = next((x for x in self._coisas_de(f) if x["id"] == d.get("id")), None)
         if not item:
             raise ValueError("objeto desconhecido")
-        c, st = f["caminho"], d.get("status")
         decs = self.coisas_dec.setdefault(c, {})
         if st == "limpar":
             decs.pop(item["id"], None)
+            if item.get("manual"):
+                self.coisas_man[c] = [x for x in self.coisas_man.get(c, []) if x["id"] != item["id"]]
+                if not self.coisas_man[c]:
+                    self.coisas_man.pop(c)
+                with TRAVA:
+                    salvar_json(self.arq_coisas_man, self.coisas_man)
         elif st in ("confirmada", "rejeitada"):
             s = item["sugestoes"][0] if item.get("sugestoes") else {}
             if d.get("nome"):
@@ -1777,7 +1808,8 @@ class Pasta:
             self.coisas_dec.pop(c, None)
         with TRAVA:
             salvar_json(self.arq_coisas_dec, self.coisas_dec)
-        return {"ok": True, "coisas_dec": self.coisas_dec.get(c, {}), "pendentes_gravar": len(self._a_gravar())}
+        return {"ok": True, "coisas_dec": self.coisas_dec.get(c, {}), "coisas": self._coisas_de(f),
+                "pendentes_gravar": len(self._a_gravar())}
 
     def _tags_coisas(self, caminho: str) -> list[str]:
         """Tags dos objetos e da cena confirmados (Coisas|Veículos|Carro, Cenas|Água|Cachoeira)."""
@@ -2780,7 +2812,13 @@ class Catalogo:
         self.atual = self._carregar(caminho, bool(d.get("subpastas")))
         self.config["ultima"] = caminho
         self._salvar()
-        return {"ok": True, "subpastas": isinstance(self.atual, Visao)}
+        r = {"ok": True, "subpastas": isinstance(self.atual, Visao)}
+        if isinstance(self.atual, Pasta) and not self.atual.identificada:
+            try:  # renomeada/movida fora do programa: a tela pergunta se leva os dados da antiga
+                r["renomeada"] = catalogo.achar_renomeada(caminho)
+            except Exception:
+                pass
+        return r
 
     def _carregar(self, caminho: str, subpastas: bool):
         """Pasta sozinha, ou com as subpastas juntas ("Incluir subpastas", se ela tiver subpastas)."""
@@ -3284,8 +3322,10 @@ class Catalogo:
             return {"ok": False, "erro": "Pasta não encontrada. Aperte F5 para atualizar."}
         if os.path.isdir(velho):
             return {"ok": False, "erro": "A pasta continua no disco de antes; nada a reconectar."}
-        if os.path.splitdrive(velho)[1].lower() != os.path.splitdrive(novo)[1].lower():
+        if not d.get("renomeada") and os.path.splitdrive(velho)[1].lower() != os.path.splitdrive(novo)[1].lower():
             return {"ok": False, "erro": "Só dá para reconectar a mesma pasta em outro disco."}
+        if d.get("renomeada") and (catalogo.pasta_dados(novo) / "resultados.json").exists():
+            return {"ok": False, "erro": "Esta pasta já tem identificação própria; nada foi mudado."}
         with TRAVA:
             ocupada = lambda x: catalogo.trocar_prefixo(x, velho, novo) != x
             if (self.job and self.job["rodando"] and ocupada(self.job["pasta"])) or any(ocupada(x["pasta"]) for x in self.fila):
