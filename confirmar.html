@@ -88,7 +88,7 @@ aside.so-info > :not(#ladoInfo):not(.cab-painel){display:none !important}
 .abas-vert button .ic-cl{transform:rotate(90deg)}
 .abas-vert button .cont{margin-left:0}
 /* 8b: confirmar o grupo inteiro pelo cabeçalho */
-.rev-cab .ok-grupo{float:right;margin-top:2px}
+.rev-cab .ok-grupo{margin-left:auto;flex:none}
 .lat-aves .rot3{font-size:12px;color:var(--sub);padding:8px 12px 2px;font-weight:600}
 /* Aba Aves: a tela de revisão ocupa o lugar das fotos */
 .app.aves .conteudo > :not(#vistaRev){display:none !important}
@@ -102,7 +102,12 @@ aside.so-info > :not(#ladoInfo):not(.cab-painel){display:none !important}
 .rev-corpo{flex:1;overflow:auto;padding:0 24px 40px}
 .rev-grupo{margin-top:14px}
 .rev-corpo{overflow-anchor:none}  /* redesenhar não arrasta a rolagem */
-.rev-cab{background:var(--azul-bg);border-left:4px solid var(--azul);border-radius:6px;padding:7px 12px;position:sticky;top:0;z-index:3;cursor:pointer;user-select:none}
+.rev-cab{background:var(--azul-bg);border-left:4px solid var(--azul);border-radius:6px;padding:7px 12px;position:sticky;top:0;z-index:3;cursor:pointer;user-select:none;display:flex;align-items:center;gap:16px}
+.rev-cab .cab-nome{flex:none}
+.rev-cab .cab-nome b{user-select:text;cursor:text}  /* o nome dá para selecionar e copiar */
+.rev-cab .cab-niv{display:flex;flex-wrap:wrap;gap:4px;min-width:0}
+.rev-cab .cab-niv button{background:var(--btn);border:1px solid var(--borda2);border-radius:10px;padding:2px 8px;font-size:11.5px;cursor:pointer;color:var(--txt2)}
+.rev-cab .cab-niv button:hover{border-color:var(--verde);color:var(--verde)}
 .rev-cab b{font-size:15px}
 .rev-cab .sub{font-size:12px;display:block}
 .rev-itens{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--rev-tam,150px),1fr));gap:12px;padding:10px 2px;align-items:start}
@@ -118,7 +123,7 @@ aside.so-info > :not(#ladoInfo):not(.cab-painel){display:none !important}
 .rcard .rpct{position:absolute;top:12px;right:12px;background:rgba(0,0,0,.7);color:#fff;font-size:11px;padding:1px 6px;border-radius:9px}
 .rcard .rpct.xmp{background:var(--azul);color:#0e1011}
 .rcard .rpct.rej{color:var(--vermelho)}
-.rcard .rtxt{text-align:center;font-size:12px;margin-top:5px;line-height:1.35}
+.rcard .rtxt{text-align:center;font-size:12px;margin-top:5px;line-height:1.35;user-select:text}
 .rcard .rtxt .rarq{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rcard .rtxt .rdata{color:var(--sub);font-size:11px}
 .rcard .rtxt .rloc{color:var(--azul);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -134,9 +139,6 @@ aside.so-info > :not(#ladoInfo):not(.cab-painel){display:none !important}
 .rbox input{flex:1;min-width:0;background:var(--card);border:1px solid var(--borda2);border-radius:6px;color:var(--txt);padding:6px 8px;font-size:13px}
 .rbox input:focus{outline:2px solid var(--verde);outline-offset:-1px}
 .rbox .rlimpar{background:none;border:0;color:var(--sub);font-size:14px;padding:2px 4px;cursor:pointer}
-.rbox .rniv{display:flex;flex-wrap:wrap;gap:3px;margin-top:5px}
-.rbox .rniv button{background:var(--btn);border:1px solid var(--borda2);border-radius:10px;padding:2px 7px;font-size:11px;cursor:pointer;color:var(--txt2)}
-.rbox .rniv button:hover{border-color:var(--txt2)} .rbox .rniv button.sel{border-color:var(--verde);color:var(--verde)}
 .rbox .rbts{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:5px}
 .rbox .rbts button{background:var(--btn);border:1px solid var(--borda2);border-radius:6px;padding:6px 0;font-size:16px;cursor:pointer;color:var(--txt)}
 .rbox .rbts button:hover:not(:disabled){border-color:var(--txt2)}
@@ -1864,6 +1866,7 @@ async function procurarNasPastas(pastas) {
 /* Itens de menu: [ação, texto, desligado]; ['-'] = linha separando grupos (sem linha no começo, no fim ou dobrada) */
 /* Copiar textos: o nome da pasta (menu da pasta), o texto selecionado e as tags (botão direito).
    A janela do programa não tem o menu "Copiar" do navegador. */
+const textoSelecionadoEm = el => { const s = getSelection(); return !!(s && !s.isCollapsed && String(s).trim() && s.rangeCount && s.getRangeAt(0).intersectsNode(el)); };
 async function copiarTexto(t) {
   t = String(t || '').trim();
   if (!t) return;
@@ -2002,7 +2005,6 @@ $('arvore').addEventListener('contextmenu', async e => {
   if (!E.busca) itens.push(['nova_pasta', '📁 Nova pasta…', false]);
   if (!E.busca) itens.push(['renomear_pasta', '✏️ Renomear pasta…', false]);
   itens.push(['explorer', '📂 Abrir no Explorer', false]);
-  itens.push(['-'], ['copiar_nome', '📋 Copiar o nome da pasta', false], ['copiar_caminho', '📋 Copiar o caminho da pasta', false]);
   itens.push(['-'], ['recarregar', '🔄 Atualizar (F5)', false]);
   if (ehRaiz(c)) itens.push(['tirar', '✖ Remover pasta…', false]);
   const m = $('menuPasta');
@@ -2021,7 +2023,6 @@ $('menuPasta').addEventListener('click', async e => {
   if (a === 'varias') { procurarNasPastas([...selPastas]); return; }
   if (a === 'varias_pessoas' || a === 'varias_coisas') { identificarOutros(a.slice(7), { pastas: [...selPastas] }); limparSelPastas(); return; }
   if (a === 'limpar_sel') { limparSelPastas(); return; }
-  if (a === 'copiar_nome' || a === 'copiar_caminho') { copiarTexto(a === 'copiar_nome' ? nomeDe(c) : c); return; }
   if (a === 'identificar') pedirIdentificacao();
   else if (a === 'pessoas' || a === 'coisas') identificarOutros(a, { pastas: [c] });
   else if (a === 'recarregar') atualizarTela();
@@ -3073,7 +3074,7 @@ function desenharRevisao() {
     n += ja;
     if (ja < cards.length) resto.push([gi, cards.slice(ja)]);
     return `<section class="rev-grupo"><div class="rev-cab" title="Clique para selecionar todas deste grupo">
-      ${okGrupo(its)}<b>${esc(g)}</b><span class="sub">${its.length} ${its.length === 1 ? 'item' : 'itens'}</span></div>
+      <div class="cab-nome"><b>${esc(g)}</b><span class="sub">${its.length} ${its.length === 1 ? 'item' : 'itens'}</span></div>${revNiveisGrupo(its, gi)}${okGrupo(its)}</div>
       <div class="rev-itens">${cards.slice(0, ja).join('')}</div></section>`;
   }).join('');
   revSel = new Set([...revSel].filter(k => revOrdem.some(it => revChave(it) === k)));
@@ -3139,6 +3140,9 @@ $('revCorpo').addEventListener('click', e => {
   }
   const okg = e.target.closest('[data-okg]');
   if (okg) { revConfirmarGrupo(okg.closest('.rev-grupo')); return; }
+  const nvg = e.target.closest('[data-nvg]');
+  if (nvg) { revNivelGrupo(nvg.closest('.rev-grupo'), nvg.dataset.nvg); return; }
+  if (textoSelecionadoEm(e.target)) return;  // arrastou para selecionar o texto (copiar): não é clique
   const cab = e.target.closest('.rev-cab');
   if (cab) { const c = cab.parentElement.querySelector('.rcard'); if (c) revSelGrupo(+c.dataset.i); return; }
   const c = e.target.closest('.rcard');
@@ -3190,7 +3194,6 @@ function revPintarSel(semRolar) {
     <button type="button" class="rlimpar" id="revLimpar" title="Apagar o nome">⌫</button>
     <div class="lista-busca" id="revSug" hidden></div></div>
     ${alt.length ? `<div class="ralt" title="Outras sugestões para esta ave">${alt.map((s, j) => `<button type="button" data-j="${j + 1}">${esc(revNomeSug(s))} ${s.score != null ? Math.round(100 * s.score) + '%' : ''}</button>`).join('')}</div>` : ''}
-    <div class="rniv" id="revNiv" hidden></div>
     <div class="rbts">
       <button type="button" class="ok" id="revOk" title="Confirmar (Enter ou ↑)">✓</button>
       <button type="button" class="rej" id="revRej" title="Rejeitar (R): Não identificado"${it.situacao === 'rejeitada' ? ' disabled' : ''}>✗</button>
@@ -3201,38 +3204,44 @@ function revPintarSel(semRolar) {
   $('revOk').onclick = () => revDecidir('confirmada');
   $('revRej').onclick = () => revDecidir('rejeitada');
   $('revIgn').onclick = () => revDecidir('ignorada');
-  $('revLimpar').onclick = () => { revEsc = null; $('revNome').value = ''; revDesenharNiveis(it); $('revNome').focus(); };
-  box.querySelectorAll('.ralt button').forEach(b => b.onclick = () => { revEsc = it.sugestoes[+b.dataset.j]; $('revNome').value = revNomeSug(revEsc); revDesenharNiveis(it); });
+  $('revLimpar').onclick = () => { revEsc = null; $('revNome').value = ''; $('revNome').focus(); };
+  box.querySelectorAll('.ralt button').forEach(b => b.onclick = () => { revEsc = it.sugestoes[+b.dataset.j]; $('revNome').value = revNomeSug(revEsc); });
   revLigarBusca(it);
-  revDesenharNiveis(it);
   if (semRolar) return;
   const r = card.getBoundingClientRect(), cr = $('revCorpo').getBoundingClientRect();
   if (r.bottom > cr.bottom || r.top < cr.top + 40) card.scrollIntoView({ block: 'nearest' });
 }
 
-/* Sem certeza da espécie: confirmar só até o gênero, a família, a ordem, a classe ou o filo
-   (da espécie escolhida na caixa; sem escolha, da 1ª sugestão). Como na vista da foto. */
+/* Faixa do grupo: a classificação da espécie do grupo (Gênero, Família, Ordem, Classe, Filo).
+   Sem certeza da espécie: clicar num nível confirma só até ele as selecionadas do grupo (ou o grupo todo). */
 const revRotEsc = e => e.nivel && NIVEL_TAX[e.nivel] ? `${NIVEL_TAX[e.nivel]}: ${e.cientifico}` : maiusc(e.nome || e.cientifico || '');
-function revBaseNiveis(it) {
-  if (it.g === 'pessoas' || it.coisa || COISAS_G.has(it.g)) return null;
-  const e = revEsc && revEsc.base ? revEsc.base : revEsc && !revEsc.nivel ? revEsc : (it.sugestoes || []).find(x => x && !x.nivel) || revEsc;
+function revBaseGrupo(its) {
+  const it = its[0];
+  if (!it || it.g === 'pessoas' || it.coisa || COISAS_G.has(it.g)) return null;
+  const d = it.situacao === 'confirmada' ? it.decisao : null;
+  const e = d && !d.nivel ? d : (it.sugestoes || []).find(x => x && !x.nivel) || d;
   return e && e.cientifico && !COISAS_G.has(e.grupo) ? e : null;
 }
-function revDesenharNiveis(it) {
-  const d = $('revNiv');
-  if (!d) return;
-  const bn = revBaseNiveis(it);
-  const nv = bn ? NIVEIS.filter(n => NIVEIS.indexOf(n) < NIVEIS.indexOf(bn.nivel || 'especie')).reverse()
-    .map(n => [n, nivelDe(bn, n)]).filter(x => x[1]) : [];
-  d.innerHTML = nv.map(([n, x]) => `<button type="button" class="${revEsc && revEsc.nivel === n && revEsc.cientifico === x.cientifico ? 'sel' : ''}" data-nv="${n}"
-    title="Sem certeza da espécie: confirmar só até ${NIVEL_TAX[n].toLowerCase()} (${esc(x.cientifico)})">${NIVEL_TAX[n]}: <i>${esc(x.cientifico)}</i></button>`).join('');
-  d.hidden = !nv.length;
-  d.querySelectorAll('button').forEach(b => b.onclick = e => {
-    e.stopPropagation();  // (sem redesenhar: o clique ainda sobe e o recorte acharia que foi fora da caixa)
-    revEsc = nivelDe(bn, b.dataset.nv);
-    $('revNome').value = revRotEsc(revEsc);
-    d.querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === b));
-  });
+function revNiveisGrupo(its, gi) {
+  const bn = revBaseGrupo(its);
+  if (!bn) return '';
+  const nv = NIVEIS.filter(n => NIVEIS.indexOf(n) < NIVEIS.indexOf(bn.nivel || 'especie')).reverse()
+    .map(n => [n, nivelDe(bn, n)]).filter(x => x[1]);
+  return nv.length ? `<div class="cab-niv">${nv.map(([n, x]) => `<button type="button" data-nvg="${n}" data-gi="${gi}"
+    title="Sem certeza da espécie: confirmar só até ${NIVEL_TAX[n].toLowerCase()} (${esc(x.cientifico)})">${NIVEL_TAX[n]}: <i>${esc(x.cientifico)}</i></button>`).join('')}</div>` : '';
+}
+async function revNivelGrupo(sec, n) {
+  const its = [...sec.querySelectorAll('.rcard')].map(c => revOrdem[+c.dataset.i]).filter(Boolean);
+  const bn = revBaseGrupo(its), e = bn && nivelDe(bn, n);
+  if (!e) return;
+  const sel = its.filter(it => revSel.has(revChave(it)));
+  const alvo = (sel.length ? sel : its).filter(it => !(it.situacao === 'confirmada' && it.decisao && it.decisao.nivel === n && it.decisao.cientifico === e.cientifico));
+  if (!alvo.length) { msg(`Já estão confirmadas só até ${NIVEL_TAX[n].toLowerCase()}.`, 'ok'); return; }
+  const qtd = alvo.length === 1 ? 'este item' : `${sel.length ? 'as' : 'os'} ${alvo.length} ${sel.length ? 'selecionadas' : 'itens deste grupo'}`;
+  if (!await perguntar(`Confirmar só até ${NIVEL_TAX[n].toLowerCase()}?`,
+    `<p style="margin:0">${maiusc(qtd)} ficam confirmados como <b>${esc(NIVEL_TAX[n])}: <i>${esc(e.cientifico)}</i></b>, sem a espécie. Dá para desfazer depois.</p>`, 'Confirmar')) return;
+  revSel = new Set(alvo.map(revChave)); revAncora = revUltimo = revChave(alvo[0]); revEsc = e;
+  await revDecidir('confirmada');
 }
 
 /* Caixa do nome: sugestões só das espécies do estado da foto */
@@ -3241,7 +3250,7 @@ function revLigarBusca(it) {
   let timer, achados = [], ativo = 0;
   const pintar = () => lst.querySelectorAll('button').forEach((b, j) => b.classList.toggle('ativo', j === ativo));
   const pes = it.g === 'pessoas';
-  const escolher = t => { revEsc = t; inp.value = pes ? t.nome : maiusc(t.nome || t.cientifico); lst.hidden = true; revDesenharNiveis(it); };
+  const escolher = t => { revEsc = t; inp.value = pes ? t.nome : maiusc(t.nome || t.cientifico); lst.hidden = true; };
   inp.addEventListener('input', () => {
     revEsc = null;
     clearTimeout(timer);
