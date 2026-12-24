@@ -273,6 +273,21 @@ def coisas_da_foto(f: dict, so_confirmadas: bool = False) -> list[dict]:
     return out
 
 
+def marcacoes_pendentes(f: dict) -> int:
+    """Marcações de bicho ou planta da foto (como sai de Pasta.estado) ainda sem decisão: a 1ª e as outras.
+    Pessoas não contam (rosto sem nome não deixa a foto pendente). Igual a `pendente` da tela e a
+    catalogo.fotos_resolvidas (menu de pastas)."""
+    if f.get("erro"):
+        return 0
+    n = 0
+    for k, a in enumerate(f.get("aves") or [{"caixa": f.get("caixa")}]):
+        if not a.get("caixa") or a.get("grupo") == "pessoas":
+            continue
+        dec = f.get("decisao") if k == 0 else (f.get("decisoes_extras") or {}).get(a.get("id") or str(k + 1))
+        n += not dec
+    return n
+
+
 def casa_busca(f: dict, c: dict, primeiras: list | None = None) -> bool:
     """A foto (como sai de Pasta.estado) passa pelos critérios da busca?
     `primeiras`: a 1ª opção da lista nas aves sem decisão (primeiras_opcoes), para o filtro pela classificação."""
@@ -290,9 +305,8 @@ def casa_busca(f: dict, c: dict, primeiras: list | None = None) -> bool:
                    for k, a in enumerate(aves)):
             return False
     decidida = bool(f.get("decisao"))
-    # pendente = tem ave marcada e ainda sem decisão (foto sem nenhuma marcação não precisa de nada)
-    marcada = any(a.get("caixa") for a in (f.get("aves") or [{"caixa": f.get("caixa")}]))
-    if (c["situacao"] == "confirmadas" and not decidida) or (c["situacao"] == "pendentes" and (decidida or not marcada)):
+    # pendente = alguma marcação de bicho ou planta sem decisão (foto sem nenhuma marcação não precisa de nada)
+    if (c["situacao"] == "confirmadas" and not decidida) or (c["situacao"] == "pendentes" and not marcacoes_pendentes(f)):
         return False
     if c["situacao"] == "duvida" and not f.get("conferir"):  # ⚠ Dúvida: marcou, mas pode estar errado
         return False

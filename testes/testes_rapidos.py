@@ -1642,6 +1642,39 @@ def pessoas_confirmadas_contam_as_feitas_a_mao_e_nao_as_apagadas(d):
 
 
 @teste
+def foto_pendente_enquanto_houver_marcacao_de_bicho_sem_decisao(d):
+    """A 1ª confirmada não basta: as outras marcações de bicho/planta também; rosto sem nome não conta.
+    Menu de pastas (catalogo.fotos_resolvidas) e busca (confirmar.marcacoes_pendentes) com a mesma regra."""
+    area = d / "area"
+    area.mkdir()
+    ave = lambda n: {"status": "confirmada", "nome": n, "cientifico": n}
+    w = lambda n, x: (area / n).write_text(json.dumps(x), encoding="utf-8")
+    cx = [0, 0, .5, .5]
+    w("resultados.json", {"fotos": [
+        {"caminho": "a", "aves": [{"caixa": cx}, {"caixa": cx}]},                          # 2ª sem decisão
+        {"caminho": "b", "aves": [{"caixa": cx}, {"caixa": cx}]},                          # as duas decididas
+        {"caminho": "c", "aves": [{"caixa": cx}, {"caixa": cx, "grupo": "pessoas"}]},      # rosto sem nome
+        {"caminho": "d", "aves": [{"caixa": cx, "grupo": "pessoas"}]},                     # só rosto sem nome
+        {"caminho": "e", "aves": [{"caixa": cx}, {"caixa": cx}]},                          # 2ª apagada
+        {"caminho": "f", "aves": [{"caixa": None}]},                                       # sem marcação + à mão
+        {"caminho": "g", "aves": [{"caixa": None}]}]})                                     # sem marcação
+    w("confirmacoes.json", {k: ave("x") for k in "abce"} | {"f": ave("x")})
+    w("aves_extras.json", {"b": {"2": ave("y")}})
+    w("aves_apagadas.json", {"e": ["2"]})
+    w("aves_manuais.json", {"f": [{"id": "m1", "caixa": cx}, {"id": "m2", "caixa": cx}]})  # m1 = a 1ª; m2 sem decisão
+    res = C.catalogo.fotos_resolvidas(area)
+    assert res == {"b", "c", "d", "e", "g"}, res
+    # o mesmo pela regra da busca, com as fotos como sai do Pasta.estado (ids, sem as apagadas)
+    est = [{"aves": [{"id": "1", "caixa": cx}, {"id": "2", "caixa": cx}], "decisao": ave("x")},
+           {"aves": [{"id": "1", "caixa": cx}, {"id": "2", "caixa": cx}], "decisao": ave("x"), "decisoes_extras": {"2": ave("y")}},
+           {"aves": [{"id": "1", "caixa": cx}, {"id": "2", "caixa": cx, "grupo": "pessoas"}], "decisao": ave("x")},
+           {"aves": [{"id": "1", "caixa": cx, "grupo": "pessoas"}]}]
+    assert [C.marcacoes_pendentes(f) for f in est] == [1, 0, 0, 0]
+    crit = C.criterios({"situacao": "pendentes"})
+    assert [C.casa_busca(dict(f, caminho="x.CR3"), crit) for f in est] == [True, False, False, False]
+
+
+@teste
 @com_catalogo_temporario  # as prévias guardadas vão para o catálogo: nunca o de verdade
 def previas_editadas_de_outro_programa(d):
     """Prévia editada em outro programa: só leitura do catálogo dele, só editadas e em dia, cópia achada

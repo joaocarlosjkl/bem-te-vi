@@ -4266,7 +4266,15 @@ function comXmp(ops, al) {
 // O antigo "Sem ave" saiu do programa; decisões "sem ave" antigas continuam valendo como estão.
 const temMarcacao = f => !!f && avesDe(f).some(a => a.caixa);
 const semDeteccao = f => !!f && !f.erro && !temMarcacao(f);
-const pendente = f => !!f && !f.decisao && !f.erro && temMarcacao(f);
+/* Pendente = alguma marcação de bicho ou planta da foto ainda sem decisão (não só a 1ª).
+   Pessoas não contam (rosto sem nome não deixa a foto pendente). O mesmo vale na busca e no menu de pastas
+   (confirmar.marcacoes_pendentes, catalogo.fotos_resolvidas). */
+const marcaConta = a => !!a && !!a.caixa && a.grupo !== 'pessoas';
+const marcasPendentes = f => !f || f.erro ? 0 : avesDe(f).filter((a, i) => marcaConta(a) && !decAve(f, i + 1)).length;
+const pendente = f => marcasPendentes(f) > 0;
+/* A 1ª marcação ainda sem decisão: as ações em lote (sequência, confirmar todas, ✓ da pilha) decidem a 1ª,
+   e não podem trocar uma 1ª já confirmada só porque outra marcação da foto está pendente */
+const principalPendente = f => !!f && !f.decisao && !f.erro && temMarcacao(f);
 let padraoSemAve = false;  // (antigo) não é mais usado: fica sempre false
 function calcPadraoSemAve() {
   const f = modo === 'uma' && E.fotos[atual];
@@ -4288,8 +4296,11 @@ const decAve = (f, k) => k === 1 ? f.decisao : ((f.decisoes_extras || {})[idAve(
 const outraAve = () => modo === 'uma' && aveAtual > 1;  // decidindo a 2ª, 3ª... ave
 const rotuloStatus = (st, k) => st === 'sem_ave' && k > 1 ? 'Não é ave' : ROTULO[st];
 function aveSeguintePendente(f) {
-  const n = avesDe(f).length;
-  for (let k = 1; k <= n; k++) { const a = (aveAtual - 1 + k) % n + 1; if (!decAve(f, a)) return a; }
+  const av = avesDe(f), n = av.length, rosto = (av[aveAtual - 1] || {}).grupo === 'pessoas';
+  for (let k = 1; k <= n; k++) {
+    const a = (aveAtual - 1 + k) % n + 1;
+    if (!decAve(f, a) && av[a - 1].caixa && (rosto || av[a - 1].grupo !== 'pessoas')) return a;
+  }
   return null;
 }
 function trocarAve(k) { aveAtual = k; painel(); posicionarCaixa(); desenharTaxCab(); }
@@ -4495,14 +4506,14 @@ function vigiarMinis() {
 /* Bolinha da foto: cor da decisão; pendente = cinza; sem marcação = só o contorno (nada a fazer) */
 function pintarPonto(el, f) {
   const d = f.decisao, nada = !d && semDeteccao(f);
-  el.style.background = d ? COR[d.status] : nada ? 'transparent' : '#4a4f55';
+  el.style.background = d ? (pendente(f) ? `linear-gradient(90deg, ${COR[d.status]} 50%, #4a4f55 50%)` : COR[d.status]) : nada ? 'transparent' : '#4a4f55';
   el.style.boxShadow = nada ? 'inset 0 0 0 1px #6c737a' : '';
 }
 function pintarFila() {
   agendarTags();  // decisão, estrelas ou gravação mudaram: o painel de tags acompanha
   document.querySelectorAll('.mini').forEach((b, i) => {  // só mexe na que mudou (milhares de fotos)
     const f = E.fotos[i], d = f.decisao, a = i === atual && vidAtual == null;
-    const sig = `${d ? d.status : ''}|${!d && semDeteccao(f)}|${a}|${!!f.conferir}|${f.bandeira || ''}|${f.cor || ''}`;
+    const sig = `${d ? d.status : ''}|${!d && semDeteccao(f)}|${a}|${!!f.conferir}|${f.bandeira || ''}|${f.cor || ''}|${marcasPendentes(f)}`;
     if (b._sig === sig) return;
     b._sig = sig;
     pintarPonto(b.querySelector('.ponto'), f);
@@ -5601,7 +5612,7 @@ function nivelDe(o, n) {
 /* Fotos que o botão "Confirmar na sequência" pega: as pendentes da sequência + a atual */
 function alvosSeq() {
   if (!seqDe(atual)) return [atual];
-  return idxSeq(atual).filter(i => i === atual || pendente(E.fotos[i]));
+  return idxSeq(atual).filter(i => i === atual || principalPendente(E.fotos[i]));
 }
 
 /* ---------- Estrelas (0 a 5) ---------- */
@@ -5761,7 +5772,7 @@ async function confirmarTodas(lista) {
   try {
     modo = 'uma'; aveAtual = 1;
     E.fotos.forEach((f, i) => {
-      if (!pendente(f) || (so && !so.has(i))) return;
+      if (!principalPendente(f) || (so && !so.has(i))) return;
       atual = i; calcPadraoSemAve(); OPS = opcoes();
       const p = padrao();
       if (!p) return;
@@ -6024,7 +6035,9 @@ function proxima(soPendente) {
 /* ---------- Grade ---------- */
 function rotuloTile(f) {
   const d = f.decisao;
-  if (d) return `<b>${esc(d.status === 'confirmada' ? maiusc(d.nome) : ROTULO[d.status])}</b>`;
+  const np = d ? marcasPendentes(f) : 0;
+  if (d) return `<b>${esc(d.status === 'confirmada' ? maiusc(d.nome) : ROTULO[d.status])}</b>`
+    + (np ? ` <span style="color:var(--ambar,#d9a441)" title="${np === 1 ? 'Outra marcação desta foto ainda não foi confirmada' : `Outras ${np} marcações desta foto ainda não foram confirmadas`}">+${np} a confirmar</span>` : '');
   if (f.xmp_especie) return `<em>${esc(maiusc(f.xmp_especie.nome))} (XMP)</em>`;
   if (semDeteccao(f)) return '<em style="color:var(--fraco)">sem marcação</em>';
   const sq = f.grupo != null && E.sequencias[String(f.grupo)];
@@ -6148,7 +6161,7 @@ $('mosaico').addEventListener('click', e => {
   const i = +b.dataset.okt, s = sugTile(E.fotos[i]), t = b.closest('.tile');
   if (!s) return;
   escolha = s;
-  decidir('confirmada', t && t.dataset.pilha ? fotosPilha(t).filter(k => pendente(E.fotos[k])) : [i]);
+  decidir('confirmada', t && t.dataset.pilha ? fotosPilha(t).filter(k => principalPendente(E.fotos[k])) : [i]);
 }, true);
 
 /* Estrelas clicáveis em cada miniatura da grade (clicar na mesma quantidade tira) */

@@ -141,6 +141,38 @@ def sem_marcacao(dados: Path) -> set[str]:
     return nada
 
 
+_CACHE_RESOLVIDAS = {}
+
+
+def fotos_resolvidas(dados: Path) -> set[str]:
+    """Fotos que não precisam de mais nada: todas as marcações de bicho ou planta decididas (a 1ª em
+    confirmacoes.json, as outras em aves_extras.json) ou nenhuma marcação. Pessoas não contam.
+    Mesma regra de confirmar.marcacoes_pendentes e da tela; as marcações como em Pasta.aves_da_foto."""
+    nomes = ["resultados.json", "aves_manuais.json", "aves_apagadas.json", "confirmacoes.json", "aves_extras.json"]
+    arqs = [dados / n for n in nomes]
+    chave = tuple(os.path.getmtime(a) if a.exists() else 0 for a in arqs)
+    c = _CACHE_RESOLVIDAS.get(str(dados))
+    if c and c[0] == chave:
+        return c[1]
+    res, manuais, apagadas, conf, ext = (_ler_json(a, {}) for a in arqs)
+    ok = set()
+    for f in res.get("fotos") or []:
+        cam = f["caminho"]
+        auto = f.get("aves") or [{"caixa": f.get("caixa")}]
+        man = manuais.get(cam) or []
+        if man and len(auto) == 1 and not auto[0].get("caixa"):
+            auto = []
+        fora = set(apagadas.get(cam, []))
+        marcas = [(str(i + 1), a) for i, a in enumerate(auto) if str(i + 1) not in fora] + [(m.get("id"), m) for m in man]
+        pend = any(a.get("caixa") and a.get("grupo") != "pessoas" and not (conf.get(cam) if k == 0 else (ext.get(cam) or {}).get(i))
+                   for k, (i, a) in enumerate(marcas))
+        if not f.get("erro") and pend:
+            continue
+        ok.add(cam)
+    _CACHE_RESOLVIDAS[str(dados)] = (chave, ok)
+    return ok
+
+
 def disco_desconectado(caminho: str) -> bool:
     """O disco da pasta (ex.: um HD externo) não está ligado agora?"""
     raiz = os.path.splitdrive(normalizar(caminho))[0]
@@ -224,8 +256,8 @@ def _resumo(caminho: str) -> dict:
         acessivel = False
     dados = pasta_dados(caminho)
     identificada = (dados / "resultados.json").exists()
-    # "decididas" = resolvidas: com decisão ou sem nenhuma marcação (não precisam de nada)
-    decididas = len((_ler_json(dados / "confirmacoes.json", {}).keys() | sem_marcacao(dados)) - fotos_fora(dados)) if identificada else 0
+    # "decididas" = resolvidas: todas as marcações de bicho ou planta decididas, ou nenhuma marcação
+    decididas = len(fotos_resolvidas(dados) - fotos_fora(dados)) if identificada else 0
     return {"caminho": normalizar(caminho), "nome": Path(caminho).name or caminho, "fotos": fotos,
             "tem_sub": tem_sub, "pode_juntar": pode_juntar, "identificada": identificada, "decididas": decididas, "acessivel": acessivel,
             **({"desconectado": True, "achado_em": achar_em_outro_disco(caminho)} if not acessivel and disco_desconectado(caminho) else {})}
