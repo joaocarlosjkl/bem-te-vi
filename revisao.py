@@ -49,7 +49,7 @@ def _sug(s: dict | None) -> dict | None:
     if not s:
         return None
     return {k: s.get(k) for k in ("cientifico", "nome", "nome_en", "ordem", "familia", "score", "fora", "desm",
-                                  "grupo", "certeza_grupo", "reino", "classe", "genero") if s.get(k) is not None}
+                                  "grupo", "certeza_grupo", "reino", "classe", "genero", "filo", "nivel") if s.get(k) is not None}
 
 
 def aba_do_grupo(g: str | None) -> str:
