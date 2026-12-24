@@ -1208,6 +1208,9 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <li>Na borda esquerda, <b>🐾 Animais</b>, <b>🌿 Plantas</b> e <b>🍄 Fungos</b> mostram as marcações de <b>todas as pastas</b>, agrupadas pela espécie sugerida.</li>
       <li>Clique numa marcação (ou passe o mouse): <b>✓</b> confirmar, <b>✗</b> rejeitar, <b>⊘</b> ignorar (tira a marcação). Na caixa do nome dá para trocar a espécie.</li>
       <li>Várias de uma vez: <kbd>Ctrl</kbd>/<kbd>Shift</kbd>+clique ou clique no nome do grupo.</li>
+      <li>Sem certeza da espécie: na faixa do grupo, <b>Gênero</b>, <b>Família</b>, <b>Ordem</b>, <b>Classe</b> ou <b>Filo</b> confirma só até esse nível (as selecionadas do grupo, ou o grupo todo).</li>
+      <li>Para copiar um nome: selecione o texto com o mouse e use <kbd>Ctrl</kbd>+<kbd>C</kbd> ou o botão direito → Copiar. Nas tags, o botão direito copia a tag inteira ou só o nome.</li>
+      <li>Foto com várias marcações: continua <b>pendente</b> até todas as de bichos e plantas terem decisão (rosto sem nome não conta). Na grade aparece "+N a confirmar".</li>
       <li>Botão direito: numa foto, o mesmo menu da foto; em várias selecionadas, o mesmo menu da grade.</li>
       <li>Cada aba fica guardada: voltar a ela é na hora.</li>
       <li><b>Não identificados</b>: grupo ou espécie com pouca certeza e os rejeitados (escolha a espécie certa).</li></ul></section>
@@ -1434,7 +1437,7 @@ async function carregar(semFiltro) {
   $('candidatas').textContent = L ? `Candidatas: espécies com registros em ${L.uf} (GBIF); se não achar, Brasil` : 'Candidatas: espécies com registros no Brasil (GBIF)';
   const p = E.fotos.findIndex(pendente);
   atual = p >= 0 ? p : 0;
-  fotoDaAve = -1;
+  fotoDaAve = -1; aveAtual = 1;  // outra pasta: a marcação escolhida da foto de antes não vale aqui
   montarFila();
   trocarModo(modo);
   buscarEstrelasExistentes();
@@ -1604,7 +1607,7 @@ function filtrarPasta(caminhos) {
   else { if (!E.todas) E.todas = E.fotos; const s = new Set(caminhos); E.fotos = E.todas.filter(f => s.has(f.caminho)); }
   sel.clear(); ultimoClique = null; gradeFeita = false; $('mosaico').innerHTML = '';
   const p = E.fotos.findIndex(pendente);
-  atual = p >= 0 ? p : 0;
+  atual = p >= 0 ? p : 0; fotoDaAve = -1; aveAtual = 1;
   montarFila(); trocarModo(modo);
 }
 
@@ -3127,6 +3130,8 @@ function revSelGrupo(i) {
   revSel = new Set(revOrdem.filter(it => revGrupo(it) === g).map(revChave));
   revAncora = revUltimo = revChave(revOrdem[i]); revEsc = null; revPintarSel();
 }
+// Shift+clique num recorte = intervalo de recortes, não seleção de texto (o texto embaixo do recorte é selecionável)
+$('revCorpo').addEventListener('mousedown', e => { if (e.shiftKey && e.target.closest('.rcard') && !e.target.closest('.rbox')) { e.preventDefault(); getSelection().removeAllRanges(); } });
 $('revCorpo').addEventListener('click', e => {
   if (e.target.closest('.rbox')) return;
   const hb = e.target.closest('.rhov button');
@@ -3153,9 +3158,15 @@ $('revCorpo').addEventListener('dblclick', e => { const c = e.target.closest('.r
 
 /* A caixa (nome + ✓ ✗ ⊘) fica no recorte "âncora"; com várias selecionadas, vale para todas */
 /* ✓ no cabeçalho do grupo: confirma de uma vez os que faltam, com a espécie do grupo (pergunta antes) */
+/* Itens do grupo pelos dados: em grupo grande os recortes chegam aos pedaços (nem todos estão na tela ainda) */
+function revItensDoGrupo(sec) {
+  const c = sec.querySelector('.rcard'), it = c && revOrdem[+c.dataset.i];
+  if (!it) return [];
+  const g = revGrupo(it);
+  return revOrdem.filter(x => revGrupo(x) === g);
+}
 async function revConfirmarGrupo(sec) {
-  const idx = [...sec.querySelectorAll('.rcard')].map(c => +c.dataset.i);
-  const falta = idx.map(i => revOrdem[i]).filter(it => it && it.situacao !== 'confirmada');
+  const falta = revItensDoGrupo(sec).filter(it => it && it.situacao !== 'confirmada');
   const e = falta.length && revEspPadrao(falta);
   if (!e || !e.cientifico) return;
   const nome = maiusc(e.nome || e.cientifico);
@@ -3231,7 +3242,7 @@ function revNiveisGrupo(its, gi) {
     title="Sem certeza da espécie: confirmar só até ${NIVEL_TAX[n].toLowerCase()} (${esc(x.cientifico)})">${NIVEL_TAX[n]}: <i>${esc(x.cientifico)}</i></button>`).join('')}</div>` : '';
 }
 async function revNivelGrupo(sec, n) {
-  const its = [...sec.querySelectorAll('.rcard')].map(c => revOrdem[+c.dataset.i]).filter(Boolean);
+  const its = revItensDoGrupo(sec);
   const bn = revBaseGrupo(its), e = bn && nivelDe(bn, n);
   if (!e) return;
   const sel = its.filter(it => revSel.has(revChave(it)));
@@ -4291,7 +4302,7 @@ const buscaDeCoisas = () => { const f = modo === 'uma' && E.fotos[atual]; return
 let aveAtual = 1, fotoDaAve = -1;
 const avesDe = f => (f.aves && f.aves.length) ? f.aves
   : [{ caixa: f.caixa, recorte: f.recorte, sugestoes: f.sugestoes, alerta_fora: f.alerta_fora, conf: f.conf_deteccao }];
-const idAve = (f, k) => avesDe(f)[k - 1].id || String(k);  // "1", "2"... ou "m1" (marcada à mão)
+const idAve = (f, k) => (avesDe(f)[k - 1] || {}).id || String(k);  // "1", "2"... ou "m1" (marcada à mão)
 const decAve = (f, k) => k === 1 ? f.decisao : ((f.decisoes_extras || {})[idAve(f, k)] || null);
 const outraAve = () => modo === 'uma' && aveAtual > 1;  // decidindo a 2ª, 3ª... ave
 const rotuloStatus = (st, k) => st === 'sem_ave' && k > 1 ? 'Não é ave' : ROTULO[st];
@@ -4552,7 +4563,10 @@ function mostrar() {
   msg('');
   if (modo === 'grade') { atualizarGrade(); painel(); pintarFila(); return; }
   const f = E.fotos[atual];
-  if (fotoDaAve !== atual) { aveAtual = 1; fotoDaAve = atual; }  // outra foto: começa pela ave principal
+  if (fotoDaAve !== atual) {  // outra foto: começa pela 1ª marcação; se ela já foi decidida e outra não, pela pendente
+    aveAtual = 1; fotoDaAve = atual;
+    if (f.decisao && pendente(f)) { const k = avesDe(f).findIndex((a, i) => marcaConta(a) && !decAve(f, i + 1)); if (k > 0) aveAtual = k + 1; }
+  }
   if (zFoto !== f.caminho) zerarZoom(f.caminho);  // outra foto: sem zoom
   $('previa').src = img(f.previa);
   const partes = [`<b style="color:var(--txt)">${atual + 1} / ${E.fotos.length}</b>`, esc(f.arquivo)];  // posição na fita
@@ -4902,7 +4916,7 @@ function tirarDeletadas(r) {
   E.fotos_no_disco = Math.max(0, (E.fotos_no_disco || 0) - fora.size);
   E.fotos_sem_local = todas.filter(f => !f.local_usado).length;
   E.pendentes_gravar = r.pendentes_gravar;
-  sel.clear(); ultimoClique = null; gradeFeita = false; $('mosaico').innerHTML = ''; fotoDaAve = -1;
+  sel.clear(); ultimoClique = null; gradeFeita = false; $('mosaico').innerHTML = ''; fotoDaAve = -1; aveAtual = 1;
   if (!resto.length) {  // não sobrou nenhuma na tela
     if (E.todas && E.todas.length || E.busca) limparBusca(); else carregar(true);
     return;

@@ -114,6 +114,8 @@ como estão). Funciona a partir da 0.9.1; antes disso, instale a versão nova po
   o bloco 📝 Metadados no fim da aba Classificação. Seu nome como autor padrão: ⚙ Configurações.
 - **Sequências**: fotos seguidas da mesma ave (até 20 s entre uma e outra e recortes
   parecidos) formam uma sequência; a sugestão usa todas juntas e `Shift+Enter` confirma todas.
+- **Sem certeza da espécie** (abas da esquerda): na faixa do grupo, Gênero, Família, Ordem, Classe ou Filo
+  confirma só até esse nível. Os nomes podem ser selecionados com o mouse e copiados (`Ctrl+C` ou botão direito).
 - **Confirmar um grupo inteiro** (abas da esquerda, ex.: Animais): o botão ✓ ao lado do nome do
   grupo (ex.: Lavadeira-mascarada, 61 itens) confirma todos de uma vez, depois de perguntar.
 - **Várias aves na mesma foto**: até 10 aves por foto, cada uma com a sua espécie. Botão direito
@@ -134,6 +136,7 @@ como estão). Funciona a partir da 0.9.1; antes disso, instale a versão nova po
   `Shift`+número = espécie (sugestões `1`–`3`, recentes `5`–`9`); `/` digita outra espécie; `E` volta para uma foto.
 - **✗ Rejeitar** (`R`, vai para "Não identificados", na aba Animais) e **⊘ Ignorar** (`I`, tira a marcação;
   botão direito na foto traz de volta), também na etiqueta da ave na foto. **⚠ Dúvida** (`?`): marquei, mas pode estar errado; para achar depois, filtro "Dúvida" na busca.
+- Foto com várias marcações fica **pendente** até todas as de bichos e plantas terem decisão (rosto sem nome não conta); na grade aparece "+N a confirmar".
 - Foto sem nenhuma marcação não precisa de nada: não fica pendente. Se faltou algo, botão direito na foto → **✏️ Incluir marcação** (ou **👤 Incluir marcação de pessoa**).
 - **Busca e filtros**: `tuim`, `Psittacidae`, `pardal e rolinha` (as duas na mesma foto),
   `beija-flor em Leandro Ferreira` (espécie + local), tipo de arquivo (RAW, JPG, vídeos, áudios),
