@@ -6,11 +6,12 @@ Baixa o que o programa precisa e que não vem dentro do instalador:
   2. runtime do Visual C++ da Microsoft, se faltar no Windows (pede permissão de administrador)
   3. as listas de espécies e municípios já vêm no instalador
      (só são baixadas se faltarem)
-  4. modelo que acha as aves (YOLO11)
-  5. modelo que sugere a espécie (BioCLIP 2)
-  6. os módulos escolhidos na instalação (modulos.txt, escrito pelo instalador)
 Pode rodar de novo a qualquer hora ("Reparar instalação"): o que já foi baixado é pulado.
-Depois disso o programa funciona sem internet.
+
+O reconhecimento (YOLO11 + BioCLIP 2, ~1,9 GB) e os módulos escolhidos na instalação (modulos.txt,
+escrito pelo instalador) NÃO são baixados aqui: o programa baixa sozinho depois de aberto, com o
+progresso na tela (confirmar.Catalogo.baixar_pendentes). Para o reconhecimento ele roda este mesmo
+arquivo com --modelos, num processo à parte (assim o modelo não fica ocupando a memória do programa).
 """
 
 import os
@@ -23,8 +24,9 @@ from pathlib import Path
 AQUI = Path(__file__).parent
 URL_VC = "https://aka.ms/vs/17/release/vc_redist.x64.exe"
 INDICE_TORCH = "https://download.pytorch.org/whl/cpu"
-ARQ_MODULOS = AQUI / "modulos.txt"  # módulos marcados na tela do instalador (um por linha)
-PASSOS = 6 if ARQ_MODULOS.exists() else 5
+URL_YOLO = "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo11x.pt"
+SHA_YOLO = "7bc158aa95c0ebfdd87f70f01653c1131b93e92522dbe15c228bcd742e773a24"
+PASSOS = 3
 # Mesmo lugar que o identificar.py usa quando instalado: modelos\ dentro da pasta do programa
 if (AQUI / "python").is_dir():
     os.environ.setdefault("HF_HOME", str(AQUI / "modelos"))
@@ -35,7 +37,7 @@ def titulo(n: int, texto: str):
 
 
 def bibliotecas():
-    titulo(1, "Bibliotecas (cerca de 1 GB, pode demorar)")
+    titulo(1, "Bibliotecas (a parte mais demorada)")
     r = subprocess.run([sys.executable, "-m", "pip", "install", "--disable-pip-version-check",
                         "--no-warn-script-location", "-r", str(AQUI / "requirements-lock.txt"),
                         "--extra-index-url", INDICE_TORCH])
@@ -74,53 +76,55 @@ def dados():
 
 
 def yolo():
-    titulo(4, "Reconhecimento: achar a ave na foto (110 MB)")
-    os.chdir(AQUI)  # o identificar.py procura o yolo11x.pt na pasta do programa
-    from ultralytics import YOLO
+    """Modelo que acha as aves (110 MB). Baixa com nome provisório: interrompido, não fica um arquivo pela metade."""
+    destino = AQUI / "yolo11x.pt"
+    if destino.exists():
+        return
+    import hashlib
 
-    YOLO("yolo11x.pt")
+    tmp = AQUI / "yolo11x.pt.parcial"
+    tmp.unlink(missing_ok=True)
+    urllib.request.urlretrieve(URL_YOLO, tmp)
+    if hashlib.sha256(tmp.read_bytes()).hexdigest() != SHA_YOLO:
+        tmp.unlink()
+        raise RuntimeError("failed to download: o arquivo do detector chegou com defeito")
+    tmp.replace(destino)
 
 
 def bioclip():
-    titulo(5, "Reconhecimento: sugerir a espécie (1,8 GB, a parte mais demorada)")
+    """Modelo que sugere a espécie (1,8 GB; interrompido, continua de onde parou)."""
     sys.path.insert(0, str(AQUI))
     from bioclip_aves import classificador
 
     classificador()  # baixa o modelo e só os dados das aves (ver bioclip_aves.py)
 
 
-def modulos():
-    """Módulos marcados na instalação. Um que falhar não estraga a instalação: dá para adicionar
-    depois em ⚙ Configurações > Identificação."""
-    if not ARQ_MODULOS.exists():
-        return
-    escolhidos = [x.strip() for x in ARQ_MODULOS.read_text(encoding="utf-8").split() if x.strip()]
-    if not escolhidos:
-        return
-    titulo(6, "Módulos escolhidos")
-    sys.path.insert(0, str(AQUI))
-    import confirmar
+def acabar_com(pid: int):
+    """Se o programa que pediu o download fechar, este processo também termina."""
+    import ctypes
+    import threading
 
-    nomes = {m["chave"]: m for m in confirmar.modulos() + confirmar.modulos_extras()}
-    faltou = []
-    for k in escolhidos:
-        m = nomes.get(k)
-        if not m or m.get("sem_download"):
-            continue
-        if m["instalado"]:
-            print(f"  {m['nome']}: já está.")
-            continue
-        print(f"  {m['nome']}{' (' + m['tamanho'] + ')' if m.get('tamanho') else ''}...", flush=True)
-        for tentativa in range(3):
-            try:
-                confirmar.preparar_modulo(k)
-                break
-            except Exception as e:  # noqa: BLE001
-                print(f"    não consegui ({e})", flush=True)
-        else:
-            faltou.append(m["nome"])
-    if faltou:
-        print("  Não consegui baixar: " + ", ".join(faltou) + ". Adicione depois em ⚙ Configurações > Identificação.")
+    k32 = ctypes.windll.kernel32
+    k32.OpenProcess.restype = ctypes.c_void_p
+    h = k32.OpenProcess(0x00100000, False, pid)  # SYNCHRONIZE
+
+    def esperar():
+        k32.WaitForSingleObject(ctypes.c_void_p(h), 0xFFFFFFFF)
+        os._exit(1)
+
+    if h:
+        threading.Thread(target=esperar, daemon=True).start()
+
+
+def modelos():
+    """--modelos PID: chamado pelo programa aberto. O erro vai na última linha, para a tela."""
+    acabar_com(int(sys.argv[2]))
+    try:
+        yolo()
+        bioclip()
+    except Exception as e:  # noqa: BLE001
+        print(f"ERRO: {type(e).__name__}: {e}".replace("\n", " "), flush=True)
+        sys.exit(1)
 
 
 def pausa():
@@ -131,7 +135,7 @@ def pausa():
 def main():
     print("Bem-te-vi: preparando o programa. Deixe esta janela aberta até o fim.")
     try:
-        for passo in (bibliotecas, runtime_vc, dados, yolo, bioclip, modulos):
+        for passo in (bibliotecas, runtime_vc, dados):
             passo()
     except Exception as e:  # noqa: BLE001 — qualquer falha vira uma mensagem simples
         print(f"\nERRO: {e}")
@@ -139,7 +143,7 @@ def main():
         pausa()
         sys.exit(1)
     (AQUI / "instalado.ok").write_text("ok", encoding="utf-8")
-    print("\nPronto! O Bem-te-vi já funciona sem internet. Esta janela fecha sozinha.")
+    print("\nPronto! O reconhecimento e os módulos baixam com o Bem-te-vi aberto. Esta janela fecha sozinha.")
     if not os.environ.get("BEMTEVI_SEM_PAUSA"):
         import time
 
@@ -147,4 +151,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    modelos() if sys.argv[1:2] == ["--modelos"] else main()

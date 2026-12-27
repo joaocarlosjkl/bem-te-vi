@@ -999,6 +999,12 @@ def filtro_pela_classificacao_casa_o_nivel_exato(d):
     prim = primeiras_opcoes(est)
     achou = [f["arquivo"] for f in est["fotos"] if casa_busca(f, criterios({"etiquetas": ["especie:Megarynchus pitangua"]}), prim.get(f["caminho"]))]
     assert achou == ["p1.CR3", "s1.CR3", "s2.CR3"], achou
+    # ...mas só do mesmo grupo: o nome da pessoa confirmada numa foto não passa para o inseto da foto seguinte
+    besouro = {"cientifico": "Coytiera marginicollis", "nome": "besouro", "grupo": "insetos", "score": 0.11}
+    seq = [dict(pend(n, [besouro], grupo=8), aves=[{"caixa": [0, 0, 1, 1], "id": "1", "grupo": "insetos", "sugestoes": [besouro]}]) for n in ("i1", "i2")]
+    seq[0]["decisao"] = {"status": "confirmada", "em": "2026-12-27T18:00:00", "cientifico": "Ana Teste", "nome": "Ana Teste", "grupo": "pessoas"}
+    prim = primeiras_opcoes({"fotos": seq, "sequencias": {"8": {"fotos": ["i1.CR3", "i2.CR3"], "sugestoes": [besouro]}}})
+    assert [e["nome"] for e in prim["C:\\x\\i2.CR3"]] == ["besouro"], prim
 
 
 @teste

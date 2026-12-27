@@ -229,8 +229,10 @@ def primeiras_opcoes(est: dict) -> dict:
             s = s if s and len(s.get("fotos") or []) > 1 else None
             if s and ((s.get("sugestoes") or [{}])[0].get("grupo") or "aves") != (aves[0].get("grupo") or "aves"):
                 s = None  # sugestão da sequência de outro grupo (ave numa sequência de abelhas): não vale
-            if s and confirmadas.get(g):
-                esps.append(confirmadas[g][0])
+            # decisão da sequência: só a do mesmo grupo (o nome de uma pessoa não passa para o inseto)
+            conf = [d for d in confirmadas.get(g, []) if (d.get("grupo") or "aves") == (aves[0].get("grupo") or "aves")]
+            if s and conf:
+                esps.append(conf[0])
             elif f.get("xmp_especie"):
                 esps.append(f["xmp_especie"])
             else:
@@ -421,7 +423,41 @@ def modulos_extras() -> list[dict]:
         dict(r, chave=k, instalado=k in redes.ligados(), sem_download=True) for k, r in redes.REDES.items()]
 
 
-TAM_DOWNLOAD = {"estrelas": 1_718_000_000, "coisas": 1_537_000_000, "yoloe": 74_300_000}
+def base_instalada() -> bool:
+    """O reconhecimento (detector + BioCLIP com as aves) já está no computador? Desde 27/12 ele é baixado
+    com o programa aberto, não mais na instalação."""
+    global _BASE_OK
+    if not _BASE_OK:
+        import bioclip_aves
+        import identificar
+
+        _BASE_OK = ((AQUI / "yolo11x.pt").exists() and bioclip_aves.ARQ_EMB.exists() and bioclip_aves.ARQ_NOMES.exists()
+                    and identificar._modelo_ja_baixado())
+    return _BASE_OK
+
+
+_BASE_OK = False
+ARQ_MODULOS = AQUI / "modulos.txt"  # módulos marcados no instalador (um por linha) que ainda faltam baixar
+
+
+def baixar_base(medir) -> None:
+    """Baixa o reconhecimento num processo à parte (preparar.py --modelos)."""
+    import bioclip_aves
+
+    hub = Path(os.environ.get("HF_HUB_CACHE") or Path(os.environ.get("HF_HOME") or Path.home() / ".cache" / "huggingface") / "hub")
+    onde = [AQUI / "yolo11x.pt", AQUI / "yolo11x.pt.parcial", bioclip_aves.ARQ_EMB, hub / "models--imageomics--bioclip-2"]
+    medir(onde, TAM_DOWNLOAD["base"], "Baixando o reconhecimento", True)
+    env = {k: v for k, v in os.environ.items() if k not in ("HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE")}
+    r = subprocess.run([sys.executable, "-X", "utf8", "-W", "ignore", str(AQUI / "preparar.py"), "--modelos", str(os.getpid())],
+                       cwd=AQUI, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                       encoding="utf-8", errors="replace")
+    if r.returncode or not base_instalada():
+        linhas = [x for x in (r.stdout or "").splitlines() if x.strip()]
+        print("\n".join(linhas[-15:]), flush=True)  # detalhe só no log
+        raise RuntimeError(next((x[6:] for x in reversed(linhas) if x.startswith("ERRO: ")), "o download não terminou"))
+
+
+TAM_DOWNLOAD = {"base": 1_860_000_000, "estrelas": 1_718_000_000, "coisas": 1_537_000_000, "yoloe": 74_300_000}
 
 
 def preparar_modulo(g: str, medir=None, passo=None, tamanhos=None) -> None:
@@ -3328,6 +3364,30 @@ class Catalogo:
             self.atual = a.recarregar() if isinstance(a, Visao) else Pasta(a.pasta, self.tax)
         return r
 
+    def descartadas_info(self, d: dict):
+        """Pasta "Descartadas" aberta: as fotos que estão nela, o tamanho com os .xmp e se cabem na Lixeira do
+        Windows (o que passa do limite dela seria apagado de vez)."""
+        import descartar
+        from taxonomia import espaco_lixeira, tem_lixeira
+
+        a, pasta = self.atual, Path(catalogo.normalizar(d.get("caminho") or ""))
+        if not a or isinstance(a, Visao) and a.itens or os.path.normcase(a.pasta) != os.path.normcase(str(pasta)):
+            return {"ok": False, "erro": "Abra a pasta de novo (F5)."}
+        fotos = [pasta / n for n in catalogo.fotos_da_pasta(str(pasta))]
+        if not fotos or not descartar.na_descartadas(fotos[0]):
+            return {"ok": False, "erro": "Não há fotos descartadas nesta pasta."}
+        if programa_de_fotos_aberto():
+            return {"ok": False, "erro": "Feche os programas de fotos que usam esta pasta (catalogadores, editores) antes de enviar."}
+        if not tem_lixeira(pasta):
+            return {"ok": False, "erro": "Este disco não tem Lixeira: as fotos seriam apagadas de vez, então não enviei."}
+        tam = sum(x.stat().st_size for f in fotos for x in {f, *descartar.acompanham(f)})
+        livre = espaco_lixeira(pasta)
+        if livre is not None and tam > livre:
+            gb = lambda b: f"{b / 1e9:.1f} GB".replace(".", ",")
+            return {"ok": False, "erro": f"As fotos têm {gb(tam)} e na Lixeira do Windows cabem mais {gb(max(livre, 0))}. "
+                                         "O que passa disso o Windows apaga de vez, então não enviei. Esvazie a Lixeira e tente de novo."}
+        return {"ok": True, "caminhos": [str(f) for f in fotos], "bytes": tam}
+
     def deletar(self, d: dict):
         """Deleta fotos da tela: para a subpasta "Descartadas" ou para a Lixeira (ver descartar.py)."""
         destino = d.get("destino")
@@ -3340,7 +3400,7 @@ class Catalogo:
         grupos = {}
         for c in dict.fromkeys(d.get("caminhos") or []):
             dono = next((p for p in donos if c in p.por_caminho
-                         or (not p.identificada and os.path.dirname(c).lower() == p.pasta.lower()
+                         or (os.path.dirname(c).lower() == p.pasta.lower()
                              and os.path.basename(c) in catalogo.fotos_da_pasta(p.pasta))), None)
             if dono is None:
                 return {"ok": False, "erro": "Foto desconhecida. Aperte F5 para atualizar a tela."}
@@ -3608,6 +3668,12 @@ class Catalogo:
         pasta = catalogo.normalizar(d.get("caminho") or "")
         if not os.path.isdir(pasta):
             return {"ok": False, "erro": catalogo.erro_pasta(pasta)}
+        if not base_instalada():
+            pr = self._progresso_modulo() if self.MODULO["rodando"] == "base" else None
+            if pr:
+                pct = f" ({round(100 * pr['pct'])}%)" if pr.get("pct") is not None else ""
+                return {"ok": False, "erro": f"O reconhecimento ainda está baixando{pct}. Quando terminar, é só pedir de novo. Enquanto isso, dá para ver e organizar as fotos."}
+            return {"ok": False, "erro": "Falta baixar o reconhecimento. Confira a internet e clique em Tentar de novo, em ⚙ Configurações > Identificação."}
         if d.get("varias"):  # várias pastas selecionadas no menu: já identificada = só os grupos novos
             if (catalogo.pasta_dados(pasta) / "resultados.json").exists():
                 d = dict(d, acrescentar=True, subpastas=False)
@@ -3942,7 +4008,9 @@ class Catalogo:
         M = self.MODULO
         estado = lambda: {"ok": True, "rodando": M["rodando"], "fila": list(M["fila"]), "erro": M["erro"],
                           "erros": dict(M["erros"]), "progresso": self._progresso_modulo() if M["rodando"] else None,
-                          "feitos": len(M["feitos"]), "modulos": modulos(), "extras": modulos_extras()}
+                          "feitos": len(M["feitos"]), "modulos": modulos(), "extras": modulos_extras(),
+                          "base": {"chave": "base", "nome": "Reconhecimento", "icone": "🔍", "tamanho": "1,9 GB",
+                                   "instalado": base_instalada()}}
         acao = d.get("acao")
         if acao not in ("adicionar", "tirar", "todos"):
             return estado()
@@ -3955,7 +4023,7 @@ class Catalogo:
         else:
             chaves = [d.get("chave")]
         for g in chaves:
-            if (g not in GRUPOS and g not in extras) or g == "aves":
+            if (g not in GRUPOS and g not in extras and g != "base") or g == "aves":
                 return {"ok": False, "erro": "módulo desconhecido"}
         comecar = None
         with self.TRAVA_MODULO:
@@ -3963,6 +4031,7 @@ class Catalogo:
                 if acao == "tirar":
                     if g in M["fila"]:
                         M["fila"].remove(g)
+                    self._pendentes_instalacao(tirar=g)
                     continue
                 if g == M["rodando"] or g in M["fila"]:
                     continue
@@ -3989,8 +4058,9 @@ class Catalogo:
             if hc is not None:
                 hc.HF_HUB_OFFLINE = False
 
-        def medir(caminhos: list, total: int, texto: str):
-            M["medir"] = (caminhos, sum(self._tamanho(c) for c in caminhos if c.exists()), total)
+        def medir(caminhos: list, total: int, texto: str, desde_zero: bool = False):
+            # desde_zero: o download continua de onde parou, então o que já está lá conta
+            M["medir"] = (caminhos, 0 if desde_zero else sum(self._tamanho(c) for c in caminhos if c.exists()), total)
             M["progresso"] = {"texto": texto}
 
         def passo(texto: str, a: float = 0.0, b: float = 1.0):
@@ -4001,14 +4071,18 @@ class Catalogo:
 
         def preparar_uma_vez(g):
             internet_liberada()
-            preparar_modulo(g, medir, passo, self.TAM_MODULO)
+            if g == "base":
+                baixar_base(medir)
+            else:
+                preparar_modulo(g, medir, passo, self.TAM_MODULO)
 
         def preparar(g):
-            nome = extras[g]["nome"] if g in extras else GRUPOS[g]["nome"]
+            nome = "Reconhecimento" if g == "base" else extras[g]["nome"] if g in extras else GRUPOS[g]["nome"]
             for tentativa in range(1, self.TENTATIVAS_MODULO + 1):
                 try:
                     preparar_uma_vez(g)
                     M["feitos"].append(g)
+                    self._pendentes_instalacao(tirar=g)
                     return
                 except Exception as e:
                     print(f"Módulo {g}: tentativa {tentativa}: {e}", flush=True)  # detalhe técnico só no log
@@ -4034,6 +4108,32 @@ class Catalogo:
 
         threading.Thread(target=rodar_fila, daemon=True).start()
         return estado()
+
+    @staticmethod
+    def _pendentes_instalacao(tirar: str | None = None) -> list[str]:
+        """Módulos marcados no instalador que ainda faltam (modulos.txt). "tirar" = baixado ou tirado da fila;
+        sem mais nenhum, o arquivo sai. O que falhar continua lá e é tentado de novo na próxima vez que abrir."""
+        try:
+            faltam = ARQ_MODULOS.read_text(encoding="utf-8-sig").split()
+        except OSError:
+            return []
+        if tirar:
+            faltam = [x for x in faltam if x != tirar]
+            ARQ_MODULOS.write_text("\n".join(faltam), encoding="utf-8") if faltam else ARQ_MODULOS.unlink(missing_ok=True)
+        return faltam
+
+    def baixar_pendentes(self) -> None:
+        """Ao abrir: baixa o reconhecimento (se faltar) e depois os módulos marcados no instalador, um por vez."""
+        prontos = {m["chave"] for m in modulos() + modulos_extras() if m["instalado"]}
+        conhecidos = {m["chave"] for m in modulos() + modulos_extras()}
+        fila = [] if base_instalada() else ["base"]
+        for g in self._pendentes_instalacao():
+            if g in prontos or g not in conhecidos:
+                self._pendentes_instalacao(tirar=g)
+            else:
+                fila.append(g)
+        for g in dict.fromkeys(fila):
+            self.modulo({"acao": "adicionar", "chave": g})
 
     def estado_job(self):
         j = self.job
@@ -4315,6 +4415,7 @@ def criar_handler(app: Catalogo):
                     "/api/pet_salvar": lambda: app.pet_salvar(d),
                     "/api/renomear": lambda: app.renomear(d),
                     "/api/deletar": lambda: app.deletar(d),
+                    "/api/descartadas_info": lambda: app.descartadas_info(d),
                     "/api/restaurar": lambda: app.restaurar(d),
                     "/api/mover_fotos": lambda: app.mover_fotos(d),
                     "/api/nova_pasta": lambda: app.nova_pasta(d),
@@ -4375,6 +4476,7 @@ def iniciar_servidor(porta: int):
     if srv is not None:
         app.srv = srv
         srv.app = app
+        app.baixar_pendentes()
     return srv
 
 

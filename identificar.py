@@ -39,7 +39,8 @@ def _modelo_ja_baixado() -> bool:
     """O BioCLIP já está no cache do huggingface (então não precisa perguntar nada à internet)."""
     hub = os.environ.get("HF_HUB_CACHE") or os.path.join(
         os.environ.get("HF_HOME") or os.path.join(Path.home(), ".cache", "huggingface"), "hub")
-    return any((Path(hub) / "models--imageomics--bioclip-2" / "snapshots").glob("*/*"))
+    # o arquivo grande (1,7 GB) inteiro: num download interrompido só os pequenos já chegaram
+    return any(a.stat().st_size > 1_000_000_000 for a in (Path(hub) / "models--imageomics--bioclip-2" / "snapshots").glob("*/*") if a.is_file())
 
 
 # Modelo já baixado: funciona sem internet e não perde tempo conferindo versão no site do modelo.
@@ -278,6 +279,8 @@ def detectar_outros(detector, img: Image.Image, ids: list[int], aves: list, conf
 
 MOLDURA = 0.85          # caixa de outro grupo com esta parte da foto = "a foto toda"
 MESMA_PLANTA = 0.80     # semelhança dos recortes para duas flores/frutos serem da mesma planta
+# Bicho na foto toda (sem um bicho recortado): nas revisões, nenhuma certa abaixo de 0,13; eram carro, parede, fachada...
+MIN_BICHO_FOTO_TODA = 0.12
 MIN_FOTO_TODA = 0.09    # planta na foto toda: chance mínima da 1ª sugestão (paisagem fica abaixo)
 PLANTAS = ("plantas", "fungos")
 
@@ -892,8 +895,8 @@ def main(argv=None, checar=None):
                     s_k = {"eh_ave": None, "massa_lista": 0.0, **geral.ultimo}  # lista usada (estado/Brasil)
                     extra = {**geral.ultimo, "grupo": top_k[0]["grupo"] if top_k else None, "detector": m["rot"]}
                     minimo = MIN_MARCA_OUTROS
-                    if m["caixa"] and area(m) >= MOLDURA * img.width * img.height and top_k and top_k[0]["grupo"] in PLANTAS:
-                        minimo = MIN_FOTO_TODA
+                    if m["caixa"] and area(m) >= MOLDURA * img.width * img.height and top_k:
+                        minimo = MIN_FOTO_TODA if top_k[0]["grupo"] in PLANTAS else MIN_BICHO_FOTO_TODA
                 nota = top_k[0].get("score", 0) if top_k else 0
                 fraca = m["caixa"] is not None and nota < minimo
                 if "p" in m and m["caixa"] is not None:
@@ -1280,7 +1283,7 @@ def acrescentar_grupos(args, checar_pausa):
                 cx, rot = m["caixa"], m["rot"]
                 top = geral.sugerir(m.get("vetores") or m["vetor"], args.top, ROTULOS_DETECTOR.get(rot))
                 toda = (cx[2] - cx[0]) * (cx[3] - cx[1]) >= MOLDURA * img.width * img.height
-                minimo = MIN_FOTO_TODA if toda and top and top[0]["grupo"] in PLANTAS else MIN_MARCA_OUTROS
+                minimo = MIN_MARCA_OUTROS if not (toda and top) else MIN_FOTO_TODA if top[0]["grupo"] in PLANTAS else MIN_BICHO_FOTO_TODA
                 if (top and top[0]["grupo"] in novos and top[0].get("score", 0) >= minimo
                         and not (certas and sobra_perto_da_ave(m, top, {"area": max(certas)}))):
                     novas.append((m["rec"].copy(), m["conf"], cx, rot, top, dict(geral.ultimo)))

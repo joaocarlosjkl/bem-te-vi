@@ -9,7 +9,7 @@ Você só confirma: um clique (ou `Enter`) por foto, ou uma sequência inteira d
 
 > **Versão 2 Beta (de teste).** Instala ao lado da versão 1, com catálogo próprio, e traz:
 > outros grupos além das aves (mamíferos, répteis, anfíbios, peixes, insetos, aracnídeos, plantas,
-> fungos), como módulos escolhidos na instalação ou adicionados depois em ⚙ Configurações; pessoas (rostos, com o nome
+> fungos), como módulos escolhidos na instalação (baixam com o programa aberto) ou adicionados depois em ⚙ Configurações; pessoas (rostos, com o nome
 > gravado no `.xmp`, família e grupos) e coisas (objetos e cenas); estrelas automáticas pela beleza
 > da foto (módulo em ⚙; botão direito na pasta → Classificar); e a espécie gravada pelo Bem-te-vi volta
 > confirmada quando a pasta é aberta de novo. As duas versões gravam nos mesmos `.xmp`:
@@ -40,12 +40,15 @@ o ExifTool.
 O instalador ainda não tem assinatura digital, então o Windows pode mostrar "O Windows protegeu
 o computador". Para continuar: **Mais informações → Executar assim mesmo**.
 
-Logo depois de copiar os arquivos, uma segunda janela baixa o resto, das fontes oficiais (uns
-2,5 GB, uma vez só): as bibliotecas (PyTorch etc.), os modelos YOLO11 e BioCLIP 2, as listas de
-espécies do GBIF e o mapa de municípios do IBGE que faltarem. Se faltar o runtime do
-Visual C++ no Windows, ele é baixado do site da Microsoft (o Windows pede permissão). Depois
-disso o programa funciona sem internet. Se a internet cair no meio: menu Iniciar > Bem-te-vi >
-"Reparar instalação".
+Logo depois de copiar os arquivos, uma segunda janela baixa só as bibliotecas (PyTorch etc.). Se faltar
+o runtime do Visual C++ no Windows, ele é baixado do site da Microsoft (o Windows pede permissão). Se a
+internet cair nessa parte: menu Iniciar > Bem-te-vi > "Reparar instalação".
+
+O resto baixa **com o programa já aberto**, das fontes oficiais, com o progresso no topo da tela:
+primeiro o reconhecimento (YOLO11 e BioCLIP 2, 1,9 GB, uma vez só) e depois os módulos que você marcou
+na instalação, um por vez. Enquanto isso já dá para ver e organizar as fotos; para identificar, espere o
+reconhecimento terminar. Se fechar o programa ou a internet cair, ele continua quando for aberto de novo.
+Com tudo baixado, o programa funciona sem internet.
 
 Precisa de uns 5 GB livres. Não precisa de placa de vídeo.
 
@@ -262,7 +265,7 @@ RAW e JPG intocados, tags e estrelas, caminhos com acento, busca.
 - `atualizar.py`: "Verificar atualização" (procura a versão nova nas Releases deste repositório).
 - `bioclip_aves.py`: baixa do BioCLIP 2 só a parte das aves.
 - `janela.pyw`: a janela própria do programa.
-- `preparar.py`: baixa bibliotecas, modelos e listas depois de instalar ("Reparar instalação").
+- `preparar.py`: baixa as bibliotecas depois de instalar ("Reparar instalação") e, chamado pelo programa, os modelos.
 - `instalador/`: monta o instalador (`montar.ps1` + `bem-te-vi.iss`, Inno Setup).
 - `testes/`: testes rápidos de segurança e teste de acerto.
 

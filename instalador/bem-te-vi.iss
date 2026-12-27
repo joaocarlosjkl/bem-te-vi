@@ -1,6 +1,6 @@
 ; Bem-te-vi: instalador LEVE (Inno Setup 6).
-; Traz o programa, o Python e o ExifTool; o resto (bibliotecas, modelos, listas) é baixado
-; das fontes oficiais pelo preparar.py, logo depois de copiar os arquivos.
+; Traz o programa, o Python, o ExifTool e as listas; as bibliotecas são baixadas pelo preparar.py logo depois
+; de copiar os arquivos. Os modelos e os módulos marcados: o programa baixa sozinho, já aberto.
 ; Montar: powershell -File instalador\montar.ps1   (prepara build\app e chama o ISCC)
 
 ; A versão vem do confirmar.py (VERSAO): o montar.ps1 passa /DVersao
@@ -40,7 +40,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 Name: "pt"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
 
 [Messages]
-pt.WelcomeLabel2=Isto vai instalar o [name/ver] no seu computador.%n%nDepois de copiar os arquivos, o instalador baixa as bibliotecas e os modelos de identificação (cerca de 2,5 GB, uma vez só). Deixe a internet ligada até o fim; depois disso o programa funciona sem internet.
+pt.WelcomeLabel2=Isto vai instalar o [name/ver] no seu computador.%n%nDepois de copiar os arquivos, o instalador baixa as bibliotecas. O reconhecimento e os módulos baixam depois, com o programa já aberto.
 
 [Tasks]
 Name: "atalho"; Description: "Criar atalho na área de trabalho"
@@ -56,7 +56,7 @@ Name: "{group}\Desinstalar o Bem-te-vi 2 (Beta)"; Filename: "{uninstallexe}"
 Name: "{userdesktop}\Bem-te-vi 2 (Beta)"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\janela.pyw"""; WorkingDir: "{app}"; IconFilename: "{app}\bem-te-vi.ico"; AppUserModelID: "BemTeVi.CatalogoDeFotos.V2"; Tasks: atalho
 
 [Run]
-Filename: "{app}\python\python.exe"; Parameters: """{app}\preparar.py"""; WorkingDir: "{app}"; StatusMsg: "Baixando bibliotecas e modelos (pode demorar um pouco, aguarde)..."; Flags: waituntilterminated
+Filename: "{app}\python\python.exe"; Parameters: """{app}\preparar.py"""; WorkingDir: "{app}"; StatusMsg: "Baixando as bibliotecas (alguns minutos, aguarde)..."; Flags: waituntilterminated
 Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\janela.pyw"""; WorkingDir: "{app}"; Description: "Abrir o Bem-te-vi 2 (Beta)"; Flags: postinstall nowait skipifsilent
 
 [Code]
@@ -83,7 +83,7 @@ end;
 procedure CriarPaginaModulos();
 begin
   PaginaModulos := CreateCustomPage(wpSelectDir, 'Módulos',
-    'Escolha o que o Bem-te-vi vai saber identificar, além das aves (que vêm sempre). Os marcados já ficam prontos para usar. Dá para adicionar outros depois, em ⚙ Configurações > Identificação.');
+    'Escolha o que o Bem-te-vi vai saber identificar, além das aves (que vêm sempre). Os marcados começam a baixar quando o programa abrir, sem prender a instalação. Dá para adicionar outros depois, em ⚙ Configurações > Identificação.');
   ListaModulos := TNewCheckListBox.Create(PaginaModulos);
   ListaModulos.Parent := PaginaModulos.Surface;
   ListaModulos.Left := 0;
@@ -107,7 +107,7 @@ begin
   ListaModulos.AddCheckBox('Estrelas automáticas', '1,7 GB', 0, False, True, False, True, nil);
 end;
 
-// Antes de copiar os arquivos: grava os escolhidos em modulos.txt (o preparar.py baixa depois)
+// Antes de copiar os arquivos: grava os escolhidos em modulos.txt (o programa baixa depois de aberto)
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   i: Integer;
@@ -161,8 +161,8 @@ begin
     '•  Se redistribuir, mantenha a mesma licença e ofereça o código-fonte.' + #13#10 +
     '•  Ele é oferecido sem nenhuma garantia.' + #13#10 +
     '•  Suas fotos não saem do seu computador.' + #13#10 +
-    '•  A instalação baixa cerca de 2,5 GB (uma vez só): deixe a internet ligada até o fim.' + #13#10 +
-    '•  Depois de instalado, o programa funciona sem internet (offline).' + #13#10 + #13#10 +
+    '•  O reconhecimento (1,9 GB, uma vez só) baixa depois, com o programa já aberto.' + #13#10 +
+    '•  Com tudo baixado, o programa funciona sem internet (offline).' + #13#10 + #13#10 +
     '© 2026 joaocarloslf. Licença GNU AGPL-3.0: o texto completo está abaixo e no arquivo LICENSE, na pasta do programa.';
   Resumo.AdjustHeight();
 
@@ -193,6 +193,7 @@ Type: filesandordirs; Name: "{app}\dados"
 Type: filesandordirs; Name: "{app}\__pycache__"
 Type: filesandordirs; Name: "{app}\testes\__pycache__"
 Type: files; Name: "{app}\yolo11x.pt"
+Type: files; Name: "{app}\yolo11x.pt.parcial"
 Type: files; Name: "{app}\yoloe-11l-seg-pf.pt"
 Type: filesandordirs; Name: "{app}\dados_grupos"
 Type: filesandordirs; Name: "{app}\dados_estrelas"
