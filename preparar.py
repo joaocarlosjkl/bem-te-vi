@@ -15,6 +15,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.request
 from pathlib import Path
 
@@ -65,12 +66,15 @@ def dados():
     localidade._municipios()
     if not localidade._carregar_malha():
         raise RuntimeError("não consegui baixar o mapa do IBGE")
-    faltou = []
-    for uf in [None, *localidade.UF_GADM]:
-        if not localidade.carregar_lista(uf, 5):
-            faltou.append(uf or "Brasil")
+    # O GBIF às vezes recusa um pedido no meio de tantos: tenta de novo o que faltou. Se ainda assim faltar
+    # alguma, a instalação segue (a lista é baixada na hora de identificar naquele estado).
+    faltou = [None, *localidade.UF_GADM]
+    for espera in (0, 15, 45):
+        if faltou:
+            time.sleep(espera)
+            faltou = [uf for uf in faltou if not localidade.carregar_lista(uf, 5)]
     if faltou:
-        raise RuntimeError("não consegui baixar a lista de: " + ", ".join(faltou))
+        print("  Ficaram para depois (baixam quando forem usadas): " + ", ".join(uf or "Brasil" for uf in faltou))
 
 
 def yolo():
