@@ -41,6 +41,8 @@ $obtido = (Get-FileHash $tgz -Algorithm SHA256).Hash.ToLower()
 if (-not $esperado -or $esperado.ToLower() -ne $obtido) { throw "SHA-256 do Python não confere ($obtido)" }
 tar -xzf $tgz -C $app   # cria $app\python
 if (-not (Test-Path "$app\python\python.exe")) { throw 'python.exe não ficou em build\app\python' }
+# o Python do programa não pode enxergar (nem mexer em) os pacotes Python da pessoa
+Copy-Item (Join-Path $PSScriptRoot 'sitecustomize.py') (Join-Path $app 'python\Lib\sitecustomize.py')
 
 Write-Host '3/4 ExifTool'
 Copy-Item $exiftool (Join-Path $app 'exiftool') -Recurse

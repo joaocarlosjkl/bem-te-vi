@@ -39,7 +39,8 @@ def _modelo_ja_baixado() -> bool:
     """O BioCLIP já está no cache do huggingface (então não precisa perguntar nada à internet)."""
     hub = os.environ.get("HF_HUB_CACHE") or os.path.join(
         os.environ.get("HF_HOME") or os.path.join(Path.home(), ".cache", "huggingface"), "hub")
-    return any((Path(hub) / "models--imageomics--bioclip-2" / "snapshots").glob("*/*"))
+    # o arquivo grande (1,7 GB) inteiro: num download interrompido só os pequenos já chegaram
+    return any(a.stat().st_size > 1_000_000_000 for a in (Path(hub) / "models--imageomics--bioclip-2" / "snapshots").glob("*/*") if a.is_file())
 
 
 # Modelo já baixado: funciona sem internet e não perde tempo conferindo versão no site do modelo.
