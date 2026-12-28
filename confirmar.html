@@ -1255,6 +1255,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <li>Para colar fotos copiadas: <kbd>Ctrl</kbd>+<kbd>V</kbd>, ou botão direito na pasta → <b>📋 Colar aqui</b>.</li>
       <li><b>🔍 Identificar espécies</b> numa pasta já identificada pergunta se mantém ou apaga as confirmações (apagando, a espécie sai também do .xmp).</li>
       <li><b>⧉</b> mostra junto as fotos das subpastas.</li>
+      <li>Cópias exportadas (para imprimir, publicar...) numa pasta dentro da das originais recebem sozinhas o que você confirmou nelas.</li>
       <li>Vídeos aparecem entre as fotos (▶). Todos juntos: 🎞, no alto.</li></ul></section>
     <section><h3>Tela</h3><ul>
       <li>Esconda partes da tela com <b>«</b> <b>»</b> <b>▴</b> <b>▾</b>.</li>
@@ -3498,7 +3499,7 @@ $('btAddRaiz').onclick = async () => {
   } finally { b.disabled = false; b.textContent = '+ Adicionar pasta'; }
 };
 
-async function abrirPasta(c) {
+async function abrirPasta(c, semCopias) {
   const r = await api('/api/abrir', { caminho: c, subpastas: comSub.has(c) });
   if (!r.ok) { msg(r.erro || 'Erro', 'erro'); return; }
   C.atual = c;
@@ -3507,6 +3508,20 @@ async function abrirPasta(c) {
   await carregar();
   desenharArvore();
   if (r.renomeada) perguntarRenomeada(r.renomeada);
+  else if (r.copias && !semCopias) herdarCopias(c);
+}
+/* Cópias exportadas (JPG para imprimir, publicar...): recebem o que foi confirmado nas originais. */
+async function herdarCopias(c) {
+  msg('Trazendo o cadastro das originais para as cópias desta pasta…');
+  let r;
+  try { r = await api('/api/herdar_copias', {}); } catch (e) { r = { ok: false }; }
+  if (!r.ok) { msg('Não deu para trazer o cadastro das originais. ' + (r.erro || ''), 'erro'); return; }
+  if (!r.novas && !r.mudou) { msg(''); return; }
+  if (C.atual !== c) return;  // já foi para outra pasta: aparece quando voltar
+  await abrirPasta(c, true);
+  msg((r.novas ? (r.novas === 1 ? '1 cópia recebeu' : `${r.novas} cópias receberam`) + ' o cadastro da original.'
+    : (r.mudou === 1 ? '1 cópia atualizada' : `${r.mudou} cópias atualizadas`) + ' com o que mudou na original.')
+    + (r.sem_lugar ? ` Em ${r.sem_lugar} marcação(ões) veio só o nome, sem o quadrado.` : ''), 'ok');
 }
 /* Pasta renomeada ou movida FORA do Bem-te-vi (explorador, outro programa de fotos): ela abre como nova, mas
    as fotos são as de uma pasta já identificada que não existe mais. Pergunta se leva os dados de lá. */
@@ -4224,6 +4239,8 @@ async function inicio() {
   desenharJob();
   if (JOB && JOB.rodando) vigiarJob();
   avisarDiscos();
+  // abriu já numa pasta de cópias exportadas: traz o que falta das originais
+  if (C && C.atual) api('/api/herdar_copias', { ver: true }).then(r => { if (r.copias && C.atual) herdarCopias(C.atual); }).catch(() => {});
   adiantarRevisao();
   try {  // ⭐ Classificar rodando (tela recarregada): a barra volta
     const c = await api('/api/classificar', { acao: 'estado' });

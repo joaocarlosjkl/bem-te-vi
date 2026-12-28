@@ -2900,12 +2900,47 @@ class Catalogo:
         self.config["ultima"] = caminho
         self._salvar()
         r = {"ok": True, "subpastas": isinstance(self.atual, Visao)}
+        try:  # cópias exportadas cuja original já tem cadastro: a tela chama /api/herdar_copias
+            r["copias"] = sum(abs(n) for _, n in self._copias_por_herdar())
+        except Exception as e:
+            print(f"Cópias exportadas: {type(e).__name__}: {e}")
         if isinstance(self.atual, Pasta) and not self.atual.identificada:
             try:  # renomeada/movida fora do programa: a tela pergunta se leva os dados da antiga
                 r["renomeada"] = catalogo.achar_renomeada(caminho)
             except Exception:
                 pass
         return r
+
+    def _copias_por_herdar(self) -> list[tuple[str, int]]:
+        """Pastas abertas na tela com cópias que podem receber (ou atualizar) o cadastro das originais."""
+        import copias
+
+        a = self.atual
+        if isinstance(a, Visao):
+            pastas = [p.pasta for _, p in a.itens]
+            pastas += [a.pasta if n == "(esta pasta)" else os.path.join(a.pasta, n) for n in a.nao_identificadas]
+        else:
+            pastas = [a.pasta] if a else []
+        with TRAVA:
+            ocupadas = {p["pasta"].lower() for p in [self.job if self.job and self.job["rodando"] else None, *self.fila] if p}
+        return [(p, n) for p in pastas if p.lower() not in ocupadas
+                and catalogo.PASTA_DESCARTADAS.lower() not in (x.lower() for x in Path(p).parts) and (n := copias.precisa(p))]
+
+    def herdar_copias(self, d: dict):
+        """Traz para as cópias da pasta aberta o cadastro das originais (copias.py)."""
+        import copias
+
+        if d.get("ver"):  # a tela abriu já numa pasta: há o que trazer?
+            return {"ok": True, "copias": sum(abs(n) for _, n in self._copias_por_herdar())}
+        t = {"novas": 0, "mudou": 0, "sem_lugar": 0}
+        with self.TRAVA_COPIAS:
+            for p, _ in self._copias_por_herdar():
+                r = copias.herdar(p, self._pasta_viva)
+                for k in t:
+                    t[k] += r[k]
+        return {"ok": True, **t}
+
+    TRAVA_COPIAS = threading.Lock()
 
     def _carregar(self, caminho: str, subpastas: bool):
         """Pasta sozinha, ou com as subpastas juntas ("Incluir subpastas", se ela tiver subpastas)."""
@@ -3763,6 +3798,12 @@ class Catalogo:
                 grupos = grupos + fora
                 i = cmd.index("--grupos")
                 cmd[i + 1] = ",".join(grupos)
+        if ja_identificada and not d.get("novas") and (not d.get("acrescentar") or d.get("refazer_grupos")):
+            # Cópias exportadas (copias.py): as marcações e confirmações vieram da original
+            cps = ler_json(catalogo.pasta_dados(pasta) / "copias.json", {})
+            if cps and (not so or any(os.path.join(pasta, x) in cps for x in sos)):
+                return {"ok": False, "erro": "Estas fotos são cópias e já têm o cadastro das originais. Para mudar, identifique "
+                                             "ou confirme na pasta das originais: as cópias acompanham."}
         if d.get("acrescentar") and ja_identificada:  # grupo a mais numa pasta já identificada (ou só nestas fotos): o resto fica
             cmd = [x for x in cmd if x != "--sensivel"] + ["--acrescentar"] + (["--refazer-grupos"] if d.get("refazer_grupos") else [])
         if not so and d.get("novas"):  # "Atualizar pasta": só as fotos que entraram depois
@@ -4364,6 +4405,7 @@ def criar_handler(app: Catalogo):
                 rotas = {
                     "/api/raiz": lambda: app.raiz(d),
                     "/api/abrir": lambda: app.abrir(d),
+                    "/api/herdar_copias": lambda: app.herdar_copias(d),
                     "/api/identificar": lambda: app.identificar(d),
                     "/api/modulo": lambda: app.modulo(d),
                     "/api/redes": lambda: app.redes(d),

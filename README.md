@@ -240,6 +240,12 @@ Campos: `digiKam:TagsList`, `MicrosoftPhoto:LastKeywordXMP`, `lr:hierarchicalSub
   vai para a ave que a tem entre as sugestões; na dúvida, a foto fica pendente.
 - JPG exportado por um programa de fotos (já editado, com as tags dentro do arquivo): a espécie de
   dentro volta **confirmada** e nada é gravado por causa disso (nem o `.xmp` é criado).
+- Cópias exportadas (JPG para imprimir, publicar...) numa pasta dentro da pasta das originais, ou ao lado
+  dela: ao abrir, cada cópia recebe o que foi **confirmado** na original (mesmo nome e mesma hora):
+  espécies, pessoas, objetos, local e estrelas, sem identificar de novo. Se a cópia foi cortada, as marcações
+  vão para o lugar certo. Depois, o que você confirmar ou mudar na original passa para a cópia ao abrir a
+  pasta dela, menos no que você mudou na própria cópia. As originais não são alteradas e nenhum arquivo é
+  criado ao lado das cópias.
 - Rótulo próprio para a família (ex.: `Thraupidae (Sanhaços, Tiês, Saíras)`): preencha
   `familias.csv`.
 
@@ -260,6 +266,7 @@ RAW e JPG intocados, tags e estrelas, caminhos com acento, busca.
 - `memoria.py`: o que o programa aprende com as suas confirmações.
 - `revisao.py`: as abas Animais, Plantas, Fungos, Pessoas e Coisas (marcações de todas as pastas).
 - `renomear.py`: renomear as fotos de uma pasta.
+- `copias.py`: cópias exportadas recebem o cadastro das originais.
 - `descartar.py`: deletar, restaurar, mover (também para outro disco) e colar fotos (com os `.xmp`).
 - `copia.py`: cópia de segurança do catálogo (fazer, restaurar, reconectar pastas).
 - `atualizar.py`: "Verificar atualização" (procura a versão nova nas Releases deste repositório).

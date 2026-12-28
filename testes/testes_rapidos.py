@@ -425,6 +425,94 @@ def jpg_exportado_com_tags_dentro_volta_confirmado_sem_gravar(d):
 
 @teste
 @com_catalogo_temporario
+def copias_exportadas_herdam_o_cadastro_das_originais(d):
+    """Cópia (inteira ou cortada) numa subpasta: recebe só o que foi confirmado, a marcação no lugar certo,
+    sem criar .xmp nem mexer na original; depois acompanha a original, menos no que foi mudado na cópia."""
+    import copias
+    from PIL import ImageDraw
+    import random
+
+    pasta = d / "fotos"
+    (pasta / "Impressas").mkdir(parents=True)
+    sorte = random.Random(7)
+    img = Image.new("RGB", (1200, 800), "white")
+    des = ImageDraw.Draw(img)
+    for _ in range(500):
+        x, y = sorte.randrange(1200), sorte.randrange(800)
+        des.rectangle([x, y, x + sorte.randrange(8, 60), y + sorte.randrange(8, 60)],
+                      fill=tuple(sorte.randrange(256) for _ in range(3)))
+    fotos, r = [], []
+    hora = lambda i: f"2026:12:26 10:00:0{i}"
+    for i, n in enumerate(("a.jpg", "b.jpg", "c.jpg")):
+        img.save(pasta / n, quality=92)
+        c = C.catalogo.normalizar(str(pasta / n))
+        fotos.append(c)
+        r.append({"arquivo": n, "caminho": c, "data": f"2026-12-26T10:00:0{i}.250", "gps": None, "local_foto": None,
+                  "aves": [{"caixa": [0.4, 0.4, 0.6, 0.7], "conf": 0.9, "sugestoes": []},
+                           {"caixa": [0.0, 0.0, 0.1, 0.1], "conf": 0.9, "sugestoes": []}], "sugestoes": []})
+    imp = pasta / "Impressas"
+    img.save(imp / "a.jpg", quality=92)
+    img.crop((300, 200, 900, 600)).save(imp / "b.jpg", quality=92)  # cortada: a 2ª marcação fica fora
+    img.save(imp / "c.jpg", quality=92)                             # mesmo nome, outra hora: não é a mesma foto
+    for i, f in enumerate((imp / "a.jpg", imp / "b.jpg")):
+        exif([f"-DateTimeOriginal={hora(i)}", "-overwrite_original", str(f)])
+    exif(["-DateTimeOriginal=2020:01:01 08:00:00", "-overwrite_original", str(imp / "c.jpg")])
+    area = C.catalogo.pasta_dados(str(pasta))
+    area.mkdir(parents=True)
+    salvar = lambda n, x: (area / n).write_text(json.dumps(x), encoding="utf-8")
+    salvar("resultados.json", {"pasta": str(pasta), "local": None, "grupos": ["aves", "pessoas"], "fotos": r, "sequencias": {}})
+    ana = {"status": "confirmada", "nome": "Ana", "cientifico": "Ana", "grupo": "pessoas"}
+    salvar("confirmacoes.json", {fotos[0]: JOAO, fotos[1]: JOAO, fotos[2]: JOAO})
+    salvar("aves_extras.json", {fotos[0]: {"2": {"status": "rejeitada"}}, fotos[1]: {"2": ana}})
+    salvar("estrelas.json", {fotos[0]: 4})
+    salvar("local_manual.json", {"uf": "MG", "uf_nome": "Minas Gerais", "municipio": "Brumadinho", "marcado": True})
+    antes = {str(f): sha(f) for f in pasta.rglob("*") if f.is_file()}
+    abrir = lambda q: C.Pasta(q, TAX)
+    alvo = C.catalogo.normalizar(str(imp))
+    salvar("resultados.json", {"pasta": str(pasta), "local": None, "grupos": ["aves"], "fotos": r[1:], "sequencias": {}})
+    assert len(copias.candidatas(alvo)) == 2, "original ainda não identificada: espera"
+    salvar("resultados.json", {"pasta": str(pasta), "local": None, "grupos": ["aves", "pessoas"], "fotos": r, "sequencias": {}})
+    assert copias.precisa(alvo) == 3
+    x = copias.herdar(alvo, abrir)
+    assert (x["novas"], x["sem_lugar"]) == (2, 0), x
+    p = abrir(alvo)
+    est = p.estado()
+    f = {y["arquivo"]: y for y in est["fotos"]}
+    assert sorted(f) == ["a.jpg", "b.jpg"] and est["novas"] == 1, (sorted(f), est["novas"])
+    assert f["a.jpg"]["decisao"]["cientifico"] == JOAO["cientifico"] and len(f["a.jpg"]["aves"]) == 1  # rejeitada não vem
+    assert f["a.jpg"]["estrelas"] == 4 and f["a.jpg"]["local_usado"]["municipio"] == "Brumadinho"
+    perto = lambda a, b: all(abs(m - n) < 0.02 for m, n in zip(a, b))
+    assert perto(f["a.jpg"]["aves"][0]["caixa"], [0.4, 0.4, 0.6, 0.7]), f["a.jpg"]["aves"]
+    assert len(f["b.jpg"]["aves"]) == 1 and perto(f["b.jpg"]["aves"][0]["caixa"], [0.3, 0.3, 0.7, 0.9]), f["b.jpg"]["aves"]
+    assert not p._a_gravar() and not est["local_por_gravar"], p._a_gravar()
+    assert copias.precisa(alvo) == 0, "não pode procurar de novo a cada abertura"
+
+    # Acompanha: outra ave confirmada na "a" original e a decisão da "b" trocada; na cópia "b" a pessoa já tinha mudado
+    outra = dict(JOAO, cientifico="Turdus rufiventris", nome="sabiá-laranjeira")
+    p.decisoes[p.por_caminho and f["b.jpg"]["caminho"]] = {"status": "rejeitada"}
+    C.salvar_json(p.arq_dec, p.decisoes)
+    q = abrir(str(pasta))
+    q.extras[fotos[0]] = {"2": ana}
+    q.decisoes[fotos[1]] = outra
+    C.salvar_json(q.arq_extras, q.extras)
+    C.salvar_json(q.arq_dec, q.decisoes)
+    assert copias.precisa(alvo) == -1
+    assert copias.herdar(alvo, abrir)["mudou"] == 1
+    p = abrir(alvo)
+    ca, cb = f["a.jpg"]["caminho"], f["b.jpg"]["caminho"]
+    assert p.extras[ca]["2"]["nome"] == "Ana" and perto(p.aves_da_foto(ca)[1]["caixa"], [0, 0, 0.1, 0.1])
+    assert p.decisoes[cb]["status"] == "rejeitada", "mudou o que a pessoa decidiu na cópia"
+    q.decisoes.pop(fotos[0])  # desfeita na original: sai da cópia
+    C.salvar_json(q.arq_dec, q.decisoes)
+    copias.herdar(alvo, abrir)
+    p = abrir(alvo)
+    assert [a["id"] for a in p.aves_da_foto(ca)] == ["2"], p.aves_da_foto(ca)
+    assert copias.precisa(alvo) == 0
+    assert {str(f): sha(f) for f in pasta.rglob("*") if f.is_file()} == antes, "mexeu nas fotos ou criou arquivo"
+
+
+@teste
+@com_catalogo_temporario
 def refazer_com_apagar_tira_as_decisoes_e_a_especie_do_xmp(d):
     p = pasta_de_teste(d, ["a.CR3", "b.CR3", "c.CR3"])
     ca, cb, cc = sorted(p.por_caminho)
