@@ -3423,6 +3423,76 @@ class Catalogo:
                                          "O que passa disso o Windows apaga de vez, então não enviei. Esvazie a Lixeira e tente de novo."}
         return {"ok": True, "caminhos": [str(f) for f in fotos], "bytes": tam}
 
+    def _deletar_pasta_ver(self, d: dict) -> tuple[str, dict]:
+        """Pode mandar esta pasta para a Lixeira? (caminho, resumo) ou ValueError com o motivo."""
+        import descartar
+        from taxonomia import espaco_lixeira, tem_lixeira
+
+        c = catalogo.normalizar(d.get("caminho") or "")
+        if not d.get("caminho") or not os.path.isdir(c):
+            raise ValueError("Pasta não encontrada. Aperte F5 para atualizar.")
+        abaixo = lambda x, cima: x.lower().startswith(cima.lower().rstrip("\\/") + os.sep)
+        raizes = [catalogo.normalizar(r) for r in self.config["raizes"]]
+        if any(r.lower() == c.lower() or abaixo(r, c) for r in raizes) or not any(abaixo(c, r) for r in raizes):
+            raise ValueError("Só dá para deletar subpastas. A pasta que você adicionou ao menu sai com “Remover pasta…”, sem apagar as fotos.")
+        if os.path.islink(c) or os.path.isjunction(c):
+            raise ValueError("Esta pasta é um atalho para outro lugar. Apague pelo Explorer.")
+        dentro = lambda x: bool(x) and (x.lower() == c.lower() or abaixo(x, c))
+        if (self.job and self.job["rodando"] and dentro(self.job["pasta"])) or any(dentro(x["pasta"]) for x in self.fila):
+            raise ValueError("Esta pasta (ou uma subpasta) está sendo identificada ou está na fila. Espere terminar.")
+        if (self.cl_job and self.cl_job["rodando"] and dentro(self.cl_job["pasta"])) or any(dentro(x["pasta"]) for x in self.cl_fila):
+            raise ValueError("Esta pasta (ou uma subpasta) está sendo classificada ou está na fila. Espere terminar.")
+        with self.grav_trava:
+            if any(dentro(x) for _, x in list(self.grav_fila) + list(self.grav_agora)):
+                raise ValueError("Ainda estou gravando fotos desta pasta. Espere alguns segundos.")
+        if programa_de_fotos_aberto():
+            raise ValueError("Feche os programas de fotos (catalogadores, editores) antes de deletar a pasta.")
+        if not tem_lixeira(Path(c)):
+            raise ValueError("Este disco não tem Lixeira: a pasta seria apagada de vez, então não deletei.")
+        try:
+            r = descartar.resumo_pasta(c)
+        except OSError as e:
+            raise ValueError(f"Não consegui ler tudo o que há na pasta ({e.strerror or e}), então não deletei.")
+        livre = espaco_lixeira(Path(c))
+        if livre is not None and r["bytes"] > livre:
+            gb = lambda b: f"{b / 1e9:.1f} GB".replace(".", ",")
+            raise ValueError(f"A pasta tem {gb(r['bytes'])} e na Lixeira do Windows cabem mais {gb(max(livre, 0))}. "
+                             "O que passa disso o Windows apaga de vez, então não deletei. Esvazie a Lixeira e tente de novo.")
+        return c, r
+
+    def deletar_pasta_info(self, d: dict):
+        """O que sai se a pasta for deletada (a tela mostra antes de perguntar)."""
+        try:
+            c, r = self._deletar_pasta_ver(d)
+        except ValueError as e:
+            return {"ok": False, "erro": str(e)}
+        return {"ok": True, "caminho": c, "resumo": r}
+
+    def deletar_pasta(self, d: dict):
+        """Subpasta inteira para a Lixeira do Windows. {"resumo"} = o que a pessoa viu na pergunta: se a pasta
+        mudou de lá para cá, não apaga. Os dados dela no catálogo ficam: restaurada da Lixeira, volta tudo."""
+        import descartar
+
+        with GRAVANDO, TRAVA:
+            try:
+                c, r = self._deletar_pasta_ver(d)
+            except ValueError as e:
+                return {"ok": False, "erro": str(e)}
+            if r != d.get("resumo"):
+                return {"ok": False, "erro": "O conteúdo da pasta mudou agora há pouco. Nada foi apagado; tente de novo."}
+            foi = descartar.deletar_pasta(c)
+            dentro = lambda x: x.lower() == c.lower() or x.lower().startswith(c.lower() + os.sep)
+            a = self.atual
+            if a and (dentro(a.pasta) or isinstance(a, Visao) and any(dentro(p.pasta) for _, p in a.itens)):
+                self.atual = None  # a tela abre a pasta de cima (ou esta de novo, se algo ficou)
+        if foi and dentro(self.config.get("ultima") or ""):
+            self.config["ultima"] = os.path.dirname(c)
+            self._salvar()  # usa a TRAVA: fora dela
+        if not foi:
+            return {"ok": False, "ficou": True, "erro": "O Windows não mandou a pasta inteira para a Lixeira: algum arquivo dela "
+                    "deve estar aberto em outro programa. Feche e tente de novo. O que já tiver saído está na Lixeira."}
+        return {"ok": True, "caminho": c}
+
     def deletar(self, d: dict):
         """Deleta fotos da tela: para a subpasta "Descartadas" ou para a Lixeira (ver descartar.py)."""
         destino = d.get("destino")
@@ -4463,6 +4533,8 @@ def criar_handler(app: Catalogo):
                     "/api/nova_pasta": lambda: app.nova_pasta(d),
                     "/api/colar": lambda: app.colar(d),
                     "/api/mudar_pasta": lambda: app.mudar_pasta(d),
+                    "/api/deletar_pasta_info": lambda: app.deletar_pasta_info(d),
+                    "/api/deletar_pasta": lambda: app.deletar_pasta(d),
                     "/api/copiar_foto": lambda: self._copiar_foto(self._foto_da_tela(d.get("caminho") or "")),
                     "/api/copiar_jpg": lambda: {"ok": True, "copiados": [copiar_como_jpg(self._foto_da_tela(d.get("caminho") or ""), d.get("versao") or "", d.get("data"))]},
                     "/api/foto_no_explorer": lambda: (mostrar_no_explorer(self._foto_da_tela(d.get("caminho") or "")),

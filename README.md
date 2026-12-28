@@ -177,6 +177,8 @@ como estão). Funciona a partir da 0.9.1; antes disso, instale a versão nova po
   para a subpasta `Descartadas` ou para a Lixeira do Windows (escolha em ⚙ Configurações, onde também dá
   para desligar a pergunta). Para trazer de volta: abra "Descartadas", botão direito na foto →
   "↩ Restaurar".
+- **Deletar pasta** (botão direito numa subpasta): a pasta inteira vai para a Lixeira do Windows, com tudo o que
+  está nela. Antes o programa mostra o que sai e pergunta. Restaurada da Lixeira, volta com as marcações.
 - **Desfazer**: `Ctrl+Z` desfaz uma confirmação.
 - **🔍 Identificar espécies** numa pasta já identificada (botão direito na pasta): pergunta se mantém ou apaga as confirmações
   da pasta. Apagando, as fotos voltam a ficar pendentes e a espécie sai também do `.xmp`

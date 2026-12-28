@@ -1270,7 +1270,8 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
       <li>Com várias selecionadas na grade, deleta todas.</li>
       <li>Vão para a pasta “Descartadas” ou para a Lixeira: escolha em <b>⚙ Configurações</b>.</li>
       <li>Para trazer de volta: abra “Descartadas”, botão direito na foto → <b>↩ Restaurar</b>.</li>
-      <li>Para esvaziar: abra “Descartadas” → <b>🗑 Enviar as fotos para a Lixeira</b>, no topo.</li></ul></section>
+      <li>Para esvaziar: abra “Descartadas” → <b>🗑 Enviar as fotos para a Lixeira</b>, no topo.</li>
+      <li>Subpasta inteira: botão direito nela → <b>🗑 Deletar pasta…</b>. Vai para a Lixeira.</li></ul></section>
     <section><h3>Cópia de segurança</h3><ul>
       <li>Em <b>⚙ Configurações</b>, escolha uma pasta em outro disco ou na nuvem: o programa guarda lá, uma vez por dia, o que sabe das suas fotos.</li>
       <li>Computador novo ou formatado: instale e use <b>↩ Restaurar uma cópia</b>. Se as fotos mudaram de lugar, ele pergunta onde estão.</li></ul></section>
@@ -2013,6 +2014,7 @@ $('arvore').addEventListener('contextmenu', async e => {
   if (nDescartadas()) itens.push(['-'], ['lixo', rotLixo() + '…', ocupada]);
   itens.push(['-'], ['recarregar', '🔄 Atualizar (F5)', false]);
   if (ehRaiz(c)) itens.push(['tirar', '✖ Remover pasta…', false]);
+  else if (!E.busca) itens.push(['-'], ['deletar_pasta', '🗑 Deletar pasta…', ocupada]);
   const m = $('menuPasta');
   m.innerHTML = itensMenu(itens) +
     (ocupada ? '<div class="ajuda" style="padding:4px 12px">Esta pasta já está sendo identificada ou está na fila.</div>' : '');
@@ -2042,6 +2044,7 @@ $('menuPasta').addEventListener('click', async e => {
   else if (a === 'explorer') { const r = await api('/api/explorer', { caminho: c }); if (!r.ok) msg(r.erro || 'Erro', 'erro'); }
   else if (a === 'renomear_pasta') renomearPasta(c);
   else if (a === 'nova_pasta') novaPasta(c);
+  else if (a === 'deletar_pasta') deletarPasta(c);
   else if (a === 'colar') colarNaPasta(c);
   else if (a === 'todas') confirmarTodas();
   else if (a === 'classificar') abrirClassificar();
@@ -2209,6 +2212,38 @@ async function renomearPasta(c) {
   if (!r.ok) { avisar('Não renomeei', emHtml(r.erro || 'Erro')); return; }
   await aplicarMudancaPasta(r);
   msg(`Pasta renomeada para “${nomeDe(r.novo)}”.`, 'ok');
+}
+/* Subpasta inteira para a Lixeira do Windows: sempre pergunta, dizendo o que sai */
+async function deletarPasta(c) {
+  if (deletando) return;
+  deletando = true;
+  try {
+    msg('Vendo o que há na pasta…');
+    const i = await api('/api/deletar_pasta_info', { caminho: c });
+    $('toast').classList.remove('ver');
+    if (!i.ok) { avisar('Não deu para deletar', emHtml(i.erro || 'Erro')); return; }
+    const q = i.resumo, conta = (n, um, varios) => n ? [`<b>${n}</b> ${n > 1 ? varios : um}`] : [];
+    const tem = [...conta(q.fotos, 'foto', 'fotos'), ...conta(q.videos, 'vídeo', 'vídeos'), ...conta(q.audios, 'áudio', 'áudios'),
+      ...conta(q.xmp, 'arquivo .xmp', 'arquivos .xmp'), ...conta(q.outros, 'outro arquivo', 'outros arquivos'), ...conta(q.subpastas, 'subpasta', 'subpastas')];
+    const tam = q.bytes >= 1e9 ? (q.bytes / 1e9).toFixed(1).replace('.', ',') + ' GB' : Math.max(1, Math.round(q.bytes / 1e6)) + ' MB';
+    if (!await perguntar(`Deletar a pasta “${nomeDe(c)}”?`, `<p style="margin:0 0 8px;word-break:break-all">${esc(c)}</p>
+      <p style="margin:0 0 8px">${tem.length ? `Vai tudo o que está nela: ${tem.join(', ')} (${tam}).` : 'A pasta está vazia.'}</p>
+      <p class="ajuda" style="margin:0">Vai para a Lixeira do Windows. Se você restaurar por lá, as marcações voltam junto.</p>`, 'Deletar pasta')) return;
+    msg('Enviando para a Lixeira…');
+    let r;
+    try { r = await api('/api/deletar_pasta', { caminho: c, resumo: q }); }
+    catch { r = { ok: false, erro: 'O programa não respondeu.' }; }
+    if (!r.ok) { avisar('Não deu para deletar', emHtml(r.erro || 'Erro')); if (r.ficou) await abrirPasta(c); return; }
+    const fora = x => mesma(x, c) || x.toLowerCase().startsWith(c.toLowerCase() + c[c.length - nomeDe(c).length - 1]);
+    for (const S of [abertos, comSub]) [...S].filter(fora).forEach(x => S.delete(x));
+    salvarLS('bemtevi.abertos', [...abertos]); salvarLS('bemtevi.comSub', [...comSub]);
+    [...filhos.keys()].filter(fora).forEach(x => filhos.delete(x));
+    await abrirPasta(paiDe(c));
+    const aberta = C.atual;
+    await recarregarArvore();
+    C.atual = aberta; desenharArvore();
+    msg(`A pasta “${nomeDe(c)}” foi para a Lixeira.`, 'ok');
+  } finally { deletando = false; }
 }
 async function novaPasta(c) {
   const pr = perguntar('Nova pasta', `<p class="ajuda" style="margin:0 0 8px;word-break:break-all">Dentro de: ${esc(c)}</p><input class="campo" id="pgNome" style="width:100%" placeholder="Nome da pasta">`, 'Criar');
@@ -2496,7 +2531,7 @@ $('btFecharLat2').onclick = () => recolherMenu(true);
    e a lista é relida por trás (só redesenha se mudou). As 100 primeiras aparecem antes; o resto vem em seguida. */
 const REV_CACHE = {};
 const REV_MUDA = new Set(['/api/decidir', '/api/ave_manual', '/api/coisa_decidir', '/api/renomear_pessoa', '/api/apagar_confirmacoes',
-  '/api/conferir', '/api/pet_nome', '/api/mover_fotos', '/api/deletar', '/api/restaurar', '/api/mudar_pasta']);
+  '/api/conferir', '/api/pet_nome', '/api/mover_fotos', '/api/deletar', '/api/restaurar', '/api/mudar_pasta', '/api/deletar_pasta']);
 let revLendo = 0;
 async function carregarRevisao(silencioso) {
   const reino = revReino, guardada = REV_CACHE[reino];

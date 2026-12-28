@@ -826,6 +826,68 @@ def deletar_para_lixeira(d):
 
 
 @teste
+@com_catalogo_temporario
+def deletar_pasta_inteira_para_a_lixeira(d):
+    import descartar
+    import taxonomia
+
+    p = pasta_de_teste(d, ["a.CR3", "b.CR3"])
+    pasta, app, K = Path(p.pasta), catalogo_de_teste(p), C.catalogo
+    p.decidir(dict(JOAO, arquivos=["a.CR3"]))
+    app.config, app.fila, app.cl_job, app.cl_fila = {}, [], None, []
+    raiz = Path(K.normalizar(str(pasta.parent)))
+    vizinha = raiz / (pasta.name + " 2")  # começa com o mesmo nome: não pode ser tocada
+    vizinha.mkdir()
+    (vizinha / "fica.CR3").write_bytes(b"1")
+    (pasta / "Sub").mkdir()
+    for n in ("a.xmp", "v.mp4", "nota.txt", "desktop.ini", "Sub/c.jpg"):
+        (pasta / n).write_bytes(b"12345")
+    alvo = {"caminho": str(pasta)}
+    arq, real = K.ARQ_CONFIG, (descartar.para_lixeira, taxonomia.tem_lixeira, taxonomia.espaco_lixeira)
+    K.ARQ_CONFIG = K.PASTA_CATALOGO / "config.json"  # nunca o config de verdade
+    guardada = d / "na_lixeira"
+    try:
+        for raizes in ([str(pasta)], [str(raiz), str(pasta / "Sub")], [str(vizinha)]):  # a própria raiz, uma raiz dentro, fora do menu
+            app.config["raizes"] = raizes
+            assert not app.deletar_pasta_info(alvo)["ok"], raizes
+        app.config.update(raizes=[str(raiz)], ultima=str(pasta / "Sub"))
+        taxonomia.tem_lixeira = lambda x: False
+        assert "Lixeira" in app.deletar_pasta_info(alvo)["erro"]
+        taxonomia.tem_lixeira = lambda x: True
+        taxonomia.espaco_lixeira = lambda x: 3  # não cabe
+        assert "cabem" in app.deletar_pasta_info(alvo)["erro"]
+        taxonomia.espaco_lixeira = lambda x: None
+        app.job = {"rodando": True, "pasta": str(pasta / "Sub")}
+        assert "identificada" in app.deletar_pasta_info(alvo)["erro"]
+        app.job = None
+        i = app.deletar_pasta_info(alvo)
+        q = i["resumo"]
+        assert i["ok"] and (q["fotos"], q["videos"], q["xmp"], q["outros"], q["subpastas"]) == (3, 1, 1, 1, 1), i
+        descartar.para_lixeira = lambda xs: [os.rename(x, guardada) for x in xs] and []
+        assert not app.deletar_pasta(alvo)["ok"] and pasta.is_dir()  # sem o que a pessoa viu na pergunta: não apaga
+        (pasta / "nova.CR3").write_bytes(b"1")
+        assert "mudou" in app.deletar_pasta({**alvo, "resumo": q})["erro"] and pasta.is_dir()
+        q = app.deletar_pasta_info(alvo)["resumo"]
+        antes = {str(x.relative_to(K.PASTA_CATALOGO)) for x in (K.PASTA_CATALOGO / "pastas").rglob("*")}
+        assert antes
+        r = app.deletar_pasta({**alvo, "resumo": q})
+        assert r["ok"] and not pasta.exists() and app.atual is None and (vizinha / "fica.CR3").exists(), r
+        assert app.config["ultima"].lower() == str(raiz).lower()
+        assert antes == {str(x.relative_to(K.PASTA_CATALOGO)) for x in (K.PASTA_CATALOGO / "pastas").rglob("*")}  # dados guardados
+        os.rename(guardada, pasta)  # restaurada da Lixeira
+        volta = {f["arquivo"]: f for f in C.Pasta(str(pasta), TAX).estado()["fotos"]}
+        assert volta["a.CR3"]["decisao"]["cientifico"] == "Furnarius rufus" and not volta["b.CR3"].get("decisao")
+        descartar.para_lixeira, taxonomia.tem_lixeira, taxonomia.espaco_lixeira = real
+        if taxonomia.tem_lixeira(pasta):  # de verdade, com a pasta criada aqui
+            q = app.deletar_pasta_info(alvo)["resumo"]
+            r = app.deletar_pasta({**alvo, "resumo": q})
+            assert r["ok"] and not pasta.exists() and vizinha.is_dir(), r
+    finally:
+        K.ARQ_CONFIG = arq
+        descartar.para_lixeira, taxonomia.tem_lixeira, taxonomia.espaco_lixeira = real
+
+
+@teste
 def programas_abertos_lidos_do_windows(d):
     nomes = C.processos_abertos()
     assert len(nomes) > 10 and "explorer.exe" in nomes and any(n.startswith("python") for n in nomes), nomes
