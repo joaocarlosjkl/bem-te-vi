@@ -1,9 +1,9 @@
 # Bem-te-vi: catálogo de fotos
 
-Sugere a espécie de ave nas suas fotos e grava a espécie confirmada como tag no XMP,
-o formato padrão que os programas de fotos leem. Tudo roda no seu computador, com modelos abertos:
-o YOLO11 acha a ave e o BioCLIP 2 sugere a espécie, usando a lista de espécies esperadas
-para o estado onde a foto foi tirada (Brasil).
+Sugere a espécie das aves (e, com os módulos, de outros bichos, plantas e fungos) nas suas fotos e grava
+a espécie confirmada como tag no XMP, o formato padrão que os programas de fotos leem. Tudo roda no seu
+computador, com modelos abertos: o YOLO acha o que há na foto e o BioCLIP 2 sugere a espécie, usando a
+lista de espécies esperadas para o estado onde a foto foi tirada (Brasil).
 
 Você só confirma: um clique (ou `Enter`) por foto, ou uma sequência inteira de uma vez.
 
@@ -15,9 +15,10 @@ Você só confirma: um clique (ou `Enter`) por foto, ou uma sequência inteira d
 > confirmada quando a pasta é aberta de novo. As duas versões gravam nos mesmos `.xmp`:
 > para testar, use pastas de teste ou uma cópia das fotos.
 > A versão estável continua sendo a 1.x: https://github.com/joaocarlosjkl/bem-te-vi/releases/latest
+> (esta página fala da versão 2; a da versão 1 está no ramo `main`).
 
-*Bird species suggestions for your photo folders (Brazil), confirmed by you and written as
-standard XMP tags. Runs locally on Windows. Interface in Portuguese.*
+*Species suggestions (birds, other animals, plants, fungi) for your photo folders (Brazil), confirmed
+by you and written as standard XMP tags. Runs locally on Windows. Interface in Portuguese.*
 
 ## Segurança das suas fotos
 
@@ -27,13 +28,16 @@ standard XMP tags. Runs locally on Windows. Interface in Portuguese.*
 - O programa só grava o que você decide: ao confirmar a ave, dar estrela ou marcar o local, a tag
   vai na hora para o `.xmp`.
 - Desfazer uma confirmação devolve as tags de ave que a foto tinha antes.
-- As fotos não saem do computador. A internet só é usada para baixar, uma vez, os modelos e
-  as listas públicas que faltarem (GBIF, IBGE).
+- As fotos não saem do computador. A internet é usada para baixar, uma vez, os modelos e as listas
+  públicas que faltarem (GBIF, IBGE) e só quando você pede: "Verificar atualização" e "🌐 Pesquisar na
+  internet" (vai só o nome da espécie, nunca a foto).
+- **Pessoas**: os rostos são comparados no próprio computador. Os dados deles ficam só na pasta `catalogo`
+  (e na cópia de segurança, na pasta que você escolher).
 
 ## Instalar (Windows 10 ou 11, 64 bits)
 
-Baixe o [`Bem-te-vi-instalador.exe`](https://github.com/joaocarlosjkl/bem-te-vi/releases/latest/download/Bem-te-vi-instalador.exe)
-(~36 MB; sempre a versão mais nova, também na página **Releases** deste repositório) e rode.
+Baixe o [`Bem-te-vi-2-beta-instalador.exe`](https://github.com/joaocarlosjkl/bem-te-vi/releases/download/v2.0-beta.1/Bem-te-vi-2-beta-instalador.exe)
+(~42 MB; as versões 2 mais novas ficam na página [Releases](https://github.com/joaocarlosjkl/bem-te-vi/releases)) e rode.
 Ele não pede senha de administrador e instala só para o seu usuário. Já vem com o Python e
 o ExifTool.
 
@@ -42,7 +46,7 @@ o computador". Para continuar: **Mais informações → Executar assim mesmo**.
 
 Logo depois de copiar os arquivos, uma segunda janela baixa só as bibliotecas (PyTorch etc.). Se faltar
 o runtime do Visual C++ no Windows, ele é baixado do site da Microsoft (o Windows pede permissão). Se a
-internet cair nessa parte: menu Iniciar > Bem-te-vi > "Reparar instalação".
+internet cair nessa parte: menu Iniciar > Bem-te-vi 2 (Beta) > "Reparar instalação".
 
 O resto baixa **com o programa já aberto**, das fontes oficiais, com o progresso no topo da tela:
 primeiro o reconhecimento (YOLO11 e BioCLIP 2, 1,9 GB, uma vez só) e depois os módulos que você marcou
@@ -50,7 +54,7 @@ na instalação, um por vez. Enquanto isso já dá para ver e organizar as fotos
 reconhecimento terminar. Se fechar o programa ou a internet cair, ele continua quando for aberto de novo.
 Com tudo baixado, o programa funciona sem internet.
 
-Precisa de uns 5 GB livres. Não precisa de placa de vídeo.
+Precisa de uns 5 GB livres, mais até 4,6 GB se você escolher todos os módulos. Não precisa de placa de vídeo.
 
 Ao desinstalar, sai tudo o que foi baixado; a pasta `catalogo` (suas decisões) fica.
 
@@ -73,7 +77,7 @@ Na primeira execução o programa baixa os modelos e as listas. Para montar o in
 
 ## Usar
 
-Abra pelo atalho **Bem-te-vi** do menu Iniciar: o programa abre na sua própria janela. (A partir
+Abra pelo atalho **Bem-te-vi 2 (Beta)** do menu Iniciar: o programa abre na sua própria janela. (A partir
 do código, `Bem-te-vi.bat` abre a mesma tela no navegador, ou `pythonw janela.pyw` na janela.)
 
 1. **"+ Adicionar pasta"** no menu da esquerda e clique numa pasta. As fotos aparecem logo, na
@@ -90,7 +94,7 @@ do código, `Bem-te-vi.bat` abre a mesma tela no navegador, ou `pythonw janela.p
 
 **Atualizar**: "🔄 Verificar atualização", na Ajuda ou na tela de boas-vindas. Se houver versão nova,
 o programa baixa o instalador, confere, fecha e abre a instalação (suas fotos e o catálogo ficam
-como estão). Funciona a partir da 0.9.1; antes disso, instale a versão nova por cima.
+como estão). A versão 2 só recebe versões 2; a versão 1 só recebe versões 1.
 
 ### Na tela
 
@@ -183,7 +187,7 @@ como estão). Funciona a partir da 0.9.1; antes disso, instale a versão nova po
 - **Deletar pasta** (botão direito numa subpasta): a pasta inteira vai para a Lixeira do Windows, com tudo o que
   está nela. Antes o programa mostra o que sai e pergunta. Restaurada da Lixeira, volta com as marcações.
 - **Desfazer**: `Ctrl+Z` desfaz uma confirmação.
-- **🔍 Identificar espécies** numa pasta já identificada (botão direito na pasta): pergunta se mantém ou apaga as confirmações
+- **🔍 Identificar** numa pasta já identificada (botão direito na pasta): pergunta se mantém ou apaga as confirmações
   da pasta. Apagando, as fotos voltam a ficar pendentes e a espécie sai também do `.xmp`
   (estrelas, local e marcações à mão ficam).
 - **Cópia de segurança** (⚙ Configurações): escolha uma pasta (de preferência em outro disco ou na
@@ -277,9 +281,14 @@ RAW e JPG intocados, tags e estrelas, caminhos com acento, busca.
 - `copia.py`: cópia de segurança do catálogo (fazer, restaurar, reconectar pastas).
 - `atualizar.py`: "Verificar atualização" (procura a versão nova nas Releases deste repositório).
 - `bioclip_aves.py`: baixa do BioCLIP 2 só a parte das aves.
+- `grupos.py`, `bioclip_grupos.py`, `regioes.py`: os outros grupos de seres vivos, com as listas por estado e os nomes.
+- `deteccao.py`: acha as marcações na foto (uma vez por foto, para todos os grupos).
+- `rostos.py`: pessoas. `coisas.py`: objetos e cenas. `classificar.py`: estrelas automáticas.
+- `previas_externas.py`: mostra a foto editada em outro programa (só leitura).
 - `janela.pyw`: a janela própria do programa.
 - `preparar.py`: baixa as bibliotecas depois de instalar ("Reparar instalação") e, chamado pelo programa, os modelos.
 - `instalador/`: monta o instalador (`montar.ps1` + `bem-te-vi.iss`, Inno Setup).
+- `ferramentas/`: geram as listas de nomes e espécies que vão com o programa (não são usadas no dia a dia).
 - `testes/`: testes rápidos de segurança e teste de acerto.
 
 ## Limitações conhecidas
@@ -318,7 +327,8 @@ licenças de cada um, está em `CREDITOS.md`.
 - [Ultralytics YOLO11](https://github.com/ultralytics/ultralytics): AGPL-3.0.
 - [ExifTool](https://exiftool.org/) (Phil Harvey).
 - Dados: [GBIF](https://www.gbif.org/) (ocorrências), [CBRO](http://www.cbro.org.br/)
-  (nomes e classificação das aves do Brasil), [IBGE](https://www.ibge.gov.br/) (municípios e malha).
+  (nomes e classificação das aves do Brasil), [iNaturalist](https://www.inaturalist.org/) (nomes),
+  [Jardim Botânico do Rio de Janeiro](https://www.gov.br/jbrj/) (Flora e Funga, Catálogo da Fauna), [IBGE](https://www.ibge.gov.br/) (municípios e malha).
 
 <sub>**Isenção de responsabilidade.** O Bem-te-vi é oferecido "como está", sem garantia de nenhum tipo.
 O uso é por conta e risco de quem usa: o autor e os colaboradores não se responsabilizam pelo uso que se
