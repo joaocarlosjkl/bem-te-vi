@@ -6,6 +6,8 @@ __pycache__/
 dados/
 dados_grupos/
 dados_estrelas/
+dados_rostos/
+dados_coisas/
 # Instalador montado e o que ele baixa/gera ao instalar
 build/
 python/
@@ -22,3 +24,6 @@ Backup.bat
 
 # copias do catalogo antes de testar ramos
 catalogo_copia_*/
+
+# Listas que vao dentro do instalador (ferramentas/listas_embutidas.py)
+listas_embutidas/

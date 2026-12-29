@@ -214,7 +214,8 @@ def atualizar_catalogo(pasta: Path, nomes: dict[str, str]):
         res["gerado_em"] = datetime.now().isoformat(timespec="seconds")  # a tela recarrega as imagens
         salvar("resultados.json", res)
     for nome in ("confirmacoes.json", "gravadas.json", "estrelas.json", "aves_extras.json", "aves_manuais.json",
-                 "conferir.json", "aves_apagadas.json", "locais_fotos.json", "aves_antes.json", "info.json", "estrelas_auto.json"):
+                 "conferir.json", "aves_apagadas.json", "locais_fotos.json", "aves_antes.json", "info.json", "estrelas_auto.json",
+                 "rostos.json", "pessoas_xmp.json", "coisas_dec.json", "coisas_manuais.json", "vetores_extras.json", "copias.json"):
         d = ler(nome, None)
         if isinstance(d, dict):
             novo = {caminhos.get(k, k): v for k, v in d.items()}

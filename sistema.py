@@ -97,6 +97,14 @@ def abrir(caminho: str) -> None:
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
 
+def abrir_pasta(caminho: str) -> None:
+    """Abre a pasta no gerenciador de arquivos (no Windows, pelo explorer: a janela vem para a frente)."""
+    if WINDOWS:
+        subprocess.Popen(f'explorer "{caminho}"')
+    else:
+        abrir(caminho)
+
+
 def mostrar_arquivo(caminho: str) -> None:
     """Abre a pasta do arquivo no gerenciador de arquivos, com ele selecionado (quando o sistema deixa)."""
     if WINDOWS:
@@ -281,6 +289,33 @@ def para_lixeira(arquivo: Path | list[Path]) -> list[Path]:
     if erro != 0 or arquivo.exists():
         raise RuntimeError(f"não consegui mandar {arquivo.name} para a Lixeira")
     return []
+
+
+def espaco_lixeira(pasta: Path) -> int | None:
+    """Quantos bytes ainda cabem na Lixeira do disco desta pasta (limite do Windows menos o que já está lá).
+    None = não deu para saber (no Linux a Lixeira não tem limite fixo)."""
+    if not WINDOWS:
+        return None
+    import ctypes
+    import winreg
+
+    class SHQUERYRBINFO(ctypes.Structure):
+        _fields_ = [("cbSize", ctypes.c_uint32), ("i64Size", ctypes.c_int64), ("i64NumItems", ctypes.c_int64)]
+
+    k32 = ctypes.windll.kernel32
+    raiz, volume = ctypes.create_unicode_buffer(1024), ctypes.create_unicode_buffer(100)
+    if not k32.GetVolumePathNameW(str(Path(pasta).resolve()), raiz, 1024) or not k32.GetVolumeNameForVolumeMountPointW(raiz.value, volume, 100):
+        return None
+    guid = volume.value[volume.value.index("{"):].rstrip("\\")
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, rf"Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume\{guid}") as k:
+            limite = int(winreg.QueryValueEx(k, "MaxCapacity")[0]) * 1024 * 1024
+    except (OSError, ValueError):
+        return None
+    info = SHQUERYRBINFO(cbSize=ctypes.sizeof(SHQUERYRBINFO))
+    if ctypes.windll.shell32.SHQueryRecycleBinW(raiz.value, ctypes.byref(info)) != 0:
+        return None
+    return limite - info.i64Size
 
 
 def _um_para_lixeira_linux(a: Path) -> None:

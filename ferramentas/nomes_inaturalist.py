@@ -6,7 +6,7 @@ https://www.inaturalist.org/taxa/inaturalist-taxonomy.dwca.zip).
 Uso: python ferramentas/nomes_inaturalist.py <inaturalist-taxonomy.dwca.zip>
 
 Para cada espécie fica UM nome: primeiro o marcado como do Brasil, depois o sem país, por último o
-de Portugal (na ordem em que aparecem no arquivo). Aves ficam de fora (os nomes delas vêm do eBird).
+de Portugal (na ordem em que aparecem no arquivo). Aves ficam de fora (os nomes delas vêm do CBRO).
 """
 
 import csv

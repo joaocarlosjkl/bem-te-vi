@@ -1,22 +1,24 @@
 # Bem-te-vi: catálogo de fotos
 
-Sugere a espécie de ave nas suas fotos e grava a espécie confirmada como tag no XMP,
-o formato padrão que os programas de fotos leem. Tudo roda no seu computador, com modelos abertos:
-o YOLO11 acha a ave e o BioCLIP 2 sugere a espécie, usando a lista de espécies esperadas
-para o estado onde a foto foi tirada (Brasil).
+Sugere a espécie das aves (e, com os módulos, de outros bichos, plantas e fungos) nas suas fotos e grava
+a espécie confirmada como tag no XMP, o formato padrão que os programas de fotos leem. Tudo roda no seu
+computador, com modelos abertos: o YOLO acha o que há na foto e o BioCLIP 2 sugere a espécie, usando a
+lista de espécies esperadas para o estado onde a foto foi tirada (Brasil).
 
 Você só confirma: um clique (ou `Enter`) por foto, ou uma sequência inteira de uma vez.
 
 > **Versão 2 Beta (de teste).** Instala ao lado da versão 1, com catálogo próprio, e traz:
 > outros grupos além das aves (mamíferos, répteis, anfíbios, peixes, insetos, aracnídeos, plantas,
-> fungos), como módulos que você adiciona em ⚙ Configurações; estrelas automáticas pela beleza
+> fungos), como módulos escolhidos na instalação (baixam com o programa aberto) ou adicionados depois em ⚙ Configurações; pessoas (rostos, com o nome
+> gravado no `.xmp`, família e grupos) e coisas (objetos e cenas); estrelas automáticas pela beleza
 > da foto (módulo em ⚙; botão direito na pasta → Classificar); e a espécie gravada pelo Bem-te-vi volta
 > confirmada quando a pasta é aberta de novo. As duas versões gravam nos mesmos `.xmp`:
 > para testar, use pastas de teste ou uma cópia das fotos.
 > A versão estável continua sendo a 1.x: https://github.com/joaocarlosjkl/bem-te-vi/releases/latest
+> (esta página fala da versão 2; a da versão 1 está no ramo `main`).
 
-*Bird species suggestions for your photo folders (Brazil), confirmed by you and written as
-standard XMP tags. Runs locally on Windows. Interface in Portuguese.*
+*Species suggestions (birds, other animals, plants, fungi) for your photo folders (Brazil), confirmed
+by you and written as standard XMP tags. Runs locally on Windows. Interface in Portuguese.*
 
 ## Segurança das suas fotos
 
@@ -24,29 +26,35 @@ standard XMP tags. Runs locally on Windows. Interface in Portuguese.*
   as estrelas vão para o arquivo `foto.xmp` ao lado de cada foto. Só muda o nome ou o lugar de
   uma foto quando você pede (renomear, mover, deletar), e o `.xmp` vai junto.
 - O programa só grava o que você decide: ao confirmar a ave, dar estrela ou marcar o local, a tag
-  vai na hora para o `.xmp`. Dá para desligar em ⚙ Configurações e gravar só pelo botão "Gravar tags".
+  vai na hora para o `.xmp`.
 - Desfazer uma confirmação devolve as tags de ave que a foto tinha antes.
-- As fotos não saem do computador. A internet só é usada para baixar, uma vez, os modelos e
-  as listas públicas (GBIF, eBird, IBGE).
+- As fotos não saem do computador. A internet é usada para baixar, uma vez, os modelos e as listas
+  públicas que faltarem (GBIF, IBGE) e só quando você pede: "Verificar atualização" e "🌐 Pesquisar na
+  internet" (vai só o nome da espécie, nunca a foto).
+- **Pessoas**: os rostos são comparados no próprio computador. Os dados deles ficam só na pasta `catalogo`
+  (e na cópia de segurança, na pasta que você escolher).
 
 ## Instalar (Windows 10 ou 11, 64 bits)
 
-Baixe o [`Bem-te-vi-instalador.exe`](https://github.com/joaocarlosjkl/bem-te-vi/releases/latest/download/Bem-te-vi-instalador.exe)
-(~36 MB; sempre a versão mais nova, também na página **Releases** deste repositório) e rode.
+Baixe o [`Bem-te-vi-2-beta-instalador.exe`](https://github.com/joaocarlosjkl/bem-te-vi/releases/download/v2.0-beta.1/Bem-te-vi-2-beta-instalador.exe)
+(~42 MB; as versões 2 mais novas ficam na página [Releases](https://github.com/joaocarlosjkl/bem-te-vi/releases)) e rode.
 Ele não pede senha de administrador e instala só para o seu usuário. Já vem com o Python e
 o ExifTool.
 
 O instalador ainda não tem assinatura digital, então o Windows pode mostrar "O Windows protegeu
 o computador". Para continuar: **Mais informações → Executar assim mesmo**.
 
-Logo depois de copiar os arquivos, uma segunda janela baixa o resto, das fontes oficiais (uns
-2,5 GB, uma vez só): as bibliotecas (PyTorch etc.), os modelos YOLO11 e BioCLIP 2, as listas de
-espécies do GBIF, os nomes do eBird e o mapa de municípios do IBGE. Se faltar o runtime do
-Visual C++ no Windows, ele é baixado do site da Microsoft (o Windows pede permissão). Depois
-disso o programa funciona sem internet. Se a internet cair no meio: menu Iniciar > Bem-te-vi >
-"Reparar instalação".
+Logo depois de copiar os arquivos, uma segunda janela baixa só as bibliotecas (PyTorch etc.). Se faltar
+o runtime do Visual C++ no Windows, ele é baixado do site da Microsoft (o Windows pede permissão). Se a
+internet cair nessa parte: menu Iniciar > Bem-te-vi 2 (Beta) > "Reparar instalação".
 
-Precisa de uns 5 GB livres. Não precisa de placa de vídeo.
+O resto baixa **com o programa já aberto**, das fontes oficiais, com o progresso no topo da tela:
+primeiro o reconhecimento (YOLO11 e BioCLIP 2, 1,9 GB, uma vez só) e depois os módulos que você marcou
+na instalação, um por vez. Enquanto isso já dá para ver e organizar as fotos; para identificar, espere o
+reconhecimento terminar. Se fechar o programa ou a internet cair, ele continua quando for aberto de novo.
+Com tudo baixado, o programa funciona sem internet.
+
+Precisa de uns 5 GB livres, mais até 4,6 GB se você escolher todos os módulos. Não precisa de placa de vídeo.
 
 Ao desinstalar, sai tudo o que foi baixado; a pasta `catalogo` (suas decisões) fica.
 
@@ -69,14 +77,14 @@ Na primeira execução o programa baixa os modelos e as listas. Para montar o in
 
 ## Usar
 
-Abra pelo atalho **Bem-te-vi** do menu Iniciar: o programa abre na sua própria janela. (A partir
+Abra pelo atalho **Bem-te-vi 2 (Beta)** do menu Iniciar: o programa abre na sua própria janela. (A partir
 do código, `Bem-te-vi.bat` abre a mesma tela no navegador, ou `pythonw janela.pyw` na janela.)
 
 1. **"+ Adicionar pasta"** no menu da esquerda e clique numa pasta. As fotos aparecem logo, na
    mesma tela de sempre (foto grande, miniaturas embaixo, `G` para a grade).
 2. **Identificar**: botão na tela, ou botão direito na pasta. Antes de começar, você escolhe o
    estado e a cidade. Dá para pausar; pedir outra pasta enquanto uma roda põe a nova numa fila.
-3. **Confirmar**: escolha a espécie (teclas `1`–`3`, ou ✓ na sugestão) e `Enter`.
+3. **Confirmar**: escolha a espécie (`Shift`+`1`–`3`, ou ✓ na sugestão) e `Enter`.
    A espécie é gravada na hora, e também as estrelas e o local que você marcar.
 4. Enquanto usa, deixe fechados os outros programas de fotos e pausada a sincronização da nuvem
    (OneDrive, Google Drive…). Se um programa de fotos estiver aberto, nada é gravado: feche-o e clique
@@ -86,45 +94,65 @@ do código, `Bem-te-vi.bat` abre a mesma tela no navegador, ou `pythonw janela.p
 
 **Atualizar**: "🔄 Verificar atualização", na Ajuda ou na tela de boas-vindas. Se houver versão nova,
 o programa baixa o instalador, confere, fecha e abre a instalação (suas fotos e o catálogo ficam
-como estão). Funciona a partir da 0.9.1; antes disso, instale a versão nova por cima.
+como estão). A versão 2 só recebe versões 2; a versão 1 só recebe versões 1.
 
 ### Na tela
 
-- **Aba Aves** (🪶, na borda esquerda): as aves de **todas as pastas** numa tela só, agrupadas
+- **Abas da esquerda** (🐾 Animais, 🌿 Plantas, 🍄 Fungos, 👤 Pessoas, 🏷 Coisas): as marcações de **todas as pastas** numa tela só, agrupadas
   pela espécie sugerida, da menos certa para a mais certa. Cada ave tem ✓ confirmar (`Enter`),
   ✗ rejeitar (`R`: vai para "Não identificados", para escolher a espécie certa depois) e ⊘ ignorar
   (`I`: tira a marcação); na caixa do nome dá para trocar a espécie (só as do estado da foto). Seleção com
   `Ctrl`/`Shift`+clique ou pelo nome do grupo, para decidir várias de uma vez. "Não identificados"
-  reúne as rejeitadas, as de grupo incerto e as sugestões abaixo de um limite que você escolhe. Botão direito: abrir a foto na pasta.
+  reúne as rejeitadas, as de grupo incerto e as sugestões abaixo de um limite que você escolhe. Botão direito: o mesmo menu
+  da foto (com "Abrir a foto"); com várias selecionadas, o mesmo menu da grade. Cada aba fica guardada: voltar a ela é na hora.
+- **Pessoas** (2 Beta): rostos achados nas fotos. Rosto sem nome mostra os nomes prováveis (pelo rosto, as
+  pessoas da pasta e as que mais aparecem), cada um com ✓ (1 clique); digitar o nome e `Enter` também confirma.
+  Na aba Pessoas, os rostos sem nome vêm em grupos de rostos parecidos ("Pessoa 1", "Pessoa 2"…): dando o nome
+  a um rosto do grupo, os outros passam a sugerir esse nome (para confirmar depois), também na foto aberta.
+  Botão direito no nome (aba Pessoas): ficha com nome (trocar troca em todas as fotos), pai, mãe, cônjuge,
+  criado também por e grupos. A 🌳 Árvore da família se monta sozinha: em "Família de:" escolha a pessoa
+  (cada cartão diz o parentesco com ela; quem criou sem ser pai/mãe de sangue tem a linha tracejada),
+  "📷 Ver as fotos desta família" mostra as fotos de quem está na árvore e o ＋ no cartão acrescenta pai, mãe ou cônjuge. Em 🎨 dá para trocar o desenho da árvore: Clássico, Leque, Árvore ilustrada, Álbum antigo, Constelação ou Compacto (para imprimir ou salvar em PDF). Pessoas já marcadas antes no `.xmp` (por outros programas) são lidas ao abrir a pasta.
+- **Bichos de estimação**: com a espécie confirmada, botão direito na marcação → "🐾 Nome do bicho de
+  estimação" (vai para a foto como `Pets|Nome`). Bicho parecido com um pet que já tem nome: "🐾 Parece: Nome" no painel.
+- **[E] e [I]** junto do nome: espécie exótica (não nativa do Brasil) ou invasora.
 - **Abas da direita**: 🏷 Classificação (espécie, estrelas, tags) e 📝 Metadados (autor, copyright,
   título, legenda e lugar da foto, ou de todas as selecionadas na grade). Para só ver os metadados:
   o bloco 📝 Metadados no fim da aba Classificação. Seu nome como autor padrão: ⚙ Configurações.
 - **Sequências**: fotos seguidas da mesma ave (até 20 s entre uma e outra e recortes
   parecidos) formam uma sequência; a sugestão usa todas juntas e `Shift+Enter` confirma todas.
-- **Confirmar todas as pendentes** (botão direito na pasta): cada foto com a espécie que aparece
-  escolhida nela; antes, um resumo (ex.: 12 × Pássaro-preto) pede confirmação.
-- **Várias aves na mesma foto**: até 5 aves por foto, cada uma com a sua espécie. Botão direito
-  na foto: "Procurar aves de novo nesta foto" (mais sensível) ou "Incluir marcação" (arraste um quadrado sobre a ave);
+- **Sem certeza da espécie** (abas da esquerda): na faixa do grupo, Gênero, Família, Ordem, Classe ou Filo
+  confirma só até esse nível. Os nomes podem ser selecionados com o mouse e copiados (`Ctrl+C` ou botão direito).
+- **Confirmar um grupo inteiro** (abas da esquerda, ex.: Animais): o botão ✓ ao lado do nome do
+  grupo (ex.: Lavadeira-mascarada, 61 itens) confirma todos de uma vez, depois de perguntar.
+- **Várias aves na mesma foto**: até 10 aves por foto, cada uma com a sua espécie. Botão direito
+  na foto: "Identificar de novo esta foto" (mais sensível; com várias fotos selecionadas na grade, "Identificar de novo N fotos") ou "Incluir marcação" (arraste um quadrado sobre a ave);
   sobre um quadrado: "Apagar marcação". "✓ Confirmar as N aves desta foto" (no painel) confirma
   todas de uma vez. `H` (ou ▢ no canto, com a cor da situação da foto) esconde as marcações.
 - **Zoom**: roda do mouse sobre a foto (até 8×, na resolução original); arraste para mover,
   duplo clique volta.
-- Depois do ✓, vai sozinho para a próxima foto pendente (dá para desligar em ⚙ Configurações).
+- Depois do ✓, vai sozinho para a próxima foto da pasta (ou do filtro) (dá para desligar em ⚙ Configurações).
 - **Grade** (`G`): todos os recortes, seleção como no Explorer (`Ctrl`/`Shift`+clique),
   confirmar várias de uma vez, "Só pendentes".
-- **Estrelas**: `Shift`+`1`–`5` (`Shift`+`0` tira). Lê as estrelas que já existem (do XMP ou de
+- **Estrelas**: `1`–`5` (`0` tira). Lê as estrelas que já existem (do XMP ou de
   dentro da foto) e grava nos campos de estrelas mais usados.
+- **Bandeira e cor**, nos mesmos campos do .xmp que os programas de fotos usam: bandeira `P` escolhida,
+  `X` rejeitada, `U` tira; cor `6`–`9` (vermelho, amarelo, verde, azul) ou clique (também roxo). Em ⚙ → Fotos
+  dá para escrever o que cada cor quer dizer (ex.: roxo = publicar).
+  Filtros de bandeira e cor na busca. As teclas seguem as dos programas de fotos: números = estrelas e cor;
+  `Shift`+número = espécie (sugestões `1`–`3`, recentes `5`–`9`); `/` digita outra espécie; `E` volta para uma foto.
 - **✗ Rejeitar** (`R`, vai para "Não identificados", na aba Animais) e **⊘ Ignorar** (`I`, tira a marcação;
-  botão direito na foto traz de volta), também na etiqueta da ave na foto. **🚩 conferir depois** (`?`).
-- Foto sem nenhuma ave marcada não precisa de nada: não fica pendente. Se houver uma ave que o programa não achou, botão direito na foto → **✏️ Incluir marcação**.
+  botão direito na foto traz de volta), também na etiqueta da ave na foto. **⚠ Dúvida** (`?`): marquei, mas pode estar errado; para achar depois, filtro "Dúvida" na busca.
+- Foto com várias marcações fica **pendente** até todas as de bichos e plantas terem decisão (rosto sem nome não conta); na grade aparece "+N a confirmar".
+- Foto sem nenhuma marcação não precisa de nada: não fica pendente. Se faltou algo, botão direito na foto → **✏️ Incluir marcação** (ou **👤 Incluir marcação de pessoa**).
 - **Busca e filtros**: `tuim`, `Psittacidae`, `pardal e rolinha` (as duas na mesma foto),
   `beija-flor em Leandro Ferreira` (espécie + local), tipo de arquivo (RAW, JPG, vídeos, áudios),
   estrelas ≥ = ≤, situação (confirmadas ou pendentes), **2+ espécies** (fotos com duas ou mais
   espécies diferentes); nesta pasta ou no catálogo todo. Sem resultado, a tela diz
   "Nenhuma foto encontrada".
-- **Classificação no cabeçalho**: a ave da foto aparece como `Aves › Passeriformes › Tyrannidae ›
+- **Classificação no cabeçalho**: a marcação escolhida aparece como `Aves › Passeriformes › Tyrannidae ›
   Megarynchus › Neinei`; clicar num nível mostra só as fotos com ele (clicar de novo tira o filtro).
-  Fotos sem confirmação entram pela espécie que aparece escolhida nelas. Vale também na aba Aves.
+  Fotos sem confirmação entram pela espécie que aparece escolhida nelas. Vale também nas abas Animais, Plantas e Fungos.
 - **Incluir subpastas** (⧉ no menu): mostra juntas as fotos da pasta e das subpastas.
 - **Pastas** (botão direito no menu): nova pasta, renomear pasta, local. Para mover, arraste a
   pasta, ou as fotos (na grade, todas as selecionadas), para outra pasta do menu. A foto leva
@@ -132,14 +160,22 @@ como estão). Funciona a partir da 0.9.1; antes disso, instale a versão nova po
   e só então apagado do lugar antigo (demora mais).
 - **Copiar** (botão direito na foto): o arquivo original, ou como JPG (de um RAW, o JPG que a
   própria câmera guarda dentro dele), para colar em outro programa ou pasta.
+- **Arrastar para fora**: arraste a miniatura (na grade, todas as selecionadas) para uma página da internet,
+  um e-mail ou uma pasta do Explorer: vai uma cópia, o original fica no lugar. JPG vai o próprio arquivo;
+  RAW vai em JPG. Só na janela do programa instalado, não no navegador.
 - **Colar** (botão direito na pasta → "Colar aqui", ou `Ctrl+V` com a pasta aberta): copia para a
   pasta as fotos copiadas (no Explorer ou pelo "Copiar a foto"), com o `.xmp`; nada é substituído
   (nome repetido ganha `_2`).
 - **🏷 Tags desta foto** (fim do painel da direita): as tags que a foto tem.
 - **Aparência**: escuro, claro ou igual ao Windows (⚙ Configurações).
+- **Fotos editadas em outro programa de fotos** (⚙ Configurações → Fotos, escolha o catálogo `.lrcat` dele): a
+  foto aparece com as edições (cor, corte, endireitar), pela prévia que esse programa guarda, quando ela está em dia.
+  A parte cortada fica escura e as marcações continuam no lugar. "Copiar como JPG" leva a editada (com a prévia
+  pequena, o menu oferece a editada menor ou a original). Só leitura: nada muda no outro programa; a identificação
+  continua usando a original.
 - **Vídeos e áudios**: os vídeos da pasta aparecem entre as fotos, pela hora, e tocam no lugar da
   foto; o selo 🎞 abre todos os vídeos e áudios juntos (um por vez ou grade), tocados dentro do programa.
-  "Separar áudio e vídeo" (botão direito na pasta) move esses arquivos para as subpastas `Vídeos` e `Áudios`.
+  "Mover vídeos e áudios para subpastas" (botão direito na pasta) move esses arquivos para as subpastas `Vídeos` e `Áudios`.
 - **Renomear fotos** (botão direito na pasta): `data_hora` + seu texto + marca da câmera, ex.:
   `20260328_131640_leandro_ferreira_Canon.CR3`, com prévia. No lugar do texto pode ir o nome
   popular da ave confirmada (até 15 letras): `20260328_131640_João-de-barro_Canon.CR3`.
@@ -148,8 +184,10 @@ como estão). Funciona a partir da 0.9.1; antes disso, instale a versão nova po
   para a subpasta `Descartadas` ou para a Lixeira do Windows (escolha em ⚙ Configurações, onde também dá
   para desligar a pergunta). Para trazer de volta: abra "Descartadas", botão direito na foto →
   "↩ Restaurar".
+- **Deletar pasta** (botão direito numa subpasta): a pasta inteira vai para a Lixeira do Windows, com tudo o que
+  está nela. Antes o programa mostra o que sai e pergunta. Restaurada da Lixeira, volta com as marcações.
 - **Desfazer**: `Ctrl+Z` desfaz uma confirmação.
-- **Refazer a identificação** (botão direito na pasta): pergunta se mantém ou apaga as confirmações
+- **🔍 Identificar** numa pasta já identificada (botão direito na pasta): pergunta se mantém ou apaga as confirmações
   da pasta. Apagando, as fotos voltam a ficar pendentes e a espécie sai também do `.xmp`
   (estrelas, local e marcações à mão ficam).
 - **Cópia de segurança** (⚙ Configurações): escolha uma pasta (de preferência em outro disco ou na
@@ -173,7 +211,9 @@ da pasta do programa. Nas pastas de fotos só entra o `foto.xmp`
   (80%+) de uma espécie fora da lista, ela aparece em âmbar (possível raridade).
 - **Aprende com você**: numa foto parecida com aves que você já confirmou, a espécie confirmada
   ganha peso (📚). Espécies que o modelo não separa bem (ex.: inhapim × encontro) mostram ⚠.
-- Nomes em português e classificação: taxonomia do eBird (pt_BR).
+- Nomes em português: aves, lista do CBRO (as de criação, de gaiola e invasoras que não estão nela,
+  lista própria); outros animais, iNaturalist; plantas e fungos, Flora e Funga do Brasil. As outras
+  aves de fora do Brasil aparecem só com o nome científico.
 
 ## Tags gravadas
 
@@ -193,6 +233,11 @@ Campos: `digiKam:TagsList`, `MicrosoftPhoto:LastKeywordXMP`, `lr:hierarchicalSub
 - Se a foto tiver também o sidecar `foto.CR3.xmp` (criado por alguns programas), fica um só: as tags
   dele (menos as de ave) passam para o `foto.xmp` e ele vai para a Lixeira.
 - Gravar só estrelas não mexe nas tags.
+- **Pessoas** (2 Beta): o nome confirmado vai como `Pessoas|Nome` e o quadrado do rosto como região
+  no padrão MWG (`mwg-rs:RegionInfo`, tipo Face), que outros programas de fotos leem. Regiões de rosto
+  de outros programas ficam. Trocar o nome de uma pessoa troca em todas as fotos. Família e grupos
+  ficam só no programa. Pessoas antigas da foto (árvore `Pessoas|Grupo|…|Nome` e rostos com nome)
+  são trocadas por `Pessoas|Nome` ao gravar. Bicho de estimação: `Pets|Nome`.
 - **Metadados** (aba 📝, na borda direita; uma foto ou as selecionadas na grade): autor
   (`dc:creator`), copyright (`dc:rights`), título (`dc:title`), legenda (`dc:description`) e lugar
   (`Iptc4xmpCore:Location`). Autor e copyright padrão ficam em ⚙ Configurações e só entram nas
@@ -202,6 +247,14 @@ Campos: `digiKam:TagsList`, `MicrosoftPhoto:LastKeywordXMP`, `lr:hierarchicalSub
   identificar a pasta de novo, sem regravar nada: por exemplo, depois de formatar o computador sem
   cópia de segurança, ou com fotos vindas de outro computador. Com várias aves na foto, cada espécie
   vai para a ave que a tem entre as sugestões; na dúvida, a foto fica pendente.
+- JPG exportado por um programa de fotos (já editado, com as tags dentro do arquivo): a espécie de
+  dentro volta **confirmada** e nada é gravado por causa disso (nem o `.xmp` é criado).
+- Cópias exportadas (JPG para imprimir, publicar...) numa pasta dentro da pasta das originais, ou ao lado
+  dela: ao abrir, cada cópia recebe o que foi **confirmado** na original (mesmo nome e mesma hora):
+  espécies, pessoas, objetos, local e estrelas, sem identificar de novo. Se a cópia foi cortada, as marcações
+  vão para o lugar certo. Depois, o que você confirmar ou mudar na original passa para a cópia ao abrir a
+  pasta dela, menos no que você mudou na própria cópia. As originais não são alteradas e nenhum arquivo é
+  criado ao lado das cópias.
 - Rótulo próprio para a família (ex.: `Thraupidae (Sanhaços, Tiês, Saíras)`): preencha
   `familias.csv`.
 
@@ -220,15 +273,22 @@ RAW e JPG intocados, tags e estrelas, caminhos com acento, busca.
 - `localidade.py`: listas por estado (GBIF), municípios e mapa (IBGE), tags de local.
 - `metadados.py`: data, hora e GPS das fotos; sequências.
 - `memoria.py`: o que o programa aprende com as suas confirmações.
-- `revisao.py`: a aba Aves (as aves de todas as pastas).
+- `revisao.py`: as abas Animais, Plantas, Fungos, Pessoas e Coisas (marcações de todas as pastas).
 - `renomear.py`: renomear as fotos de uma pasta.
+- `copias.py`: cópias exportadas recebem o cadastro das originais.
+- `arrastar.py`: arrastar fotos para fora do programa.
 - `descartar.py`: deletar, restaurar, mover (também para outro disco) e colar fotos (com os `.xmp`).
 - `copia.py`: cópia de segurança do catálogo (fazer, restaurar, reconectar pastas).
 - `atualizar.py`: "Verificar atualização" (procura a versão nova nas Releases deste repositório).
 - `bioclip_aves.py`: baixa do BioCLIP 2 só a parte das aves.
+- `grupos.py`, `bioclip_grupos.py`, `regioes.py`: os outros grupos de seres vivos, com as listas por estado e os nomes.
+- `deteccao.py`: acha as marcações na foto (uma vez por foto, para todos os grupos).
+- `rostos.py`: pessoas. `coisas.py`: objetos e cenas. `classificar.py`: estrelas automáticas.
+- `previas_externas.py`: mostra a foto editada em outro programa (só leitura).
 - `janela.pyw`: a janela própria do programa.
-- `preparar.py`: baixa bibliotecas, modelos e listas depois de instalar ("Reparar instalação").
+- `preparar.py`: baixa as bibliotecas depois de instalar ("Reparar instalação") e, chamado pelo programa, os modelos.
 - `instalador/`: monta o instalador (`montar.ps1` + `bem-te-vi.iss`, Inno Setup).
+- `ferramentas/`: geram as listas de nomes e espécies que vão com o programa (não são usadas no dia a dia).
 - `testes/`: testes rápidos de segurança e teste de acerto.
 
 ## Limitações conhecidas
@@ -236,14 +296,14 @@ RAW e JPG intocados, tags e estrelas, caminhos com acento, busca.
 - Só Windows 10 ou 11 (64 bits). Linux e Mac: talvez no futuro.
 - Interface só em português; listas de espécies e locais só do Brasil.
 - Outros grupos além das aves: em teste nesta versão 2 Beta.
-- Roda no processador: identificar leva uns 2 a 3 segundos por foto (uma vez por pasta).
+- Roda no processador: identificar leva de 2 a 5 segundos por foto, conforme os grupos escolhidos (uma vez por pasta).
 - Ainda não grava tags nos vídeos.
 
 ## Atualizações previstas
 
 O que está planejado para as próximas versões (sem data definida):
 
-- [x] **Outros grupos além das aves** (em teste na 2 Beta). Pessoas: nos planos.
+- [x] **Outros grupos além das aves** (em teste na 2 Beta). Pessoas, objetos e cenas também.
 - [x] **Avaliação automática das imagens**: estrelas pela qualidade da foto (em teste na 2 Beta).
 - [ ] **Tags nos vídeos**: espécie, local e estrelas também nos vídeos.
 
@@ -266,8 +326,9 @@ licenças de cada um, está em `CREDITOS.md`.
 - [BioCLIP 2](https://imageomics.github.io/bioclip-2/) (Imageomics): MIT.
 - [Ultralytics YOLO11](https://github.com/ultralytics/ultralytics): AGPL-3.0.
 - [ExifTool](https://exiftool.org/) (Phil Harvey).
-- Dados: [GBIF](https://www.gbif.org/) (ocorrências), [eBird/Clements](https://www.birds.cornell.edu/clementschecklist/)
-  (taxonomia e nomes em português), [IBGE](https://www.ibge.gov.br/) (municípios e malha).
+- Dados: [GBIF](https://www.gbif.org/) (ocorrências), [CBRO](http://www.cbro.org.br/)
+  (nomes e classificação das aves do Brasil), [iNaturalist](https://www.inaturalist.org/) (nomes),
+  [Jardim Botânico do Rio de Janeiro](https://www.gov.br/jbrj/) (Flora e Funga, Catálogo da Fauna), [IBGE](https://www.ibge.gov.br/) (municípios e malha).
 
 <sub>**Isenção de responsabilidade.** O Bem-te-vi é oferecido "como está", sem garantia de nenhum tipo.
 O uso é por conta e risco de quem usa: o autor e os colaboradores não se responsabilizam pelo uso que se

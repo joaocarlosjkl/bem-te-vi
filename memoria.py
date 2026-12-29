@@ -44,6 +44,28 @@ class Memoria:
                     vets.append(V[i] / n)
                     self.especies.append(d)
                     self.caminhos.append(f["caminho"].lower())
+            # Aves extras (2ª, 3ª... da foto) confirmadas: vetor em vetores_extras.json (identificações novas)
+            try:
+                ext = json.loads((area / "aves_extras.json").read_text(encoding="utf-8"))
+                vx = json.loads((area / "vetores_extras.json").read_text(encoding="utf-8"))
+            except Exception:
+                continue
+            for c, decs in ext.items():
+                for k, d in (decs or {}).items():
+                    v = (vx.get(c) or {}).get(k)
+                    if not v or not isinstance(d, dict) or d.get("status") != "confirmada" or not d.get("cientifico"):
+                        continue
+                    v = np.asarray(v, dtype="float32")
+                    n = float(np.linalg.norm(v))
+                    if n > 0 and v.shape == V.shape[1:]:
+                        vets.append(v / n)
+                        self.especies.append(d)
+                        self.caminhos.append(c.lower())
+        if self.especies:  # decisões antigas, com nomes de antes da lista do CBRO
+            from taxonomia import Taxonomia
+
+            self.especies = [dict(d) for d in self.especies]
+            Taxonomia().atualizar_nomes(self.especies)
         self.X = np.stack(vets).astype("float32") if vets else None
 
     def __len__(self):

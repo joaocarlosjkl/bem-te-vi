@@ -7,8 +7,8 @@ Mesma ordem das aves: espécies do ESTADO -> do BRASIL -> qualquer uma ("fora do
   - Animais: Catálogo Taxonômico da Fauna do Brasil (Jardim Botânico do Rio de Janeiro, CC BY), lista
     feita por especialistas com os estados de cada espécie e os nomes populares. Espécie que o catálogo
     não conhece (nome que ele não tem): registros públicos do GBIF no estado / no Brasil.
-  - Nomes em português: Flora e Funga do Brasil / Catálogo da Fauna > iNaturalist (nomes_inaturalist.json,
-    vai junto com o programa) > Wikidata.
+  - Nomes em português: animais, só o iNaturalist (nomes_inaturalist.json, vai junto com o programa);
+    plantas e fungos, Flora e Funga do Brasil > iNaturalist > Wikidata.
 As listas são baixadas uma vez para dados_grupos/listas/ e reaproveitadas depois. Sem internet e
 sem a lista guardada, o grupo fica sem lista (procura entre todas as espécies, como antes).
 """
@@ -153,10 +153,12 @@ def _baixar_fauna() -> None:
                                       quoting=csv.QUOTE_NONE)
 
     ufs: dict[str, set] = {}
+    meios: dict[str, set] = {}
     for d in linhas("distribution.txt"):
         loc = d.get("locationID") or ""
         if loc.startswith("BR-"):
             ufs.setdefault(d["id"], set()).add(loc[3:])
+        meios.setdefault(d["id"], set()).add(d.get("establishmentMeans") or "")
     populares: dict[str, str] = {}
     for d in linhas("vernacularname.txt"):
         if (d.get("language") or "").upper().startswith("PORTUG") and (d.get("vernacularName") or "").strip():
@@ -165,6 +167,9 @@ def _baixar_fauna() -> None:
     especies: dict[str, set] = {}
     nomes: dict[str, str] = {}
     aceitos: dict[str, str] = {}
+    # Introduzida sem nenhum estado = bicho de criação/estimação de fora que o catálogo cita, sem
+    # população conhecida (ex.: lagarto-de-vela da Indonésia, agama africana). Não entra como esperada.
+    exoticas: set[str] = set()
     for d in linhas("taxon.txt"):
         if d.get("class") == "Aves" or not d.get("specificEpithet") or d.get("infraspecificEpithet"):
             continue
@@ -174,6 +179,8 @@ def _baixar_fauna() -> None:
         sinonimo = d.get("taxonomicStatus") == "synonym" and d.get("acceptedNameUsageID")
         alvo = d["acceptedNameUsageID"] if sinonimo else d["id"]
         especies.setdefault(b, set()).update(ufs.get(alvo, set()) | ufs.get(d["id"], set()) or {"BR"})
+        if not (ufs.get(alvo) or ufs.get(d["id"])) and (meios.get(alvo) or meios.get(d["id"])) == {"introduced"}:
+            exoticas.add(b)
         if not sinonimo:
             aceitos[b] = d["id"]
         elif b not in aceitos and alvo in populares:
@@ -182,11 +189,14 @@ def _baixar_fauna() -> None:
         if i in populares:
             nomes[b] = populares[i]
     PASTA.mkdir(parents=True, exist_ok=True)
-    saida = {"especies": {b: sorted(u) for b, u in especies.items()}, "nomes": nomes}
+    exoticas = {b for b in exoticas if especies.get(b) == {"BR"}}
+    saida = {"especies": {b: sorted(u) for b, u in especies.items()}, "nomes": nomes,
+             "exoticas_sem_estado": sorted(exoticas)}
     tmp = ARQ_FAUNA.with_suffix(".tmp")
     tmp.write_text(json.dumps(saida, ensure_ascii=False), encoding="utf-8")
     tmp.replace(ARQ_FAUNA)
-    print(f"  {len(especies)} espécies de animais; {len(nomes)} com nome popular.")
+    print(f"  {len(especies)} espécies de animais; {len(nomes)} com nome popular; "
+          f"{len(exoticas)} de fora sem estado.")
 
 
 def _fauna(baixar: bool = True) -> dict:
@@ -199,7 +209,14 @@ def _fauna(baixar: bool = True) -> dict:
             except Exception as e:
                 print(f"  Não consegui baixar a lista de animais do Brasil ({e}); seguindo sem ela.")
                 return {}
-        _CACHE["fauna"] = json.loads(ARQ_FAUNA.read_text(encoding="utf-8"))
+        dados = json.loads(ARQ_FAUNA.read_text(encoding="utf-8"))
+        if "exoticas_sem_estado" not in dados and baixar:  # lista de antes de 23/12: baixa de novo uma vez
+            try:
+                _baixar_fauna()
+                dados = json.loads(ARQ_FAUNA.read_text(encoding="utf-8"))
+            except Exception as e:
+                print(f"  Não consegui atualizar a lista de animais do Brasil ({e}); seguindo com a antiga.")
+        _CACHE["fauna"] = dados
     return _CACHE["fauna"]
 
 
@@ -272,6 +289,9 @@ def _baixar_gbif(grupo: str, uf: str | None) -> None:
 
 # ---------- uso ----------
 
+MIN_REG_EXOTICA = 10  # registros no estado para um bicho de fora "sem estado" no catálogo contar como esperado
+
+
 def lista(grupo: str, uf: str | None, baixar: bool = True) -> set[str]:
     """Espécies (binômios) do grupo esperadas no estado `uf` (ex.: "MG") ou, com uf=None, no Brasil.
     Conjunto vazio = sem lista (grupo sem fonte, estado desconhecido, ou sem internet)."""
@@ -293,25 +313,29 @@ def lista(grupo: str, uf: str | None, baixar: bool = True) -> set[str]:
                     _baixar_gbif(grupo, uf)
                 except Exception as e:
                     print(f"  Não consegui baixar ({e}); seguindo sem essa lista.")
-            gbif: set[str] = set()
+            gbif: dict[str, int] = {}
             if arq.exists():
                 with open(arq, encoding="utf-8") as f:
-                    gbif = {l["especie"] for l in csv.DictReader(f, delimiter=";")}
+                    gbif = {l["especie"]: int(l.get("registros") or 0) for l in csv.DictReader(f, delimiter=";")}
             # O Catálogo da Fauna vale mais (lista de especialistas; os registros do GBIF têm erros de
             # identificação). O GBIF fica só para as espécies que o catálogo não conhece.
-            esp = _fauna(baixar).get("especies", {})
-            no_estado = set(esp) if not uf else {b for b, u in esp.items() if uf in u}
-            out = no_estado | {b for b in gbif if b not in esp}
+            fauna = _fauna(baixar)
+            esp = fauna.get("especies", {})
+            # De fora sem estado no catálogo: só com vários registros NO ESTADO (tigre-d'água em MG sim;
+            # leão de zoológico, cobra de estimação com 3 ou 4 registros, não; no Brasil todo, nunca).
+            fora = set(fauna.get("exoticas_sem_estado", [])) - set(NOMES_FIXOS)  # domésticos ficam
+            no_estado = (set(esp) if not uf else {b for b, u in esp.items() if uf in u}) - fora
+            out = no_estado | {b for b, n in gbif.items()
+                               if b not in esp or (uf and b in fora and n >= MIN_REG_EXOTICA)}
         _CACHE[chave] = out
         return out
 
 
 # ---------- nomes populares em português ----------
-# Plantas e fungos: Flora e Funga do Brasil. Animais: Wikidata (CC0), pelo nome científico.
+# Animais: só o iNaturalist. Plantas e fungos: Flora e Funga do Brasil > iNaturalist > Wikidata (CC0).
 
 URL_WIKIDATA = "https://query.wikidata.org/sparql"
-POUCOS_NO_MUNDO = ("mamiferos", "repteis", "anfibios", "peixes")  # nomes de todas as espécies do modelo
-# (os outros grupos têm centenas de milhares: só as do modelo com registro no Brasil)
+COM_WIKIDATA = ("plantas", "fungos")
 
 
 def _arq_nomes(grupo: str) -> Path:
@@ -366,8 +390,7 @@ def _baixar_nomes(grupo: str) -> None:
     arq = PASTA_GRUPOS / f"{grupo}.json"
     modelo = {binomio(cientifico(t[5], t[6])) for t, _ in json.loads(arq.read_text(encoding="utf-8"))["nomes"]
               if len(t) > 6} - {None} if arq.exists() else set()
-    # grupos pequenos: todas as espécies do modelo; os grandes: só as do modelo com registro no Brasil
-    binomios = modelo if grupo in POUCOS_NO_MUNDO else modelo & lista(grupo, None)
+    binomios = modelo & lista(grupo, None)  # só as do modelo com registro no Brasil
     from grupos import GRUPOS
 
     print(f"Baixando os nomes em português de {GRUPOS[grupo]['nome'].lower()} (Wikidata, uma vez só)...")
@@ -379,7 +402,8 @@ def _baixar_nomes(grupo: str) -> None:
     print(f"  {len(nomes)} de {len(binomios)} espécies com nome em português.")
 
 
-# Bichos domésticos: no Wikidata o nome em português fica em outro item (ex.: "gado" não é Bos taurus)
+# Bichos domésticos: no iNaturalist o nome é o de uma raça ou de outro país (Bos taurus = "Taurino",
+# cavalo = "Sorraia", porquinho-da-índia = "Cuy")
 NOMES_FIXOS = {
     "Bos taurus": "Boi", "Bos indicus": "Zebu", "Equus caballus": "Cavalo", "Equus asinus": "Jumento",
     "Felis catus": "Gato", "Canis familiaris": "Cachorro", "Canis lupus": "Lobo", "Capra hircus": "Cabra",
@@ -392,14 +416,12 @@ NOMES_FIXOS = {
 def _nomes() -> dict[str, str]:
     if "nomes" not in _CACHE:
         todos = {}
-        for arq in PASTA.glob("nomes_*.json"):
+        for arq in (_arq_nomes(g) for g in COM_WIKIDATA if _arq_nomes(g).exists()):
             # rótulo que é outro nome científico (sinônimo, ex.: "Heraclides thoas") não é nome popular
             todos.update({b: n for b, n in json.loads(arq.read_text(encoding="utf-8")).items()
                           if not _BINOMIO.fullmatch(n.strip())})
-        if ARQ_INAT.exists():  # iNaturalist (vai junto com o programa) vale mais que o Wikidata
+        if ARQ_INAT.exists():  # vai junto com o programa
             todos.update(json.loads(ARQ_INAT.read_text(encoding="utf-8")))
-        if ARQ_FAUNA.exists():  # animais: o nome do Catálogo da Fauna do Brasil vale mais
-            todos.update(_fauna(False).get("nomes", {}))
         if ARQ_FLORA.exists():  # plantas e fungos: o nome da Flora e Funga do Brasil vale mais
             todos.update(nomes_populares_flora())
         todos.update(NOMES_FIXOS)
@@ -441,37 +463,49 @@ def nome_do_grupo(o: dict) -> str:
     return ""
 
 
-def completar_nomes(obj) -> None:
-    """Põe o nome em português nas sugestões dos outros grupos (resultados identificados antes)."""
-    if isinstance(obj, dict):
-        if obj.get("grupo") not in (None, "aves") and obj.get("cientifico") and not obj.get("nome_pt")                 and not obj.get("nivel"):
-            pt = nome_popular(obj["cientifico"])
-            if pt:
-                obj.update(nome=pt, nome_pt=True)
-            elif "nome_grupo" not in obj:
-                obj["nome_grupo"] = nome_do_grupo(obj)
-        for v in obj.values():
-            if isinstance(v, (dict, list)):
-                completar_nomes(v)
-    elif isinstance(obj, list):
-        for v in obj:
-            completar_nomes(v)
+def completar_nomes(obj) -> int:
+    """Põe o nome em português de hoje nas sugestões e decisões dos outros grupos guardadas antes (no
+    lugar, em listas e dicionários). Devolve quantas mudaram."""
+    from grupos import COISAS
+
+    if isinstance(obj, list):
+        return sum(completar_nomes(v) for v in obj)
+    if not isinstance(obj, dict):
+        return 0
+    n, g = 0, obj.get("grupo")
+    if g not in (None, "", "aves", "pessoas") and g not in COISAS and obj.get("cientifico") and not obj.get("nivel"):
+        pt = nome_popular(obj["cientifico"])
+        # Plantas e fungos sem a lista da Flora neste computador: o nome guardado fica
+        if pt or g not in COM_WIKIDATA or ARQ_FLORA.exists():
+            novo = {"nome": pt or obj["cientifico"]}
+            if "nome_pt" in obj:
+                novo["nome_pt"] = bool(pt)
+            if not pt:
+                novo["nome_grupo"] = nome_do_grupo(obj)
+            if any((obj.get(k) or "") != (v or "") for k, v in novo.items()) or (pt and obj.get("nome_grupo")):
+                obj.update(novo)
+                if pt:
+                    obj.pop("nome_grupo", None)
+                n = 1
+    return n + sum(completar_nomes(v) for v in obj.values() if isinstance(v, (dict, list)))
 
 
-def preparar(grupo: str) -> None:
+def preparar(grupo: str, progresso=None) -> None:
     """Ao instalar o módulo: deixa prontas as listas do Brasil e de TODOS os estados (para identificar
     sem internet depois) e os nomes em português. Lista que não baixar agora é baixada quando for usada."""
     if tem_lista(grupo):
         lista(grupo, None)
         _CACHE.pop("nomes", None)
     if grupo in CHAVES_GBIF:
-        for uf in UF_GADM:
+        for i, uf in enumerate(UF_GADM):
+            if progresso:
+                progresso(i / len(UF_GADM))
             if not _arq_gbif(grupo, uf).exists():
                 try:
                     _baixar_gbif(grupo, uf)
                 except Exception as e:
                     print(f"  Não consegui baixar a lista de {uf} ({e}); fica para quando for usada.")
-    if tem_lista(grupo) and not _arq_nomes(grupo).exists():
+    if grupo in COM_WIKIDATA and not _arq_nomes(grupo).exists():
         try:
             _baixar_nomes(grupo)
         except Exception as e:

@@ -47,8 +47,9 @@ def _blocos(indices: list[int]) -> list[tuple[int, int]]:
     return out
 
 
-def preparar(grupo: str, nomes: list | None = None) -> None:
-    """Guarda em dados_grupos/ os vetores e os nomes das espécies do grupo."""
+def preparar(grupo: str, nomes: list | None = None, progresso=None) -> None:
+    """Guarda em dados_grupos/ os vetores e os nomes das espécies do grupo.
+    progresso(fração 0–1), se dado, é chamado durante o download."""
     PASTA.mkdir(exist_ok=True)
     nomes = nomes or _nomes_todos()
     idx = [i for i, n in enumerate(nomes) if n[0][-1] and grupo_do_taxon(n[0]) == grupo]
@@ -63,8 +64,15 @@ def preparar(grupo: str, nomes: list | None = None) -> None:
         total = len(nomes)
         linhas = 768
         partes = []
+        n_total, n_feito = len(blocos) * linhas, 0
         for a, b in blocos:
-            dados = b"".join(_pedaco(URL + ".npy", 128 + (r * total + a) * 4, (b - a) * 4) for r in range(linhas))
+            pedacos = []
+            for r in range(linhas):
+                pedacos.append(_pedaco(URL + ".npy", 128 + (r * total + a) * 4, (b - a) * 4))
+                n_feito += 1
+                if progresso and n_feito % 16 == 0:
+                    progresso(n_feito / n_total)
+            dados = b"".join(pedacos)
             partes.append(np.frombuffer(dados, dtype="<f4").reshape(linhas, b - a).astype(np.float16))
         emb = np.concatenate(partes, axis=1)
     np.save(PASTA / f"{grupo}.tmp.npy", emb)
@@ -112,6 +120,20 @@ def _montar_indice():
         return NL + NL.join(linhas) + NL, niveis
 
 
+_NOMES_GRUPOS = None
+
+
+def _nomes_grupos() -> list:
+    """[((nível, científico), nome em português)] dos gêneros, famílias e ordens (iNaturalist, no programa)."""
+    global _NOMES_GRUPOS
+    if _NOMES_GRUPOS is None:
+        arq = Path(__file__).parent / "nomes_grupos_inaturalist.json"
+        d = json.loads(arq.read_text(encoding="utf-8")) if arq.exists() else {}
+        _NOMES_GRUPOS = [((nivel, sci), pt) for nivel in ("genero", "familia", "ordem")
+                         for sci, pt in (d.get(nivel) or {}).items() if "," not in pt]
+    return _NOMES_GRUPOS
+
+
 def buscar(q: str, limite: int = 10) -> list[dict]:
     """Espécies (pelo começo do nome científico) e níveis (gênero, família, ordem) dos outros grupos."""
     import re
@@ -141,6 +163,17 @@ def buscar(q: str, limite: int = 10) -> list[dict]:
         m = re.search(NL + "(" + re.escape(b) + "[|][^" + NL + "]*)", texto)
         if m:
             out.append(item(m.group(1)))
+    # nome em português do grupo ("efêmeras", "acácias", "guepardos"): gênero, família ou ordem
+    from taxonomia import sem_acento
+
+    qs = sem_acento(q).lower()
+    for (nivel, sci), pt in _nomes_grupos():
+        if len(out) >= limite // 2:
+            break
+        if any(p.startswith(qs) for p in sem_acento(pt).lower().replace("-", " ").split()) and sci.lower() in niveis \
+                and niveis[sci.lower()][0] == nivel:
+            d = item(niveis[sci.lower()][1], nivel)
+            out.append(dict(d, nome=pt[:1].upper() + pt[1:], nome_pt=True))
     ja = {d["cientifico"] for d in out}
     ql = q.lower()
     n_niveis = 0
@@ -165,6 +198,78 @@ _VETORES: dict = {}  # (arquivo, data) -> (vetores float16, nomes), carregados u
 # Grupos em que a lista do Brasil não serve de reserva para a do estado: a do Brasil dos peixes é quase toda
 # de peixes do mar (tubarão sugerido para rio do interior). Com o estado escolhido, fica a lista dele.
 SO_DO_ESTADO = {"peixes"}
+# Mamíferos do mar (focas, baleias, golfinhos do mar, peixe-boi marinho): fora das sugestões nos estados sem
+# litoral (foca e orca apareciam em Minas). Boto e tucuxi (rios) continuam.
+SEM_LITORAL = {"AC", "AM", "RO", "RR", "TO", "MT", "MS", "GO", "DF", "MG"}
+FAMILIAS_DO_MAR = {"Phocidae", "Otariidae", "Odobenidae", "Balaenidae", "Balaenopteridae", "Eschrichtiidae",
+                   "Neobalaenidae", "Delphinidae", "Phocoenidae", "Physeteridae", "Kogiidae", "Ziphiidae",
+                   "Monodontidae", "Dugongidae"}
+DO_RIO = {"Sotalia fluviatilis"}
+
+
+class Juiz:
+    """Confere se a marcação é mesmo de um dos grupos PEDIDOS, comparando com TODOS os grupos instalados.
+
+    Sem isso, com só aves e répteis pedidos, a borboleta (que o detector de aves acha) era obrigada a
+    escolher entre ave e réptil e virava "pica-pau-rei". Os grupos não pedidos entram por AMOSTRA
+    (no máximo AMOSTRA espécies cada, com o peso de quantas representam): bem mais leve, e para
+    decidir o GRUPO a amostra basta. Só tira a marcação quando um grupo não pedido leva a MAIOR parte
+    (FORA_MIN) das chances: na dúvida (ave no meio das folhas, por exemplo), a marcação fica."""
+
+    AMOSTRA = 20_000
+    FORA_MIN = 0.6
+
+    def __init__(self, clf, pedidos: list[str]):
+        import torch
+
+        from bioclip_aves import ARQ_EMB, ARQ_NOMES
+
+        self.torch = torch
+        self.escala = float(clf.model.logit_scale.detach().exp())
+        self.clf = clf
+        self.pedidos = set(pedidos)
+        self.grupos, self.mats, self.pesos = [], [], []
+        disponiveis = ["aves"] + instalados()
+        for g in disponiveis:
+            arq = ARQ_EMB if g == "aves" else PASTA / f"{g}.npy"
+            if not arq.exists():
+                continue
+            chave = ("juiz", str(arq), arq.stat().st_mtime, g in self.pedidos)
+            if chave not in _VETORES:
+                mm = np.load(arq, mmap_mode="r")
+                n = mm.shape[1]
+                passo = 1 if g in self.pedidos else max(1, -(-n // self.AMOSTRA))
+                _VETORES[chave] = (torch.from_numpy(np.asarray(mm[:, ::passo], dtype=np.float16)), float(passo))
+            mat, peso = _VETORES[chave]
+            self.grupos.append(g)
+            self.mats.append(mat)
+            self.pesos.append(peso)
+        self.ativo = any(g not in self.pedidos for g in self.grupos) and any(g in self.pedidos for g in self.grupos)
+
+    def __bool__(self):
+        return self.ativo
+
+    def vetor(self, img):
+        with self.torch.no_grad():
+            return self.clf.create_image_features([self.clf.ensure_rgb_image(img)], normalize=True)[0].float()
+
+    def massas(self, vetor) -> dict:
+        """{grupo: parte das chances (0–1)} entre todos os grupos instalados."""
+        torch = self.torch
+        with torch.no_grad():
+            # log da soma das chances de cada grupo (amostra × peso), sem estourar o exp
+            lse = [torch.logsumexp(self.escala * (vetor @ m.float()), 0) + float(np.log(w))
+                   for m, w in zip(self.mats, self.pesos)]
+            p = torch.softmax(torch.stack(lse), 0)
+        return {g: float(x) for g, x in zip(self.grupos, p)}
+
+    def fora(self, vetor) -> str | None:
+        """O grupo NÃO pedido que levou a maior parte das chances (marcação a tirar), ou None."""
+        if not self.ativo or vetor is None:
+            return None
+        ms = self.massas(vetor)
+        g = max(ms, key=ms.get)
+        return g if g not in self.pedidos and ms[g] >= self.FORA_MIN else None
 
 
 class Classificador:
@@ -203,6 +308,7 @@ class Classificador:
             self.nomes += n
             self.grupo_de += [g] * len(n)
         self.escala = float(clf.model.logit_scale.detach().exp())
+        self._p = []  # últimos vetores e as chances deles (a mesma marcação passa aqui várias vezes)
         self.limiar, self.conf_fora = limiar, conf_fora
         self.ultimo = {"lista": None, "alerta_fora": None}  # da última sugestão (lista usada, aviso)
         self.listas = {}  # grupo -> [(rótulo, posições na lista geral)]
@@ -221,6 +327,13 @@ class Classificador:
                         self.listas.setdefault(g, []).append((rotulo, torch.tensor(pos)))
                         print(f"  Lista de {GRUPOS[g]['nome'].lower()} pronta: {rotulo} ({len(pos)} espécies)")
             ini += n
+        # estado sem litoral: mamíferos do mar não entram
+        self.do_mar = None
+        if uf and uf.upper() in SEM_LITORAL:
+            from grupos import cientifico as _cient
+            pos = [i for i, (tx, _) in enumerate(self.nomes) if self.grupo_de[i] == "mamiferos" and len(tx) > 6
+                   and tx[4] in FAMILIAS_DO_MAR and _cient(tx[5], tx[6]) not in DO_RIO]
+            self.do_mar = torch.tensor(pos) if pos else None
 
     def __bool__(self):
         return any(g != "aves" for g in self.grupos)
@@ -235,6 +348,8 @@ class Classificador:
         torch = self.torch
         if isinstance(vetor, (list, tuple)):  # várias fotos (sequência): média das probabilidades de cada uma
             p = sum(self._massas(v)[0] for v in vetor) / len(vetor)
+        elif any(v is vetor for v, _ in self._p):  # a mesma marcação passa aqui várias vezes (grupo, certeza, espécie)
+            p = next(q for v, q in self._p if v is vetor)
         else:
             with torch.no_grad():
                 logits = []
@@ -242,6 +357,7 @@ class Classificador:
                     for a in range(0, m.shape[1], self.PEDACO):
                         logits.append(self.escala * (vetor @ m[:, a:a + self.PEDACO].float()))
                 p = torch.softmax(torch.cat(logits), 0)
+            self._p = (self._p + [(vetor, p)])[-8:]
         massas, ini = {}, 0
         for g, m in zip(self.grupos, self.mats):
             if g not in sem:
@@ -253,6 +369,11 @@ class Classificador:
         """O grupo mais provável (entre todos, aves incluídas se pedidas)."""
         _, massas = self._massas(vetor, dica)
         return max(massas, key=lambda x: massas[x][2])
+
+    def grupo_sem_aves(self, vetor, dica: str | None = None) -> str | None:
+        """O grupo mais provável, fora as aves (o mesmo que o `sugerir` escolhe)."""
+        _, massas = self._massas(vetor, dica, sem=("aves",))
+        return max(massas, key=lambda x: massas[x][2]) if massas else None
 
     def certeza_grupo(self, vetor, dica=None) -> float:
         """Parte das probabilidades (fora as aves) que ficou no grupo mais provável."""
@@ -286,6 +407,9 @@ class Classificador:
         do grupo; senão a do Brasil; senão todas ("fora do esperado"). Dentro da lista as chances são
         reescaladas para somar o mesmo que o grupo inteiro. Espécie de fora da lista com chance muito alta:
         aviso (raridade?)."""
+        if g == "mamiferos" and self.do_mar is not None:
+            p = p.clone()
+            p[self.do_mar] = 0
         listas = self.listas.get(g)
         if not listas:
             return p, {"lista": None, "alerta_fora": None}
@@ -362,5 +486,5 @@ if __name__ == "__main__":
     import sys
 
     todos = _nomes_todos()
-    for g in (sys.argv[1:] or [g for g in GRUPOS if g != "aves"]):
+    for g in (sys.argv[1:] or [g for g in GRUPOS if g != "aves" and not GRUPOS[g].get("pessoa") and not GRUPOS[g].get("coisa")]):
         preparar(g, todos)

@@ -4,11 +4,14 @@ Bem-te-vi: preparação depois de instalar (o instalador roda isto sozinho).
 Baixa o que o programa precisa e que não vem dentro do instalador:
   1. bibliotecas Python (versões exatas de requirements-lock.txt; PyTorch só de processador)
   2. runtime do Visual C++ da Microsoft, se faltar no Windows (pede permissão de administrador)
-  3. listas de espécies (GBIF, todos os estados), nomes (eBird) e municípios (IBGE)
-  4. modelo que acha as aves (YOLO11)
-  5. modelo que sugere a espécie (BioCLIP 2)
+  3. as listas de espécies e municípios já vêm no instalador
+     (só são baixadas se faltarem)
 Pode rodar de novo a qualquer hora ("Reparar instalação"): o que já foi baixado é pulado.
-Depois disso o programa funciona sem internet.
+
+O reconhecimento (YOLO11 + BioCLIP 2, ~1,9 GB) e os módulos escolhidos na instalação (modulos.txt,
+escrito pelo instalador) NÃO são baixados aqui: o programa baixa sozinho depois de aberto, com o
+progresso na tela (confirmar.Catalogo.baixar_pendentes). Para o reconhecimento ele roda este mesmo
+arquivo com --modelos, num processo à parte (assim o modelo não fica ocupando a memória do programa).
 """
 
 import os
@@ -21,7 +24,9 @@ from pathlib import Path
 AQUI = Path(__file__).parent
 URL_VC = "https://aka.ms/vs/17/release/vc_redist.x64.exe"
 INDICE_TORCH = "https://download.pytorch.org/whl/cpu"
-PASSOS = 5
+URL_YOLO = "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo11x.pt"
+SHA_YOLO = "7bc158aa95c0ebfdd87f70f01653c1131b93e92522dbe15c228bcd742e773a24"
+PASSOS = 3
 # Mesmo lugar que o identificar.py usa quando instalado: modelos\ dentro da pasta do programa
 if (AQUI / "python").is_dir():
     os.environ.setdefault("HF_HOME", str(AQUI / "modelos"))
@@ -32,7 +37,7 @@ def titulo(n: int, texto: str):
 
 
 def bibliotecas():
-    titulo(1, "Bibliotecas (cerca de 1 GB, pode demorar)")
+    titulo(1, "Bibliotecas (a parte mais demorada)")
     r = subprocess.run([sys.executable, "-m", "pip", "install", "--disable-pip-version-check",
                         "--no-warn-script-location", "-r", str(AQUI / "requirements-lock.txt"),
                         "--extra-index-url", INDICE_TORCH])
@@ -54,14 +59,11 @@ def runtime_vc():
 
 
 def dados():
-    titulo(3, "Listas de aves e cidades (GBIF, eBird e IBGE)")
+    # IBGE e GBIF já vêm no instalador (listas_embutidas) e os nomes das aves (CBRO) com o programa:
+    # aqui só é baixado o que faltar
+    titulo(3, "Listas de espécies e municípios")
     sys.path.insert(0, str(AQUI))
     import localidade
-    import taxonomia
-
-    taxonomia.Taxonomia()
-    if not taxonomia.ARQ_EBIRD.exists():
-        raise RuntimeError("não consegui baixar a taxonomia do eBird")
     localidade._municipios()
     if not localidade._carregar_malha():
         raise RuntimeError("não consegui baixar o mapa do IBGE")
@@ -74,19 +76,55 @@ def dados():
 
 
 def yolo():
-    titulo(4, "Reconhecimento: achar a ave na foto (110 MB)")
-    os.chdir(AQUI)  # o identificar.py procura o yolo11x.pt na pasta do programa
-    from ultralytics import YOLO
+    """Modelo que acha as aves (110 MB). Baixa com nome provisório: interrompido, não fica um arquivo pela metade."""
+    destino = AQUI / "yolo11x.pt"
+    if destino.exists():
+        return
+    import hashlib
 
-    YOLO("yolo11x.pt")
+    tmp = AQUI / "yolo11x.pt.parcial"
+    tmp.unlink(missing_ok=True)
+    urllib.request.urlretrieve(URL_YOLO, tmp)
+    if hashlib.sha256(tmp.read_bytes()).hexdigest() != SHA_YOLO:
+        tmp.unlink()
+        raise RuntimeError("failed to download: o arquivo do detector chegou com defeito")
+    tmp.replace(destino)
 
 
 def bioclip():
-    titulo(5, "Reconhecimento: sugerir a espécie (1,8 GB, a parte mais demorada)")
+    """Modelo que sugere a espécie (1,8 GB; interrompido, continua de onde parou)."""
     sys.path.insert(0, str(AQUI))
     from bioclip_aves import classificador
 
     classificador()  # baixa o modelo e só os dados das aves (ver bioclip_aves.py)
+
+
+def acabar_com(pid: int):
+    """Se o programa que pediu o download fechar, este processo também termina."""
+    import ctypes
+    import threading
+
+    k32 = ctypes.windll.kernel32
+    k32.OpenProcess.restype = ctypes.c_void_p
+    h = k32.OpenProcess(0x00100000, False, pid)  # SYNCHRONIZE
+
+    def esperar():
+        k32.WaitForSingleObject(ctypes.c_void_p(h), 0xFFFFFFFF)
+        os._exit(1)
+
+    if h:
+        threading.Thread(target=esperar, daemon=True).start()
+
+
+def modelos():
+    """--modelos PID: chamado pelo programa aberto. O erro vai na última linha, para a tela."""
+    acabar_com(int(sys.argv[2]))
+    try:
+        yolo()
+        bioclip()
+    except Exception as e:  # noqa: BLE001
+        print(f"ERRO: {type(e).__name__}: {e}".replace("\n", " "), flush=True)
+        sys.exit(1)
 
 
 def pausa():
@@ -97,7 +135,7 @@ def pausa():
 def main():
     print("Bem-te-vi: preparando o programa. Deixe esta janela aberta até o fim.")
     try:
-        for passo in (bibliotecas, runtime_vc, dados, yolo, bioclip):
+        for passo in (bibliotecas, runtime_vc, dados):
             passo()
     except Exception as e:  # noqa: BLE001 — qualquer falha vira uma mensagem simples
         print(f"\nERRO: {e}")
@@ -105,7 +143,7 @@ def main():
         pausa()
         sys.exit(1)
     (AQUI / "instalado.ok").write_text("ok", encoding="utf-8")
-    print("\nPronto! O Bem-te-vi já funciona sem internet. Esta janela fecha sozinha.")
+    print("\nPronto! O reconhecimento e os módulos baixam com o Bem-te-vi aberto. Esta janela fecha sozinha.")
     if not os.environ.get("BEMTEVI_SEM_PAUSA"):
         import time
 
@@ -113,4 +151,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    modelos() if sys.argv[1:2] == ["--modelos"] else main()
