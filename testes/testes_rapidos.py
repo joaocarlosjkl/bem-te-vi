@@ -1887,6 +1887,37 @@ def previas_editadas_de_outro_programa(d):
     assert PE.valido(str(lrcat)) is None and PE.valido(str(d / "x.lrcat"))
 
 
+@teste
+def arrastar_para_fora_leva_jpg_e_nao_mexe_no_original(d):
+    import arrastar as A
+    (d / "x").mkdir()
+    fotos = [d / "a.CR3", d / "a.jpg", d / "x" / "a.NEF", d / "b.JPG"]
+    for f in fotos:
+        f.write_bytes(b"original " + f.name.encode())
+    pedidos = []
+
+    def jpg(caminho, versao, data):
+        pedidos.append((Path(caminho).name, versao, data))
+        return b"jpg de " + Path(caminho).name.encode()
+    a = A.Arrasto([{"caminho": str(f), "data": "h"} for f in fotos] + [{"caminho": str(d / "sumiu.jpg")}], jpg, d / "tmp")
+    assert [Path(x).name for x in a.arquivos] == ["a_2.jpg", "a.jpg", "a_3.jpg", "b.JPG"], a.arquivos  # nenhum nome repetido
+    assert a.arquivos[1] == str(fotos[1]) and a.arquivos[3] == str(fotos[3])  # JPG: o próprio arquivo
+    assert not pedidos and not (d / "tmp").exists()  # solto dentro do programa: nenhum JPG é feito
+    assert a.esperar() and pedidos == [("a.CR3", "", "h"), ("a.NEF", "", "h")]
+    assert Path(a.arquivos[0]).read_bytes() == b"jpg de a.CR3" and Path(a.arquivos[2]).read_bytes() == b"jpg de a.NEF"
+    assert all(f.read_bytes() == b"original " + f.name.encode() for f in fotos)
+
+    def falha(*_):
+        raise ValueError("arquivo ruim")
+    b = A.Arrasto([{"caminho": str(fotos[0])}], falha, d / "tmp")
+    assert not b.esperar() and "arquivo ruim" in b.erro  # não deu para fazer o JPG: nada é solto
+    velha = d / "tmp" / "123"
+    velha.mkdir()
+    os.utime(velha, (1, 1))
+    A.limpar(d / "tmp")
+    assert not velha.exists() and Path(a.arquivos[0]).exists()
+
+
 def main():
     print("Bem-te-vi: testes rápidos")
     res = rodar()

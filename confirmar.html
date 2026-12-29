@@ -1252,6 +1252,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
     <section><h3>Pastas</h3><ul>
       <li>Botão direito na pasta: identificar, local, renomear, nova pasta e mais.</li>
       <li>Para mover, arraste a pasta ou as fotos para outra pasta do menu. Para outro disco também: aí é copiado e conferido antes (demora mais).</li>
+      <li>Para publicar ou enviar, arraste a miniatura para fora do programa (uma página da internet, um e-mail, uma pasta): vai uma cópia. Foto RAW vai em JPG.</li>
       <li>Para colar fotos copiadas: <kbd>Ctrl</kbd>+<kbd>V</kbd>, ou botão direito na pasta → <b>📋 Colar aqui</b>.</li>
       <li><b>🔍 Identificar espécies</b> numa pasta já identificada pergunta se mantém ou apaga as confirmações (apagando, a espécie sai também do .xmp).</li>
       <li><b>⧉</b> mostra junto as fotos das subpastas.</li>
@@ -2280,10 +2281,24 @@ document.addEventListener('dragstart', e => {
   }
   if (!fotos.length) return;
   arrastandoFotos = fotos;
+  const fora = window.pywebview?.api?.arrastar_fotos;
+  if (fora) {  // janela própria: quem arrasta é o Windows, para poder soltar também em outros programas
+    e.preventDefault();
+    fora(fotos.map(f => ({ caminho: f.caminho, data: f.data || '' }))).catch(() => null).then(r => setTimeout(() => {
+      if (arrastandoFotos === fotos) arrastandoFotos = null;  // o soltar numa pasta do menu chega antes disto
+      document.querySelectorAll('.no.alvo-drop').forEach(x => x.classList.remove('alvo-drop'));
+      if (r && !r.ok) msg(r.erro, 'erro');
+    }, 300));
+    return;
+  }
   e.dataTransfer.effectAllowed = 'move';
   e.dataTransfer.setData('text/plain', fotos.map(f => f.caminho).join('\n'));
 });
 document.addEventListener('dragend', () => { arrastandoFotos = null; });
+const temArquivos = e => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+// Arquivo solto fora do menu de pastas: nada acontece (sem isto, a janela abriria o arquivo no lugar do programa)
+document.addEventListener('dragover', e => { if (temArquivos(e) && !e.defaultPrevented) { e.preventDefault(); e.dataTransfer.dropEffect = 'none'; } });
+document.addEventListener('drop', e => { if (temArquivos(e)) e.preventDefault(); });
 const discoDe = c => (c || '').slice(0, 2).toLowerCase();  // "c:", "f:"... (rede: "\\\\")
 const outroDisco = (a, b) => discoDe(a) !== discoDe(b);
 const AVISO_DISCO = '<p class="ajuda" style="margin:4px 0 0">É outro disco: tudo é <b>copiado</b>, conferido e só então apagado do lugar antigo. Pode demorar.</p>';
@@ -2326,7 +2341,7 @@ $('arvore').addEventListener('dragover', e => {
   const no = e.target.closest('.no');
   document.querySelectorAll('.no.alvo-drop').forEach(x => x !== no && x.classList.remove('alvo-drop'));
   if (!no || !(arrastandoFotos ? podeSoltarFotos(no.dataset.c) : podeSoltar(arrastando, no.dataset.c))) return;
-  e.preventDefault(); e.dataTransfer.dropEffect = 'move';
+  e.preventDefault(); e.dataTransfer.dropEffect = temArquivos(e) ? 'copy' : 'move';  // arrasto do Windows só permite "copiar"
   no.classList.add('alvo-drop');
 });
 $('arvore').addEventListener('dragleave', e => { const no = e.target.closest('.no'); if (no && !no.contains(e.relatedTarget)) no.classList.remove('alvo-drop'); });

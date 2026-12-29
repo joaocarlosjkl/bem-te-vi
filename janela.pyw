@@ -71,10 +71,14 @@ def main():
 
     barra = {"escura": True}  # muda pelo tema escolhido na tela
 
-    class Api:  # chamado pela tela (Configurações → Aparência)
-        def barra_titulo(self, escura=True):
+    class Api:  # chamado pela tela
+        def barra_titulo(self, escura=True):  # Configurações → Aparência
             barra["escura"] = bool(escura)
             barra_escura()
+
+        def arrastar_fotos(self, fotos):  # miniaturas arrastadas: podem ir para fora do programa
+            import arrastar
+            return arrastar.arrastar(janela, fotos, confirmar.jpg_da_foto)
 
     janela = webview.create_window(titulo, url, width=1440, height=900, min_size=(1000, 640), maximized=True,
                                    background_color="#16181b", text_select=True, js_api=Api())

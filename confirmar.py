@@ -694,9 +694,18 @@ def jpeg_grande(caminho: str) -> bytes:
     return dados
 
 
-def copiar_como_jpg(caminho: str, versao: str = "", data: str | None = None) -> str:
-    """Grava a foto como JPG numa pasta temporária e põe na área de transferência (como arquivo).
+def jpg_da_foto(caminho: str, versao: str = "", data: str | None = None) -> bytes:
+    """A foto em JPG, no tamanho cheio, para levar para fora (copiar, arrastar).
     versao: "editada" (prévia editada em outro programa), "original", ou "" = a editada se for grande."""
+    idx, x = editada_da_foto(caminho, data) if versao != "original" else (None, None)
+    dados = None
+    if x and (versao == "editada" or x["niveis"][-1] >= previas_externas.GRANDE):
+        dados = previas_externas.imagem(idx, x, 100000)  # a maior que houver
+    return dados or jpeg_grande(caminho)
+
+
+def copiar_como_jpg(caminho: str, versao: str = "", data: str | None = None) -> str:
+    """Grava a foto como JPG numa pasta temporária e põe na área de transferência (como arquivo)."""
     import tempfile
 
     pasta = Path(tempfile.gettempdir()) / "Bem-te-vi" / "copiadas"
@@ -708,11 +717,7 @@ def copiar_como_jpg(caminho: str, versao: str = "", data: str | None = None) -> 
         except OSError:
             pass
     destino = pasta / (Path(caminho).stem + ".jpg")
-    idx, x = editada_da_foto(caminho, data) if versao != "original" else (None, None)
-    dados = None
-    if x and (versao == "editada" or x["niveis"][-1] >= previas_externas.GRANDE):
-        dados = previas_externas.imagem(idx, x, 100000)  # a maior que houver
-    destino.write_bytes(dados or jpeg_grande(caminho))
+    destino.write_bytes(jpg_da_foto(caminho, versao, data))
     copiar_arquivos([str(destino)])
     return destino.name
 

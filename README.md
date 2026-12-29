@@ -156,6 +156,9 @@ como estão). Funciona a partir da 0.9.1; antes disso, instale a versão nova po
   e só então apagado do lugar antigo (demora mais).
 - **Copiar** (botão direito na foto): o arquivo original, ou como JPG (de um RAW, o JPG que a
   própria câmera guarda dentro dele), para colar em outro programa ou pasta.
+- **Arrastar para fora**: arraste a miniatura (na grade, todas as selecionadas) para uma página da internet,
+  um e-mail ou uma pasta do Explorer: vai uma cópia, o original fica no lugar. JPG vai o próprio arquivo;
+  RAW vai em JPG. Só na janela do programa instalado, não no navegador.
 - **Colar** (botão direito na pasta → "Colar aqui", ou `Ctrl+V` com a pasta aberta): copia para a
   pasta as fotos copiadas (no Explorer ou pelo "Copiar a foto"), com o `.xmp`; nada é substituído
   (nome repetido ganha `_2`).
@@ -269,6 +272,7 @@ RAW e JPG intocados, tags e estrelas, caminhos com acento, busca.
 - `revisao.py`: as abas Animais, Plantas, Fungos, Pessoas e Coisas (marcações de todas as pastas).
 - `renomear.py`: renomear as fotos de uma pasta.
 - `copias.py`: cópias exportadas recebem o cadastro das originais.
+- `arrastar.py`: arrastar fotos para fora do programa.
 - `descartar.py`: deletar, restaurar, mover (também para outro disco) e colar fotos (com os `.xmp`).
 - `copia.py`: cópia de segurança do catálogo (fazer, restaurar, reconectar pastas).
 - `atualizar.py`: "Verificar atualização" (procura a versão nova nas Releases deste repositório).
