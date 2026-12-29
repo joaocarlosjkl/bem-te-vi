@@ -7,8 +7,12 @@ para o estado onde a foto foi tirada (Brasil).
 
 Você só confirma: um clique (ou `Enter`) por foto, ou uma sequência inteira de uma vez.
 
-> **Versão 1.0**, a primeira depois da fase de testes (Beta), já usada num acervo real.
+> **Versão 1**, a primeira depois da fase de testes (Beta), já usada num acervo real.
 > Como com qualquer programa que mexe nos seus arquivos, mantenha uma cópia de segurança das fotos.
+>
+> **Quer testar a versão 2 (Beta)?** Ela identifica também outros bichos, plantas, fungos, pessoas e objetos, e
+> instala ao lado desta, sem mexer nela:
+> [versão 2.0 Beta 1](https://github.com/joaocarlosjkl/bem-te-vi/releases/tag/v2.0-beta.1).
 
 *Bird species suggestions for your photo folders (Brazil), confirmed by you and written as
 standard XMP tags. Runs locally on Windows. Interface in Portuguese.*
@@ -234,9 +238,9 @@ RAW e JPG intocados, tags e estrelas, caminhos com acento, busca.
 
 O que está planejado para as próximas versões (sem data definida):
 
-- [ ] **Outros grupos além das aves**: identificar outros animais, plantas e também pessoas.
-- [ ] **Avaliação automática das imagens**: sugerir estrelas pela qualidade da foto (foco,
-  nitidez, exposição).
+- [ ] **Outros grupos além das aves**: identificar outros animais, plantas e também pessoas (já em teste na 2 Beta).
+- [ ] **Avaliação automática das imagens**: sugerir estrelas pela qualidade da foto (já em teste
+  na 2 Beta).
 - [ ] **Tags nos vídeos**: espécie, local e estrelas também nos vídeos.
 
 Sugestões são bem-vindas (veja Contato). Encontrou um problema? Abra uma *issue* aqui no
