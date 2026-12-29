@@ -1888,6 +1888,25 @@ def previas_editadas_de_outro_programa(d):
 
 
 @teste
+@com_catalogo_temporario
+def modulos_das_redes_so_na_copia_liberada(d):
+    import redes
+    arq, cfg = redes.ARQ_VISIVEL, C.catalogo.ARQ_CONFIG
+    redes.ARQ_VISIVEL, C.catalogo.ARQ_CONFIG = d / "redes_local.txt", C.catalogo.PASTA_CATALOGO / "config.json"
+    try:
+        C.catalogo.salvar_config({"redes": ["bluesky"]})
+        assert not redes.ligados() and [m["chave"] for m in C.modulos_extras()] == ["estrelas"]
+        redes.ligar("wikiaves")
+        assert C.catalogo.ler_config()["redes"] == ["bluesky"]
+        redes.ARQ_VISIVEL.write_text("")
+        redes.ligar("wikiaves")
+        assert redes.ligados() == {"bluesky", "wikiaves"}
+        assert {m["chave"] for m in C.modulos_extras()} == {"estrelas", *redes.REDES}
+    finally:
+        redes.ARQ_VISIVEL, C.catalogo.ARQ_CONFIG = arq, cfg
+
+
+@teste
 def arrastar_para_fora_leva_jpg_e_nao_mexe_no_original(d):
     import arrastar as A
     (d / "x").mkdir()

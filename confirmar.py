@@ -420,7 +420,7 @@ def modulos_extras() -> list[dict]:
     return [{"chave": "estrelas", "nome": "Estrelas automáticas", "icone": "⭐", "tamanho": "1,7 GB",
              "dica": "⭐ Classificar… no botão direito da pasta: estrelas pela beleza da foto",
              "instalado": classificar.beleza_instalada()}] + [
-        dict(r, chave=k, instalado=k in redes.ligados(), sem_download=True) for k, r in redes.REDES.items()]
+        dict(r, chave=k, instalado=k in redes.ligados(), sem_download=True) for k, r in redes.REDES.items() if redes.visivel()]
 
 
 def base_instalada() -> bool:

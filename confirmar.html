@@ -1137,7 +1137,7 @@ kbd{background:var(--borda);border-radius:4px;padding:1px 5px;font-family:inheri
   <div class="cfg-pag" data-cfg="ident" hidden>
   <div class="cfg-grupo">
     <b>Módulos: o que o programa sabe identificar</b>
-    <div class="ajuda" style="margin:4px 0 6px">Cada módulo instalado aparece no botão direito da pasta e da foto (🔍 espécies, 👤 pessoas, 🏷 coisas, ⭐ estrelas, redes).</div>
+    <div class="ajuda" style="margin:4px 0 6px">Cada módulo instalado aparece no botão direito da pasta e da foto (🔍 espécies, 👤 pessoas, 🏷 coisas, ⭐ estrelas).</div>
     <div id="cfgModulos" class="cfg-modulos"></div>
     <div class="ajuda" id="cfgModInfo" style="margin-top:6px"></div>
   </div>
@@ -6554,7 +6554,7 @@ function desenharModulos(est) {
   const mods = [...base, ...((est && est.modulos) || (C && C.modulos) || []), ...((est && est.extras) || (C && C.extras) || [])];
   const rodando = est && est.rodando, fila = (est && est.fila) || [], erros = (est && est.erros) || {};
   // Em grupos: espécies | pessoas e coisas | outros (estrelas, redes)
-  const secao = m => m.chave === 'base' ? 'Necessário para identificar' : m.chave === 'pessoas' || COISAS_G.has(m.chave) ? 'Pessoas e coisas' : (est && est.extras || C && C.extras || []).some(x => x.chave === m.chave) ? 'Estrelas e redes sociais' : 'Espécies';
+  const secao = m => m.chave === 'base' ? 'Necessário para identificar' : m.chave === 'pessoas' || COISAS_G.has(m.chave) ? 'Pessoas e coisas' : (est && est.extras || C && C.extras || []).some(x => x.chave === m.chave) ? (mods.some(x => x.sem_download) ? 'Estrelas e redes sociais' : 'Estrelas') : 'Espécies';
   // "Instalar todos" só nas espécies (seres vivos); pessoas, coisas e estrelas ficam um a um
   const faltamEsp = mods.filter(m => secao(m) === 'Espécies' && !m.instalado && m.chave !== rodando && !fila.includes(m.chave)).length;
   let ultSec = '';
