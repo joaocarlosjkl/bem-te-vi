@@ -9,6 +9,7 @@ Se o arquivo completo já estiver no computador (cache do huggingface), os peda�
 senão, baixados aos pedaços (Range) do repositório oficial, na mesma revisão fixa do bioclip_aves.
 """
 
+from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 
@@ -65,15 +66,16 @@ def preparar(grupo: str, nomes: list | None = None, progresso=None) -> None:
         linhas = 768
         partes = []
         n_total, n_feito = len(blocos) * linhas, 0
-        for a, b in blocos:
-            pedacos = []
-            for r in range(linhas):
-                pedacos.append(_pedaco(URL + ".npy", 128 + (r * total + a) * 4, (b - a) * 4))
-                n_feito += 1
-                if progresso and n_feito % 16 == 0:
-                    progresso(n_feito / n_total)
-            dados = b"".join(pedacos)
-            partes.append(np.frombuffer(dados, dtype="<f4").reshape(linhas, b - a).astype(np.float16))
+        with ThreadPoolExecutor(max_workers=8) as ex:  # vários pedaços ao mesmo tempo (um por vez levava minutos)
+            for a, b in blocos:
+                pedacos = []
+                for p in ex.map(lambda r: _pedaco(URL + ".npy", 128 + (r * total + a) * 4, (b - a) * 4), range(linhas)):
+                    pedacos.append(p)
+                    n_feito += 1
+                    if progresso and n_feito % 16 == 0:
+                        progresso(n_feito / n_total)
+                dados = b"".join(pedacos)
+                partes.append(np.frombuffer(dados, dtype="<f4").reshape(linhas, b - a).astype(np.float16))
         emb = np.concatenate(partes, axis=1)
     np.save(PASTA / f"{grupo}.tmp.npy", emb)
     (PASTA / f"{grupo}.tmp.npy").replace(PASTA / f"{grupo}.npy")

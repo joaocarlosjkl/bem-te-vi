@@ -66,8 +66,10 @@ instalador (com a data e a versão de cada uma em `dados\listas_versoes.json`).
 | Runtime do Visual C++ (Microsoft) | baixado do site da Microsoft durante a instalação, se faltar; não vai dentro do instalador |
 | PyTorch, torchvision | BSD-3-Clause (e componentes de terceiros, ver as licenças que acompanham) |
 | pybioclip, open_clip | MIT |
-| pywebview (janela do programa) | BSD-3-Clause; usa o WebView2 da Microsoft, que já vem no Windows |
-| pythonnet, bottle | MIT |
+| pywebview (janela do programa) | BSD-3-Clause; no Windows usa o WebView2 da Microsoft, que já vem nele |
+| pythonnet, bottle, QtPy | MIT |
+| PyQt6 e PyQt6-WebEngine (Riverbank), janela do programa no Linux | GPL-3.0 |
+| Qt 6 (The Qt Company), no Linux | LGPL-3.0; o Qt WebEngine inclui o Chromium (BSD-3-Clause e outras) |
 | ultralytics, ultralytics-thop, ultralytics-platform | AGPL-3.0 |
 | OpenCV (opencv-python) | Apache-2.0 (inclui FFmpeg, LGPL-2.1) |
 | rawpy | MIT (inclui LibRaw, LGPL-2.1 ou CDDL-1.0) |

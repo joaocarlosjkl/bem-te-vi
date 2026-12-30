@@ -1605,6 +1605,7 @@ def fila_junta_pedidos_sem_perder_as_aves(d):
     res = (area / "resultados.json").read_text(encoding="utf-8")
     antes = C.modulos_instalados, C.catalogo.salvar_config
     C.modulos_instalados = lambda: {"aves", "mamiferos", "pessoas", "objetos"}
+    C._BASE_OK = True  # só a fila: não precisa do reconhecimento baixado
     C.catalogo.salvar_config = lambda c: None  # nunca a configuração de verdade
     try:
         app = catalogo_de_teste(None)
@@ -1665,6 +1666,7 @@ def identificar_de_novo_sem_aves_nao_apaga_as_aves(d):
     (area / "resultados.json").write_text(json.dumps(res), encoding="utf-8")
     antes = C.modulos_instalados, C.catalogo.salvar_config
     C.modulos_instalados = lambda: {"aves", "plantas", "insetos", "pessoas"}
+    C._BASE_OK = True  # só a fila: não precisa do reconhecimento baixado
     C.catalogo.salvar_config = lambda c: None
     try:
         app = catalogo_de_teste(None)
@@ -1940,6 +1942,52 @@ def arrastar_para_fora_leva_jpg_e_nao_mexe_no_original(d):
     os.utime(velha, (1, 1))
     A.limpar(d / "tmp")
     assert not velha.exists() and Path(a.arquivos[0]).exists()
+
+
+@teste
+def disco_externo_e_textos_deste_sistema(d):
+    """HD externo no Linux (/media, /run/media, /mnt) faz o papel da letra no Windows; textos sem "Windows" no Linux."""
+    import sistema as S
+    if S.WINDOWS:
+        assert S.partes_disco("F:\\Fotos\\a") == ("F:", "\\Fotos\\a") and "E:" in S.outros_discos("F:")
+        assert S.textos("Lixeira do Windows") == "Lixeira do Windows"
+        return
+    for c, r in {"/media/ana/HD/Fotos/x": ("/media/ana/HD", "/Fotos/x"), "/run/media/ana/HD": ("/run/media/ana/HD", ""),
+                 "/mnt/hd/Fotos": ("/mnt/hd", "/Fotos"), "/home/ana/media/x/y": ("", "/home/ana/media/x/y"),
+                 "/media/ana": ("", "/media/ana"), "/": ("", "/")}.items():
+        assert S.partes_disco(c) == r, (c, S.partes_disco(c))
+    assert S.disco_desconectado("/media/ninguem/HD/Fotos") and not S.disco_desconectado(str(d / "sumiu"))
+    assert "não está conectado" in C.catalogo.erro_pasta("/media/ninguem/HD/Fotos")
+    # religado com outro nome de montagem
+    antes = S._MONTADOS, os.path.ismount
+    (d / "HD2" / "Fotos").mkdir(parents=True)
+    try:
+        S._MONTADOS, os.path.ismount = (str(d) + "/*",), lambda x: Path(x).exists()
+        assert C.catalogo.achar_em_outro_disco(str(d / "HD" / "Fotos")) == str(d / "HD2" / "Fotos")
+    finally:
+        S._MONTADOS, os.path.ismount = antes
+    tela = S.textos((AQUI.parent / "confirmar.html").read_text(encoding="utf-8"))
+    sobra = [l.strip()[:90] for l in tela.splitlines() if ("Windows" in l or "Explorer" in l) and "//" not in l and "/*" not in l]
+    assert not sobra, sobra
+
+
+@teste
+def atualizacao_pega_o_arquivo_deste_sistema(d):
+    import atualizar as A
+    fim, marca = ("exe", "montagem") if os.name == "nt" else ("sh", "montagem-linux")
+    rel = {"tag_name": "v2.1", "body": "<!-- montagem: 20270101-0101 versao: 2.1 -->\n<!-- montagem-linux: 20270202-0202 versao: 2.1 -->",
+           "assets": [{"name": "Bem-te-vi-instalador.exe"}, {"name": "Bem-te-vi-instalador-linux.sh"}]}
+    antes = A.urllib.request.urlopen
+    import io
+    resposta = [rel]
+    A.urllib.request.urlopen = lambda *a, **k: io.BytesIO(json.dumps(resposta).encode())
+    try:
+        r = A._ultima_release()
+        assert r["exe"]["name"].endswith(fim) and r["marca"] == {"montagem": "20270101-0101", "montagem-linux": "20270202-0202"}[marca]
+        rel["body"] = "<!-- montagem%s: 20270101-0101 -->" % ("-linux" if os.name == "nt" else "")  # só a do outro sistema
+        assert A._ultima_release() is None
+    finally:
+        A.urllib.request.urlopen = antes
 
 
 def main():

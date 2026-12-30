@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import tempfile
 import threading
 import urllib.request
@@ -22,7 +23,10 @@ REPO = "joaocarlosjkl/bem-te-vi"
 API = f"https://api.github.com/repos/{REPO}/releases?per_page=50"
 CABECALHO = {"User-Agent": "Bem-te-vi", "Accept": "application/vnd.github+json"}
 PASTA = Path(tempfile.gettempdir()) / "Bem-te-vi" / "atualizacao"
-MARCA = re.compile(r"montagem:\s*(\d{8}-\d{4})(?:\s+versao:\s*([\w. ]+?))?\s*-->")
+# O Linux tem arquivo e marca próprios (<!-- montagem-linux: ... -->): os dois podem ser montados em horas diferentes
+FIM_ARQUIVO = "-instalador.exe" if sistema.WINDOWS else "-instalador-linux.sh"
+MARCA = re.compile(("montagem" if sistema.WINDOWS else "montagem-linux")
+                   + r":\s*(\d{8}-\d{4})(?:\s+versao:\s*([\w. ]+?))?\s*-->")
 # Linha de versões que esta cópia acompanha: só Releases cuja tag começa com LINHA (v1, v1.0.3...).
 # Pré-lançamentos (Beta) só valem se ACEITA_BETA.
 LINHA = "v2"
@@ -54,7 +58,7 @@ def _ultima_release() -> dict | None:
     for rel in rels:  # a mais nova primeiro
         if not serve(rel):
             continue
-        exe = next((a for a in rel.get("assets") or [] if a.get("name", "").lower().endswith("-instalador.exe")), None)
+        exe = next((a for a in rel.get("assets") or [] if a.get("name", "").lower().endswith(FIM_ARQUIVO)), None)
         m = MARCA.search(rel.get("body") or "")
         if exe and m:
             return {"marca": m.group(1), "versao": m.group(2) or "", "exe": exe, "nome": rel.get("name") or rel.get("tag_name") or ""}
@@ -109,7 +113,7 @@ class Baixador:
             exe = rel["exe"]
             total = exe.get("size") or 0
             PASTA.mkdir(parents=True, exist_ok=True)
-            for velho in PASTA.glob("*.exe"):  # sobra de outra vez
+            for velho in PASTA.glob("*" + Path(FIM_ARQUIVO).suffix):  # sobra de outra vez
                 try:
                     velho.unlink()
                 except OSError:
@@ -138,5 +142,11 @@ class Baixador:
         st = self.estado()
         if st["fase"] != "pronto" or not Path(st["arquivo"]).exists():
             raise ValueError("O instalador ainda não foi baixado.")
-        sistema.abrir(st["arquivo"])  # abre como um clique duplo
+        if sistema.WINDOWS:
+            sistema.abrir(st["arquivo"])  # abre como um clique duplo
+        else:  # numa janela de terminal; sem terminal, por trás. No fim ele abre o programa de novo
+            cmd = ["bash", st["arquivo"], "--atualizar"]
+            if not sistema.abrir_em_terminal(cmd):
+                with open(PASTA / "instalacao.log", "w") as log:
+                    subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
         return st["arquivo"]

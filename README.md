@@ -13,7 +13,7 @@ Você só confirma: um clique (ou `Enter`) por foto, ou uma sequência inteira d
 > depois, em ⚙ Configurações. Quem tem a versão 1 instala por cima: pastas e confirmações continuam.
 
 *Species suggestions (birds, other animals, plants, fungi) for your photo folders (Brazil), confirmed
-by you and written as standard XMP tags. Runs locally on Windows. Interface in Portuguese.*
+by you and written as standard XMP tags. Runs locally on Windows and Linux. Interface in Portuguese.*
 
 ## Segurança das suas fotos
 
@@ -53,6 +53,29 @@ Precisa de uns 5 GB livres, mais até 4,6 GB se você escolher todos os módulos
 
 Ao desinstalar, sai tudo o que foi baixado; a pasta `catalogo` (suas decisões) fica.
 
+## Instalar (Linux, 64 bits)
+
+Baixe o [`Bem-te-vi-instalador-linux.sh`](https://github.com/joaocarlosjkl/bem-te-vi/releases/latest/download/Bem-te-vi-instalador-linux.sh)
+(~51 MB) e rode num terminal:
+
+```
+bash ~/Downloads/Bem-te-vi-instalador-linux.sh
+```
+
+(Se a sua pasta de downloads tiver outro nome, ajuste o caminho.) Ele instala só para o seu usuário, sem senha,
+e já vem com o Python e o ExifTool. No terminal você escolhe os módulos, ele baixa as bibliotecas e cria o
+atalho **Bem-te-vi** no menu de programas; o reconhecimento e os módulos baixam depois, com o programa aberto,
+como no Windows.
+
+- **Sistema**: processador x86_64 e glibc 2.34 ou mais nova (Ubuntu 22.04, Debian 12 ou mais novos). Testado no
+  Ubuntu 26.04; nas outras distribuições deve funcionar, mas ainda não foi testado.
+- Se faltar alguma biblioteca do sistema, o instalador mostra o comando para instalar (apt, dnf, pacman ou zypper)
+  e pergunta se pode rodar: só aí pede a senha. Sem elas, o Bem-te-vi abre no navegador.
+- O programa fica em `~/.local/share/bem-te-vi/programa` e o catálogo em `~/.local/share/bem-te-vi/catalogo`.
+- Consertar ou tirar: "Bem-te-vi: reparar instalação" e "Bem-te-vi: desinstalar", no menu de programas. O catálogo
+  (suas decisões) fica.
+- Só no Windows: arrastar fotos para fora do programa. No Linux, use "Copiar a foto".
+
 ### Para desenvolver (a partir do código)
 
 Precisa do [Python](https://www.python.org/downloads/) 3.13 (a mesma versão que vai no instalador)
@@ -64,11 +87,13 @@ python -m venv .venv
 pip install -r requirements-lock.txt --extra-index-url https://download.pytorch.org/whl/cpu
 ```
 
+(No Linux: `python3.13 -m venv .venv`, `source .venv/bin/activate` e o mesmo `pip install`.)
+
 (`requirements-lock.txt` tem as versões exatas usadas no instalador; `requirements.txt`, só as mínimas.)
 
 Na primeira execução o programa baixa os modelos e as listas. Para montar o instalador:
 `powershell -ExecutionPolicy Bypass -File instalador\montar.ps1` (precisa do Git e do
-[Inno Setup 6](https://jrsoftware.org/isinfo.php); o resultado fica em `build\`).
+[Inno Setup 6](https://jrsoftware.org/isinfo.php); o resultado fica em `build\`). O do Linux: `python instalador/montar_linux.py`.
 
 ## Usar
 
@@ -192,7 +217,7 @@ como estão).
   outro lugar, o programa pergunta onde estão agora. Prévias e recortes são refeitos das fotos.
 
 Os arquivos de trabalho (prévias, recortes, sugestões, decisões) ficam em `catalogo/`, dentro
-da pasta do programa. Nas pastas de fotos só entra o `foto.xmp`
+da pasta do programa (no Linux, em `~/.local/share/bem-te-vi/catalogo`). Nas pastas de fotos só entra o `foto.xmp`
 (e a subpasta `Descartadas`, se você deletar fotos).
 
 ## Como a espécie é escolhida
@@ -281,14 +306,15 @@ RAW e JPG intocados, tags e estrelas, caminhos com acento, busca.
 - `rostos.py`: pessoas. `coisas.py`: objetos e cenas. `classificar.py`: estrelas automáticas.
 - `previas_externas.py`: mostra a foto editada em outro programa (só leitura).
 - `janela.pyw`: a janela própria do programa.
+- `sistema.py`: o que muda entre Windows e Linux (Lixeira, copiar arquivos, abrir pastas, discos).
 - `preparar.py`: baixa as bibliotecas depois de instalar ("Reparar instalação") e, chamado pelo programa, os modelos.
-- `instalador/`: monta o instalador (`montar.ps1` + `bem-te-vi.iss`, Inno Setup).
+- `instalador/`: monta o instalador (Windows: `montar.ps1` + `bem-te-vi.iss`, Inno Setup; Linux: `montar_linux.py` + `linux.sh`).
 - `ferramentas/`: geram as listas de nomes e espécies que vão com o programa (não são usadas no dia a dia).
 - `testes/`: testes rápidos de segurança e teste de acerto.
 
 ## Limitações conhecidas
 
-- Só Windows 10 ou 11 (64 bits). Linux e Mac: talvez no futuro.
+- Windows 10 ou 11 e Linux (64 bits). Mac: talvez no futuro.
 - Interface só em português; listas de espécies e locais só do Brasil.
 - Outros grupos além das aves: a identificação erra mais do que nas aves; confira antes de confirmar.
 - Roda no processador: identificar leva de 2 a 5 segundos por foto, conforme os grupos escolhidos (uma vez por pasta).

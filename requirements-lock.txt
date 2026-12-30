@@ -6,7 +6,7 @@ certifi==2026.11.20
 cffi==2.1.1
 charset-normalizer==3.5.3
 click==8.5.1
-clr_loader==0.3.1
+clr_loader==0.3.1 ; sys_platform == "win32"
 colorama==0.4.6
 contourpy==1.4.0
 cycler==0.12.1
@@ -46,7 +46,7 @@ pybioclip==2.1.6
 pycparser==3.12
 pyparsing==3.3.3
 python-dateutil==4.0.0
-pythonnet==3.2.1
+pythonnet==3.2.1 ; sys_platform == "win32"
 pywebview==6.2.1
 PyYAML==6.0.4
 rawpy==0.28.0
@@ -67,3 +67,10 @@ ultralytics-platform==0.1.122
 ultralytics-thop==2.2.5
 urllib3==2.8.0
 wcwidth==0.9.5
+# Só no Linux: a janela própria (Qt)
+PyQt6==6.12.1 ; sys_platform == "linux"
+PyQt6-Qt6==6.12.1 ; sys_platform == "linux"
+PyQt6_sip==13.13.1 ; sys_platform == "linux"
+PyQt6-WebEngine==6.140.1 ; sys_platform == "linux"
+PyQt6-WebEngine-Qt6==6.140.0 ; sys_platform == "linux"
+QtPy==2.4.3 ; sys_platform == "linux"

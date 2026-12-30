@@ -17,7 +17,7 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--txt);font-family:Inter,"Segoe UI",system-ui,sans-serif;font-size:14px}
 button{font-family:inherit;cursor:pointer;color:var(--txt)}
-input{font-family:inherit}
+input,select{font-family:inherit}
 input::placeholder{color:var(--fraco)}
 [hidden]{display:none !important}
 .app{height:100vh;display:flex;flex-direction:column}
@@ -1753,6 +1753,7 @@ async function buscarEstrelasExistentes() {
 
 /* ---------- Menu lateral: pastas ---------- */
 let C = null, JOB = null, timerJob = null;
+const SEP = () => C && C.sistema === 'linux' ? '/' : '\\';  // separador de pastas do sistema
 const filhos = new Map();                       // caminho -> subpastas já carregadas
 const abertos = new Set(lerLS('bemtevi.abertos', []));  // pastas expandidas (lembradas)
 const comSub = new Set(lerLS('bemtevi.comSub', []));    // pastas abertas com "Incluir subpastas" (lembradas)
@@ -2169,7 +2170,7 @@ document.addEventListener('keydown', e => {
 function trocarPrefixo(c, velho, novo) {
   if (!c) return c;
   const l = c.toLowerCase(), v = velho.toLowerCase();
-  return l === v || l.startsWith(v + '\\') ? novo + c.slice(velho.length) : c;
+  return l === v || l.startsWith(v + SEP()) ? novo + c.slice(velho.length) : c;
 }
 /* HD externo desligado (🔌 no menu). Religado com outra letra (era F:, voltou como E:): reconecta, levando
    junto as marcações, como ao mover a pasta */
@@ -2299,7 +2300,9 @@ const temArquivos = e => !!e.dataTransfer && [...e.dataTransfer.types].includes(
 // Arquivo solto fora do menu de pastas: nada acontece (sem isto, a janela abriria o arquivo no lugar do programa)
 document.addEventListener('dragover', e => { if (temArquivos(e) && !e.defaultPrevented) { e.preventDefault(); e.dataTransfer.dropEffect = 'none'; } });
 document.addEventListener('drop', e => { if (temArquivos(e)) e.preventDefault(); });
-const discoDe = c => (c || '').slice(0, 2).toLowerCase();  // "c:", "f:"... (rede: "\\\\")
+const discoDe = c => C && C.sistema === 'linux'  // HD externo/pendrive montado (/media/<usuário>/<disco>...); senão, o disco do sistema
+  ? (/^\/(?:run\/media\/[^/]+|media\/[^/]+|mnt)\/[^/]+/.exec(c || '') || ['/'])[0]
+  : (c || '').slice(0, 2).toLowerCase();  // "c:", "f:"... (rede: "\\\\")
 const outroDisco = (a, b) => discoDe(a) !== discoDe(b);
 const AVISO_DISCO = '<p class="ajuda" style="margin:4px 0 0">É outro disco: tudo é <b>copiado</b>, conferido e só então apagado do lugar antigo. Pode demorar.</p>';
 const podeSoltarFotos = para => !!arrastandoFotos && arrastandoFotos.some(f => !mesma(paiDe(f.caminho), para));
@@ -2335,8 +2338,8 @@ $('arvore').addEventListener('dragstart', e => {
   e.dataTransfer.effectAllowed = 'move';
   e.dataTransfer.setData('text/plain', arrastando);
 });
-const podeSoltar = (de, para) => de && para && !mesma(de, para) && !para.toLowerCase().startsWith(de.toLowerCase() + '\\')
-  && !mesma(de.replace(/\\[^\\]+$/, ''), para);
+const podeSoltar = (de, para) => de && para && !mesma(de, para) && !para.toLowerCase().startsWith(de.toLowerCase() + SEP())
+  && !mesma(paiDe(de), para);
 $('arvore').addEventListener('dragover', e => {
   const no = e.target.closest('.no');
   document.querySelectorAll('.no.alvo-drop').forEach(x => x !== no && x.classList.remove('alvo-drop'));
@@ -3528,12 +3531,12 @@ function fecharBuscaPasta() { $('buscaPasta').value = ''; desenharArvore(); }
 
 /* Abre na árvore o caminho até a pasta c (expande as pastas acima dela) */
 async function revelar(c) {
-  const raiz = C.raizes.find(r => c.toLowerCase().startsWith(r.caminho.toLowerCase().replace(/[\\/]$/, '') + '\\'));
+  const raiz = C.raizes.find(r => c.toLowerCase().startsWith(r.caminho.toLowerCase().replace(/[\\/]$/, '') + SEP()));
   if (!raiz) return;
-  const partes = c.slice(raiz.caminho.replace(/[\\/]$/, '').length + 1).split('\\');
+  const partes = c.slice(raiz.caminho.replace(/[\\/]$/, '').length + 1).split(SEP());
   let x = raiz.caminho.replace(/[\\/]$/, '');
   const cadeia = [raiz.caminho];
-  for (const p of partes.slice(0, -1)) { x += '\\' + p; cadeia.push(x); }
+  for (const p of partes.slice(0, -1)) { x += SEP() + p; cadeia.push(x); }
   for (const y of cadeia) { abertos.add(y); if (!filhos.has(y)) filhos.set(y, await api('/api/arvore?caminho=' + encodeURIComponent(y))); }
   salvarLS('bemtevi.abertos', [...abertos]);
 }
@@ -4038,7 +4041,7 @@ async function separarMidias() {
 /* Pasta já identificada: faixa de aviso (fotos novas / identificação em andamento nesta pasta) */
 /* A identificação em andamento é desta pasta (ou de uma subpasta dela, com "Incluir subpastas")? */
 const jobAqui = () => !!(JOB && E && E.pasta && (mesma(JOB.pasta, E.pasta)
-  || (E.subpastas && JOB.pasta.toLowerCase().startsWith(E.pasta.toLowerCase().replace(/[\\/]$/, '') + '\\'))));
+  || (E.subpastas && JOB.pasta.toLowerCase().startsWith(E.pasta.toLowerCase().replace(/[\\/]$/, '') + SEP()))));
 
 /* Selos no cabeçalho: identificação em andamento, fotos novas, subpastas sem identificação */
 function desenharCabecalho() {
@@ -4243,7 +4246,7 @@ document.addEventListener('click', async e => {
   msg(`${lista.length} pasta(s) tirada(s) da fila.`, 'ok');
 });
 const aquiPasta = p => !!(E && E.pasta && p && (mesma(p, E.pasta)
-  || (E.subpastas && p.toLowerCase().startsWith(E.pasta.toLowerCase().replace(/[\\/]$/, '') + '\\'))));
+  || (E.subpastas && p.toLowerCase().startsWith(E.pasta.toLowerCase().replace(/[\\/]$/, '') + SEP()))));
 let marcaFila = '';
 function vigiarJob() {
   if (timerJob) return;
@@ -4282,7 +4285,7 @@ async function inicio() {
   JOB = C.job;
   fimVisto = Math.max(0, ...((JOB && JOB.fim) || []).map(x => x.n));  // as que terminaram antes de abrir a tela não contam
   // Abre na árvore o caminho até a última pasta usada
-  if (C.atual && !(C.raizes.find(x => mesma(x.caminho, C.atual) || C.atual.toLowerCase().startsWith(x.caminho.toLowerCase() + '\\')) || {}).desconectado) await revelar(C.atual);
+  if (C.atual && !(C.raizes.find(x => mesma(x.caminho, C.atual) || C.atual.toLowerCase().startsWith(x.caminho.toLowerCase() + SEP())) || {}).desconectado) await revelar(C.atual);
   if (C.atual && comSub.has(C.atual)) await api('/api/abrir', { caminho: C.atual, subpastas: true });
   for (const x of abertos) if (!filhos.has(x)) filhos.set(x, await api('/api/arvore?caminho=' + encodeURIComponent(x)));
   await carregar();
@@ -4924,7 +4927,7 @@ async function procurarFotos(fotos) {
 function delDestino() { return lerLS('bemtevi.delDestino', 'descartadas') === 'lixeira' ? 'lixeira' : 'descartadas'; }
 function delPerguntar() { return lerLS('bemtevi.delPerguntar', true); }
 const naDescartadas = c => /[\\/]descartadas[\\/][^\\/]+$/i.test(c);
-const caminhoGaleria = a => E.pasta.replace(/[\\/]+$/, '') + '\\' + a;  // pasta ainda não identificada
+const caminhoGaleria = a => E.pasta.replace(/[\\/]+$/, '') + SEP() + a;  // pasta ainda não identificada
 let deletando = false;
 /* fotos: [{caminho, arquivo}]. Devolve true se saiu alguma */
 async function deletarFotos(fotos) {
@@ -4966,7 +4969,7 @@ async function esvaziarDescartadas() {
     if (!i.ok) { avisar('Não deu para enviar', esc(i.erro || 'Erro')); return; }
     const n = i.caminhos.length, tam = i.bytes >= 1e9 ? (i.bytes / 1e9).toFixed(1).replace('.', ',') + ' GB' : Math.max(1, Math.round(i.bytes / 1e6)) + ' MB';
     if (!await perguntar(n > 1 ? `Enviar ${n} fotos para a Lixeira?` : 'Enviar 1 foto para a Lixeira?',
-      `<p style="margin:0">${n > 1 ? `As <b>${n}</b> fotos` : 'A foto'} de <b>${esc(nomeDe(paiDe(pasta)))}\\${esc(nomeDe(pasta))}</b> (<b>${tam}</b>) ${n > 1 ? 'vão' : 'vai'} para a Lixeira do Windows, com os arquivos .xmp. Dá para recuperar por lá.</p>`, 'Enviar para a Lixeira')) return;
+      `<p style="margin:0">${n > 1 ? `As <b>${n}</b> fotos` : 'A foto'} de <b>${esc(nomeDe(paiDe(pasta)))}${SEP()}${esc(nomeDe(pasta))}</b> (<b>${tam}</b>) ${n > 1 ? 'vão' : 'vai'} para a Lixeira do Windows, com os arquivos .xmp. Dá para recuperar por lá.</p>`, 'Enviar para a Lixeira')) return;
     msg('Enviando para a Lixeira…');
     let r;
     try { r = await api('/api/deletar', { caminhos: i.caminhos, destino: 'lixeira' }); }

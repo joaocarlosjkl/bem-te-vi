@@ -177,18 +177,17 @@ def fotos_resolvidas(dados: Path) -> set[str]:
 
 def disco_desconectado(caminho: str) -> bool:
     """O disco da pasta (ex.: um HD externo) não está ligado agora?"""
-    raiz = os.path.splitdrive(normalizar(caminho))[0]
-    return bool(raiz) and not os.path.exists(raiz + os.sep)
+    return sistema.disco_desconectado(normalizar(caminho))
 
 
 def achar_em_outro_disco(caminho: str) -> str | None:
     """Disco religado com outra letra (era F:, voltou como E:): o mesmo caminho em outro disco ligado."""
-    letra, resto = os.path.splitdrive(normalizar(caminho))
-    if len(letra) != 2 or not resto.strip("\\/"):
+    disco, resto = sistema.partes_disco(normalizar(caminho))
+    if not disco or not resto.strip("\\/"):
         return None
-    for l in "CDEFGHIJKLMNOPQRSTUVWXYZ":
-        if l + ":" != letra.upper() and os.path.isdir(l + ":" + resto):
-            return normalizar(l + ":" + resto)
+    for outro in sistema.outros_discos(disco):
+        if os.path.isdir(outro + resto):
+            return normalizar(outro + resto)
     return None
 
 
@@ -211,7 +210,7 @@ def achar_renomeada(caminho: str) -> dict | None:
         velho = pasta_do_resultado(arq)
         if not velho or os.path.isdir(velho) or disco_desconectado(velho):
             continue
-        if os.path.splitdrive(velho)[0].lower() != os.path.splitdrive(caminho)[0].lower():
+        if sistema.partes_disco(velho)[0].lower() != sistema.partes_disco(caminho)[0].lower():
             continue
         nomes = {f.get("arquivo", "").lower() for f in (_ler_json(arq, {}).get("fotos") or [])}
         iguais = len(nomes & atuais)
@@ -233,7 +232,7 @@ def achar_renomeada(caminho: str) -> dict | None:
 def erro_pasta(caminho: str) -> str:
     """Mensagem para pasta que não está no disco: disco desconectado ou pasta que sumiu."""
     if disco_desconectado(caminho):
-        return (f"O disco desta pasta ({os.path.splitdrive(normalizar(caminho))[0]}) não está conectado. "
+        return (f"O disco desta pasta ({sistema.partes_disco(normalizar(caminho))[0]}) não está conectado. "
                 "Conecte o disco e aperte F5. As marcações continuam guardadas.")
     return f"Pasta não encontrada: {caminho}. Aperte F5 para atualizar."
 
@@ -467,6 +466,9 @@ def escolher_pasta_windows(titulo: str = "Bem-te-vi: escolha uma pasta de fotos"
 
 def escolher_arquivo_windows(titulo: str, tipos: list) -> str:
     """Janela do Windows para escolher um arquivo (tipos = [(nome, "*.ext")]). '' se cancelar."""
+    if not sistema.WINDOWS:
+        escolhido = sistema.escolher_arquivo_linux(titulo, tipos)
+        return normalizar(escolhido) if escolhido else ""
     import json as _json
     codigo = ("import sys, json, tkinter as tk; from tkinter import filedialog; r = tk.Tk(); r.withdraw(); "
               "r.attributes('-topmost', True); print(filedialog.askopenfilename(title=sys.argv[1], "
@@ -478,7 +480,8 @@ def escolher_arquivo_windows(titulo: str, tipos: list) -> str:
 def escolher_copia_windows() -> str:
     """Janela do Windows para escolher um arquivo de cópia de segurança (.zip). '' se cancelar."""
     if not sistema.WINDOWS:
-        escolhido = sistema.escolher_copia_linux("Bem-te-vi: escolha a cópia de segurança")
+        escolhido = sistema.escolher_arquivo_linux("Bem-te-vi: escolha a cópia de segurança", [
+            ("Cópia do Bem-te-vi", "Bem-te-vi-copia-*.zip"), ("Arquivos zip", "*.zip")])
         return normalizar(escolhido) if escolhido else ""
     codigo = ("import tkinter as tk; from tkinter import filedialog; r = tk.Tk(); r.withdraw(); "
               "r.attributes('-topmost', True); print(filedialog.askopenfilename(title='Bem-te-vi: escolha a cópia de segurança', "

@@ -163,6 +163,7 @@ def main():
         print(f"Janela própria indisponível ({e}); abrindo no navegador.")
         webbrowser.open(url)
         threading.Event().wait()
+    sistema.guardar_preferencias_da_janela()
     os._exit(0)  # encerra também o servidor e a identificação em andamento
 
 

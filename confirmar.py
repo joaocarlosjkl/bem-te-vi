@@ -3491,7 +3491,7 @@ class Catalogo:
             return {"ok": False, "erro": "Pasta não encontrada. Aperte F5 para atualizar."}
         if os.path.isdir(velho):
             return {"ok": False, "erro": "A pasta continua no disco de antes; nada a reconectar."}
-        if not d.get("renomeada") and os.path.splitdrive(velho)[1].lower() != os.path.splitdrive(novo)[1].lower():
+        if not d.get("renomeada") and sistema.partes_disco(velho)[1].lower() != sistema.partes_disco(novo)[1].lower():
             return {"ok": False, "erro": "Só dá para reconectar a mesma pasta em outro disco."}
         if d.get("renomeada") and (catalogo.pasta_dados(novo) / "resultados.json").exists():
             return {"ok": False, "erro": "Esta pasta já tem identificação própria; nada foi mudado."}
@@ -3925,6 +3925,7 @@ class Catalogo:
                              # do computador) passa na frente; sozinha ela continua na mesma velocidade
                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
                              | getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0))
+        sistema.prioridade_baixa(p.pid)  # (no Linux; no Windows já foi no creationflags)
         self.res_proc = p
         threading.Thread(target=self._acompanhar, args=(p,), daemon=True).start()
         return p
@@ -4263,6 +4264,8 @@ def criar_handler(app: Catalogo):
                 pass  # o navegador cancelou (pulou para outro trecho ou fechou o tocador)
 
         def _json(self, dados, cod=200):
+            if not sistema.WINDOWS and isinstance(dados, dict):
+                dados = {k: sistema.textos(v) if k in ("erro", "aviso") and isinstance(v, str) else v for k, v in dados.items()}
             self._resp(cod, json.dumps(dados, ensure_ascii=False).encode("utf-8"))
 
         def _pasta(self) -> Pasta:
@@ -4275,7 +4278,7 @@ def criar_handler(app: Catalogo):
                 u = urlparse(self.path)
                 q = parse_qs(u.query)
                 if u.path in ("/", "/index.html"):
-                    return self._resp(200, (AQUI / "confirmar.html").read_bytes(), "text/html; charset=utf-8")
+                    return self._resp(200, sistema.textos((AQUI / "confirmar.html").read_text(encoding="utf-8")).encode("utf-8"), "text/html; charset=utf-8")
                 if u.path == "/bem-te-vi.ico":  # o mesmo ícone do programa (boas-vindas e aba)
                     return self._resp(200, (AQUI / "bem-te-vi.ico").read_bytes(), "image/x-icon", "max-age=3600")
                 if u.path == "/api/catalogo":

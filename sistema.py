@@ -200,6 +200,41 @@ def _ponto_de_montagem(p: Path) -> Path:
     return p
 
 
+_MONTADOS = ("/run/media/*/*", "/media/*/*", "/mnt/*")  # onde o Linux põe HD externo, pendrive e cartão
+
+
+def partes_disco(caminho: str) -> tuple[str, str]:
+    """(disco, resto do caminho). Windows: ("F:", "\\Fotos"); Linux: ("/media/ana/HD", "/Fotos"),
+    ou ("", caminho) no disco do sistema."""
+    if WINDOWS:
+        return os.path.splitdrive(caminho)
+    p = caminho.split("/")
+    for molde in _MONTADOS:
+        n = molde.count("/") + 1
+        if len(p) >= n and p[1:n] and all(m == "*" or m == x for m, x in zip(molde.split("/"), p)) and all(p[1:n]):
+            return "/".join(p[:n]), "".join("/" + x for x in p[n:])
+    return "", caminho
+
+
+def disco_desconectado(caminho: str) -> bool:
+    """O disco da pasta (ex.: um HD externo) não está ligado agora?"""
+    disco, _ = partes_disco(caminho)
+    if not disco:
+        return False
+    if WINDOWS:
+        return not os.path.exists(disco + os.sep)
+    # a pasta onde o disco é montado pode continuar lá, vazia, com ele desligado
+    return not os.path.exists(caminho) and not os.path.ismount(disco)
+
+
+def outros_discos(disco: str) -> list[str]:
+    """Os outros lugares onde o mesmo disco pode estar agora (outra letra; no Linux, outro nome de montagem)."""
+    if WINDOWS:
+        return [l + ":" for l in "CDEFGHIJKLMNOPQRSTUVWXYZ" if l + ":" != disco.upper()] if len(disco) == 2 else []
+    import glob
+    return [d for molde in _MONTADOS for d in sorted(glob.glob(molde)) if d != disco and os.path.ismount(d)]
+
+
 def mesmo_disco(a: str, b: str) -> bool:
     """Os dois caminhos estão no mesmo disco? (mover = renomear, sem copiar)"""
     if WINDOWS:
@@ -383,10 +418,11 @@ def achar_exiftool() -> str:
 # No Linux a do tkinter é antiga e difícil de usar: vai a do Qt (que já vem junto, para a janela própria),
 # abrindo na pasta pessoal; sem Qt, a do sistema (zenity/kdialog); por último, a do tkinter.
 
-_QT_PASTA = ("import sys; from PyQt6.QtWidgets import QApplication, QFileDialog; a = QApplication(sys.argv[:1]); "
-             "print(QFileDialog.getExistingDirectory(None, sys.argv[1], sys.argv[2]) or '')")
-_QT_ARQUIVO = ("import sys; from PyQt6.QtWidgets import QApplication, QFileDialog; a = QApplication(sys.argv[:1]); "
-               "print(QFileDialog.getOpenFileName(None, sys.argv[1], sys.argv[2], sys.argv[3])[0] or '')")
+_QT = ("import sys; from PyQt6.QtWidgets import QApplication, QFileDialog; "
+       "from PyQt6.QtCore import QLibraryInfo, QTranslator; a = QApplication(sys.argv[:1]); t = QTranslator(); "
+       "t.load('qtbase_pt_BR', QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)) and a.installTranslator(t); ")
+_QT_PASTA = _QT + "print(QFileDialog.getExistingDirectory(None, sys.argv[1], sys.argv[2]) or '')"
+_QT_ARQUIVO = _QT + "print(QFileDialog.getOpenFileName(None, sys.argv[1], sys.argv[2], sys.argv[3])[0] or '')"
 
 
 def _rodar(cmd: list[str]) -> tuple[bool, str]:
@@ -413,15 +449,171 @@ def escolher_pasta_linux(titulo: str) -> str:
     return _rodar([sys.executable, "-c", codigo, titulo, casa])[1]
 
 
-def escolher_copia_linux(titulo: str) -> str:
+def escolher_arquivo_linux(titulo: str, tipos: list) -> str:
+    """tipos = [(nome, "*.ext")]"""
     casa = str(Path.home())
-    ok, saida = _rodar([sys.executable, "-c", _QT_ARQUIVO, titulo, casa,
-                        "Cópia do Bem-te-vi (Bem-te-vi-copia-*.zip);;Arquivos zip (*.zip)"])
+    ok, saida = _rodar([sys.executable, "-c", _QT_ARQUIVO, titulo, casa, ";;".join(f"{n} ({p})" for n, p in tipos)])
     if ok:
         return saida
     if shutil.which("zenity"):
-        return _rodar(["zenity", "--file-selection", "--title", titulo, "--file-filter", "*.zip"])[1]
+        return _rodar(["zenity", "--file-selection", "--title", titulo,
+                       *[f"--file-filter={n} | {p}" for n, p in tipos]])[1]
     codigo = ("import sys, tkinter as tk; from tkinter import filedialog; r = tk.Tk(); r.withdraw(); "
               "print(filedialog.askopenfilename(title=sys.argv[1], initialdir=sys.argv[2], "
-              "filetypes=[('Arquivos zip', '*.zip')]) or '')")
-    return _rodar([sys.executable, "-c", codigo, titulo, casa])[1]
+              "filetypes=[tuple(x.split('|')) for x in sys.argv[3:]]) or '')")
+    return _rodar([sys.executable, "-c", codigo, titulo, casa, *[f"{n}|{p}" for n, p in tipos]])[1]
+
+
+# ---------------------------------------------------------------- textos
+
+_TEXTOS_LINUX = [  # os textos do programa são escritos para o Windows; no Linux trocam estas expressões, nesta ordem
+    ("Abrir no Explorer", "Abrir a pasta"),
+    ("(ou no Explorer)", "(ou no gerenciador de arquivos)"),
+    ("no Explorer", "no gerenciador de arquivos"),
+    ("Lixeira do Windows", "Lixeira"),
+    ("janela do Windows", "janela que abriu"),
+    ("O Windows", "O sistema"),
+    ("ao Windows", "ao sistema"),
+    ("do Windows", "do sistema"),
+    ("no Windows", "no sistema"),
+]
+
+
+def textos(t: str) -> str:
+    """O texto da tela (ou de um aviso) com os nomes que valem neste sistema."""
+    if not WINDOWS:
+        for de, para in _TEXTOS_LINUX:
+            t = t.replace(de, para)
+    return t
+
+
+# ---------------------------------------------------------------- processos
+
+def prioridade_baixa(pid: int) -> None:
+    """Linux: o processo passa a dar a vez aos outros (a tela não trava durante a identificação)."""
+    if not WINDOWS:
+        try:
+            os.setpriority(os.PRIO_PROCESS, pid, 5)
+        except OSError:
+            pass
+
+
+def acabar_com(pid: int) -> None:
+    """Se o programa `pid` (que abriu este) fechar, este processo também termina."""
+    import threading
+
+    if not WINDOWS:
+        def vigiar():
+            while os.getppid() == pid:
+                time.sleep(1)
+            os._exit(1)
+        threading.Thread(target=vigiar, daemon=True).start()
+        return
+    import ctypes
+
+    k32 = ctypes.windll.kernel32
+    k32.OpenProcess.restype = ctypes.c_void_p
+    h = k32.OpenProcess(0x00100000, False, pid)  # SYNCHRONIZE
+
+    def esperar():
+        k32.WaitForSingleObject(ctypes.c_void_p(h), 0xFFFFFFFF)
+        os._exit(1)
+
+    if h:
+        threading.Thread(target=esperar, daemon=True).start()
+
+
+_TERMINAIS = [("ptyxis", ["--"]), ("kgx", ["--"]), ("gnome-terminal", ["--"]), ("konsole", ["-e"]),
+              ("xfce4-terminal", ["-x"]), ("mate-terminal", ["-x"]), ("tilix", ["-e"]), ("lxterminal", ["-e"]),
+              ("x-terminal-emulator", ["-e"]), ("alacritty", ["-e"]), ("kitty", []), ("foot", []), ("xterm", ["-e"])]
+
+
+def abrir_em_terminal(cmd: list[str]) -> bool:
+    """Linux: roda o comando numa janela de terminal (para a pessoa ver o andamento). False = não há terminal."""
+    for nome, antes in _TERMINAIS:
+        if shutil.which(nome):
+            try:
+                p = subprocess.Popen([nome, *antes, *cmd], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                     stderr=subprocess.DEVNULL, start_new_session=True, cwd=str(Path.home()))
+            except OSError:
+                continue
+            try:
+                if p.wait(1.5) != 0:  # não abriu: tenta o próximo
+                    continue
+            except subprocess.TimeoutExpired:
+                pass
+            return True
+    return False
+
+
+# ---------------------------------------------------------------- janela própria (Linux)
+
+def qt_abre() -> bool:
+    """Linux: a janela própria (Qt) funciona neste computador? False = falta alguma biblioteca do sistema."""
+    if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+        return False
+    if _sem_isolamento():
+        # Ubuntu 24.04+ e outros não deixam o motor de páginas montar a área isolada dele, e a janela não
+        # abriria. Ela só mostra a tela do próprio programa (127.0.0.1), nunca páginas da internet.
+        os.environ["QTWEBENGINE_DISABLE_SANDBOX"] = "1"
+    # Biblioteca faltando faz o Qt derrubar o processo inteiro: testa antes, num processo à parte
+    r = subprocess.run([sys.executable, "-c", "import sys; from PyQt6.QtWebEngineWidgets import QWebEngineView; "
+                        "from PyQt6.QtWidgets import QApplication; QApplication(sys.argv[:1])"],
+                       stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace")
+    if r.returncode:
+        print("Qt não abriu: " + (r.stderr or "").strip()[-600:])
+        return False
+    return True
+
+
+def preparar_qt() -> bool:
+    """Linux: deixa o Qt pronto para a janela própria (nome e ícone na barra de tarefas, botões em português).
+    False = o Qt não abre neste computador: usar o navegador."""
+    if not qt_abre():
+        return False
+    from PyQt6 import QtWebEngineWidgets  # noqa: F401 — tem que vir antes do QApplication
+    from PyQt6.QtCore import QLibraryInfo, QTranslator
+    from PyQt6.QtGui import QGuiApplication
+    from PyQt6.QtWidgets import QApplication
+
+    QGuiApplication.setDesktopFileName("bem-te-vi")  # liga a janela ao atalho do menu (ícone na barra)
+    app = QApplication(["bem-te-vi"])
+    app.setApplicationName("bem-te-vi")
+    app.setApplicationDisplayName("")
+    t = QTranslator(app)
+    if t.load("qtbase_pt_BR", QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)):
+        app.installTranslator(t)
+    preparar_qt.app = app  # não deixar o Python jogar fora
+    return True
+
+
+def _sem_isolamento() -> bool:
+    def ler(arq):
+        try:
+            return Path("/proc/sys", arq).read_text().strip()
+        except OSError:
+            return ""
+    return (ler("kernel/apparmor_restrict_unprivileged_userns") == "1" or ler("kernel/unprivileged_userns_clone") == "0"
+            or ler("user/max_user_namespaces") == "0")
+
+
+def guardar_preferencias_da_janela() -> None:
+    """Linux: o Qt só passa as preferências da tela para o disco uns segundos depois de mudarem, ou quando a
+    página é desfeita. Desfaz a página ao fechar, para a última mudança não se perder."""
+    if WINDOWS:
+        return
+    try:
+        from PyQt6 import sip
+        from PyQt6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
+        from PyQt6.QtWidgets import QApplication
+        import gc
+
+        for tipo in (QWebEnginePage, QWebEngineProfile):  # a página antes do perfil dela
+            for o in [o for o in gc.get_objects() if isinstance(o, tipo)]:
+                if not sip.isdeleted(o):
+                    sip.delete(o)
+        for _ in range(20):
+            QApplication.processEvents()
+            time.sleep(0.02)
+    except Exception as e:
+        print(f"preferências da janela: {e}")

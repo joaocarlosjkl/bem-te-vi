@@ -3,7 +3,8 @@ Bem-te-vi: preparação depois de instalar (o instalador roda isto sozinho).
 
 Baixa o que o programa precisa e que não vem dentro do instalador:
   1. bibliotecas Python (versões exatas de requirements-lock.txt; PyTorch só de processador)
-  2. runtime do Visual C++ da Microsoft, se faltar no Windows (pede permissão de administrador)
+  2. Windows: runtime do Visual C++ da Microsoft, se faltar (pede permissão de administrador)
+     Linux: só confere se a janela própria abre (quem instala o que faltar do sistema é a pessoa)
   3. as listas de espécies e municípios já vêm no instalador
      (só são baixadas se faltarem)
 Pode rodar de novo a qualquer hora ("Reparar instalação"): o que já foi baixado é pulado.
@@ -46,6 +47,15 @@ def bibliotecas():
 
 
 def runtime_vc():
+    if os.name != "nt":
+        titulo(2, "Janela do programa")
+        sys.path.insert(0, str(AQUI))
+        import sistema as s
+        if s.qt_abre():
+            print("  ok.")
+        else:
+            print("  Falta alguma biblioteca do sistema: por enquanto o Bem-te-vi abre no navegador.")
+        return
     titulo(2, "Componente do Windows (Microsoft)")
     sistema = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32"
     if (sistema / "msvcp140.dll").exists() and (sistema / "vcruntime140_1.dll").exists():
@@ -99,26 +109,12 @@ def bioclip():
     classificador()  # baixa o modelo e só os dados das aves (ver bioclip_aves.py)
 
 
-def acabar_com(pid: int):
-    """Se o programa que pediu o download fechar, este processo também termina."""
-    import ctypes
-    import threading
-
-    k32 = ctypes.windll.kernel32
-    k32.OpenProcess.restype = ctypes.c_void_p
-    h = k32.OpenProcess(0x00100000, False, pid)  # SYNCHRONIZE
-
-    def esperar():
-        k32.WaitForSingleObject(ctypes.c_void_p(h), 0xFFFFFFFF)
-        os._exit(1)
-
-    if h:
-        threading.Thread(target=esperar, daemon=True).start()
-
-
 def modelos():
     """--modelos PID: chamado pelo programa aberto. O erro vai na última linha, para a tela."""
-    acabar_com(int(sys.argv[2]))
+    sys.path.insert(0, str(AQUI))
+    import sistema
+
+    sistema.acabar_com(int(sys.argv[2]))
     try:
         yolo()
         bioclip()
@@ -139,7 +135,8 @@ def main():
             passo()
     except Exception as e:  # noqa: BLE001 — qualquer falha vira uma mensagem simples
         print(f"\nERRO: {e}")
-        print("Confira a internet e rode de novo: menu Iniciar > Bem-te-vi > Reparar instalação.")
+        print("Confira a internet e rode de novo: " + ("menu Iniciar > Bem-te-vi > Reparar instalação." if os.name == "nt"
+              else "no menu de programas, “Bem-te-vi: reparar instalação”."))
         pausa()
         sys.exit(1)
     (AQUI / "instalado.ok").write_text("ok", encoding="utf-8")
@@ -148,6 +145,9 @@ def main():
         import time
 
         time.sleep(3)  # deu certo: fecha sozinha (só com erro ela espera o Enter, para dar tempo de ler)
+    if "--abrir" in sys.argv:  # Linux: o programa pediu para terminar a preparação antes de abrir
+        subprocess.Popen([sys.executable, str(AQUI / "janela.pyw")], cwd=AQUI, start_new_session=True,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 if __name__ == "__main__":
