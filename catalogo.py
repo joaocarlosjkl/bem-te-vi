@@ -15,8 +15,10 @@ import subprocess
 import sys
 from pathlib import Path
 
+import sistema
+
 AQUI = Path(__file__).parent
-PASTA_CATALOGO = AQUI / "catalogo"
+PASTA_CATALOGO = sistema.pasta_catalogo()  # Windows: <programa>\catalogo; Linux: ~/.local/share/bem-te-vi
 ARQ_CONFIG = PASTA_CATALOGO / "config.json"
 
 EXT_RAW = {".cr3", ".cr2", ".nef", ".arw", ".dng", ".orf", ".rw2"}
@@ -24,7 +26,7 @@ EXT_JPG = {".jpg", ".jpeg", ".png", ".tif", ".tiff"}
 EXT_FOTOS = EXT_RAW | EXT_JPG
 EXT_VIDEO = {".mp4", ".mov", ".avi", ".mts", ".m2ts", ".mkv", ".wmv", ".3gp", ".m4v", ".mpg", ".mpeg", ".webm"}
 EXT_AUDIO = {".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg", ".wma", ".amr", ".opus"}
-# Subpastas criadas pelo botão "Separar áudio e vídeo"
+# Subpastas criadas pelo botão "Mover vídeos e áudios para subpastas"
 PASTA_VIDEO, PASTA_AUDIO = "Vídeos", "Áudios"
 # Pastas que não aparecem na árvore
 IGNORAR = {"backup_xmp", "$recycle.bin", "system volume information"}
@@ -141,6 +143,100 @@ def sem_marcacao(dados: Path) -> set[str]:
     return nada
 
 
+_CACHE_RESOLVIDAS = {}
+
+
+def fotos_resolvidas(dados: Path) -> set[str]:
+    """Fotos que não precisam de mais nada: todas as marcações de bicho ou planta decididas (a 1ª em
+    confirmacoes.json, as outras em aves_extras.json) ou nenhuma marcação. Pessoas não contam.
+    Mesma regra de confirmar.marcacoes_pendentes e da tela; as marcações como em Pasta.aves_da_foto."""
+    nomes = ["resultados.json", "aves_manuais.json", "aves_apagadas.json", "confirmacoes.json", "aves_extras.json"]
+    arqs = [dados / n for n in nomes]
+    chave = tuple(os.path.getmtime(a) if a.exists() else 0 for a in arqs)
+    c = _CACHE_RESOLVIDAS.get(str(dados))
+    if c and c[0] == chave:
+        return c[1]
+    res, manuais, apagadas, conf, ext = (_ler_json(a, {}) for a in arqs)
+    ok = set()
+    for f in res.get("fotos") or []:
+        cam = f["caminho"]
+        auto = f.get("aves") or [{"caixa": f.get("caixa")}]
+        man = manuais.get(cam) or []
+        if man and len(auto) == 1 and not auto[0].get("caixa"):
+            auto = []
+        fora = set(apagadas.get(cam, []))
+        marcas = [(str(i + 1), a) for i, a in enumerate(auto) if str(i + 1) not in fora] + [(m.get("id"), m) for m in man]
+        pend = any(a.get("caixa") and a.get("grupo") != "pessoas" and not (conf.get(cam) if k == 0 else (ext.get(cam) or {}).get(i))
+                   for k, (i, a) in enumerate(marcas))
+        if not f.get("erro") and pend:
+            continue
+        ok.add(cam)
+    _CACHE_RESOLVIDAS[str(dados)] = (chave, ok)
+    return ok
+
+
+def disco_desconectado(caminho: str) -> bool:
+    """O disco da pasta (ex.: um HD externo) não está ligado agora?"""
+    return sistema.disco_desconectado(normalizar(caminho))
+
+
+def achar_em_outro_disco(caminho: str) -> str | None:
+    """Disco religado com outra letra (era F:, voltou como E:): o mesmo caminho em outro disco ligado."""
+    disco, resto = sistema.partes_disco(normalizar(caminho))
+    if not disco or not resto.strip("\\/"):
+        return None
+    for outro in sistema.outros_discos(disco):
+        if os.path.isdir(outro + resto):
+            return normalizar(outro + resto)
+    return None
+
+
+def achar_renomeada(caminho: str) -> dict | None:
+    """Pasta ainda sem dados que parece ser uma pasta já identificada que foi renomeada ou movida FORA do
+    Bem-te-vi (ex.: pelo explorador ou por outro programa de fotos): a pasta antiga não existe mais e as
+    fotos têm os mesmos nomes. Devolve {"velho", "novo", "iguais", "total"}; "velho"/"novo" já são o nível que
+    mudou (renomear a pasta de cima leva junto as subpastas). Nada é mudado aqui."""
+    caminho = normalizar(caminho)
+    if (pasta_dados(caminho) / "resultados.json").exists():
+        return None
+    try:
+        atuais = {e.name.lower() for e in os.scandir(caminho) if e.is_file() and Path(e.name).suffix.lower() in EXT_FOTOS}
+    except OSError:
+        return None
+    if len(atuais) < 3:
+        return None
+    melhor = None
+    for arq in (PASTA_CATALOGO / "pastas").glob("*/resultados.json"):
+        velho = pasta_do_resultado(arq)
+        if not velho or os.path.isdir(velho) or disco_desconectado(velho):
+            continue
+        if sistema.partes_disco(velho)[0].lower() != sistema.partes_disco(caminho)[0].lower():
+            continue
+        nomes = {f.get("arquivo", "").lower() for f in (_ler_json(arq, {}).get("fotos") or [])}
+        iguais = len(nomes & atuais)
+        if iguais >= 3 and iguais >= 0.6 * min(len(nomes), len(atuais)) and (not melhor or iguais > melhor["iguais"]):
+            melhor = {"velho": normalizar(velho), "iguais": iguais, "total": len(nomes)}
+    if not melhor:
+        return None
+    # o nível que mudou: tira do fim as partes iguais (Pasta\Sub renomeada para Nova\Sub = Pasta -> Nova)
+    v, n = Path(melhor["velho"]).parts, Path(caminho).parts
+    k = 0
+    while k < min(len(v), len(n)) - 1 and v[-1 - k].lower() == n[-1 - k].lower():
+        k += 1
+    velho, novo = str(Path(*v[:len(v) - k])), str(Path(*n[:len(n) - k]))
+    if os.path.isdir(velho):  # o nível de cima ainda existe: só esta pasta mudou
+        velho, novo = melhor["velho"], caminho
+    return dict(melhor, velho=normalizar(velho), novo=normalizar(novo), pasta_antiga=melhor["velho"])
+
+
+def erro_pasta(caminho: str) -> str:
+    """Mensagem para pasta que não está no disco: disco desconectado ou pasta que sumiu."""
+    if disco_desconectado(caminho):
+        return (f"O disco desta pasta ({sistema.partes_disco(normalizar(caminho))[0]}) não está conectado. "
+                "Conecte o disco e aperte F5. As marcações continuam guardadas.")
+    return f"Pasta não encontrada: {caminho}. Aperte F5 para atualizar."
+
+
 def _resumo(caminho: str) -> dict:
     """Informações de uma pasta para a árvore: fotos, subpastas, se já foi identificada e quantas decididas."""
     fotos, tem_sub, pode_juntar = 0, False, False
@@ -161,10 +257,11 @@ def _resumo(caminho: str) -> dict:
         acessivel = False
     dados = pasta_dados(caminho)
     identificada = (dados / "resultados.json").exists()
-    # "decididas" = resolvidas: com decisão ou sem nenhuma marcação (não precisam de nada)
-    decididas = len((_ler_json(dados / "confirmacoes.json", {}).keys() | sem_marcacao(dados)) - fotos_fora(dados)) if identificada else 0
+    # "decididas" = resolvidas: todas as marcações de bicho ou planta decididas, ou nenhuma marcação
+    decididas = len(fotos_resolvidas(dados) - fotos_fora(dados)) if identificada else 0
     return {"caminho": normalizar(caminho), "nome": Path(caminho).name or caminho, "fotos": fotos,
-            "tem_sub": tem_sub, "pode_juntar": pode_juntar, "identificada": identificada, "decididas": decididas, "acessivel": acessivel}
+            "tem_sub": tem_sub, "pode_juntar": pode_juntar, "identificada": identificada, "decididas": decididas, "acessivel": acessivel,
+            **({"desconectado": True, "achado_em": achar_em_outro_disco(caminho)} if not acessivel and disco_desconectado(caminho) else {})}
 
 
 def fotos_da_pasta(caminho: str) -> list[str]:
@@ -358,14 +455,34 @@ def _rodar_janela(codigo: str, *args: str) -> str:
 
 def escolher_pasta_windows(titulo: str = "Bem-te-vi: escolha uma pasta de fotos") -> str:
     """Abre a janela do Windows para escolher uma pasta. Devolve '' se cancelar."""
+    if not sistema.WINDOWS:
+        escolhida = sistema.escolher_pasta_linux(titulo)
+        return normalizar(escolhida) if escolhida else ""
     codigo = ("import sys, tkinter as tk; from tkinter import filedialog; r = tk.Tk(); r.withdraw(); "
               "r.attributes('-topmost', True); print(filedialog.askdirectory(title=sys.argv[1]) or '')")
     escolhida = _rodar_janela(codigo, titulo)
     return normalizar(escolhida) if escolhida else ""
 
 
+def escolher_arquivo_windows(titulo: str, tipos: list) -> str:
+    """Janela do Windows para escolher um arquivo (tipos = [(nome, "*.ext")]). '' se cancelar."""
+    if not sistema.WINDOWS:
+        escolhido = sistema.escolher_arquivo_linux(titulo, tipos)
+        return normalizar(escolhido) if escolhido else ""
+    import json as _json
+    codigo = ("import sys, json, tkinter as tk; from tkinter import filedialog; r = tk.Tk(); r.withdraw(); "
+              "r.attributes('-topmost', True); print(filedialog.askopenfilename(title=sys.argv[1], "
+              "filetypes=[tuple(t) for t in json.loads(sys.argv[2])]) or '')")
+    escolhido = _rodar_janela(codigo, titulo, _json.dumps(tipos))
+    return normalizar(escolhido) if escolhido else ""
+
+
 def escolher_copia_windows() -> str:
     """Janela do Windows para escolher um arquivo de cópia de segurança (.zip). '' se cancelar."""
+    if not sistema.WINDOWS:
+        escolhido = sistema.escolher_arquivo_linux("Bem-te-vi: escolha a cópia de segurança", [
+            ("Cópia do Bem-te-vi", "Bem-te-vi-copia-*.zip"), ("Arquivos zip", "*.zip")])
+        return normalizar(escolhido) if escolhido else ""
     codigo = ("import tkinter as tk; from tkinter import filedialog; r = tk.Tk(); r.withdraw(); "
               "r.attributes('-topmost', True); print(filedialog.askopenfilename(title='Bem-te-vi: escolha a cópia de segurança', "
               "filetypes=[('Cópia do Bem-te-vi', 'Bem-te-vi-copia-*.zip'), ('Arquivos zip', '*.zip')]) or '')")
@@ -383,7 +500,7 @@ def trocar_prefixo(s: str, velho: str, novo: str) -> str:
     if not isinstance(s, str):
         return s
     sl, vl = s.lower(), velho.lower()
-    if sl != vl and not sl.startswith(vl.rstrip("\\") + "\\"):
+    if sl != vl and not sl.startswith(vl.rstrip(os.sep) + os.sep):
         return s
     base = novo.lower() if s[:len(velho)] == vl and velho != vl else novo
     return base + s[len(velho):]
@@ -450,7 +567,8 @@ def migrar_dados(velho: str, novo: str) -> int:
 
 # ---------- Mover fotos entre pastas: o que o Bem-te-vi sabe de cada uma vai junto ----------
 POR_FOTO = ("confirmacoes.json", "gravadas.json", "estrelas.json", "aves_extras.json", "aves_manuais.json",
-            "conferir.json", "aves_apagadas.json", "locais_fotos.json", "aves_antes.json", "info.json")
+            "conferir.json", "aves_apagadas.json", "locais_fotos.json", "aves_antes.json", "info.json", "estrelas_auto.json",
+            "rostos.json", "coisas_dec.json", "vetores_extras.json", "pessoas_xmp.json", "coisas_manuais.json", "copias.json")
 
 
 def _salvar_json(arq: Path, dados):

@@ -1,7 +1,8 @@
 """
 Taxonomia (nomes em português, ordem, família, gênero) e gravação das tags no XMP.
 
-- Nomes e classificação: taxonomia pública do eBird em pt_BR (dados/ebird_taxonomia_pt_BR.csv).
+- Nomes e classificação: lista do CBRO (aves_cbro.csv, ver ferramentas/cbro.py). Ave de fora do Brasil:
+  só o nome científico, com a classificação do modelo.
 - Tags: árvore Biota|<Reino>|<Classe>|<Ordem>|<Família>|<Gênero>|<Nome comum (Nome científico)>
   (ex.: Biota|Animalia|Aves|Turdidae...); níveis científicos, só a espécie com o nome popular
   (Classe > Ordem > Família > Gênero > Espécie), gravada no sidecar `foto.xmp` (nome
@@ -14,12 +15,15 @@ Taxonomia (nomes em português, ordem, família, gênero) e gravação das tags 
 """
 
 import csv
+import json
 import os
 import shutil
 import subprocess
 import tempfile
 import unicodedata
 from pathlib import Path
+
+import sistema
 
 # Windows: nenhum programa chamado por nós (ExifTool, tasklist, identificação...) abre janela preta.
 # Vale para o processo todo; todo processo que chama o ExifTool importa este módulo.
@@ -34,10 +38,10 @@ if os.name == "nt" and not getattr(subprocess.Popen, "_sem_janela", False):
     subprocess.Popen = _PopenSemJanela
 
 PASTA_DADOS = Path(__file__).parent / "dados"
-URL_EBIRD = "https://api.ebird.org/v2/ref/taxonomy/ebird?fmt=csv&locale=pt_BR"
-ARQ_EBIRD = PASTA_DADOS / "ebird_taxonomia_pt_BR.csv"
-URL_EBIRD_EN = "https://api.ebird.org/v2/ref/taxonomy/ebird?fmt=csv&locale=en"
-ARQ_EBIRD_EN = PASTA_DADOS / "ebird_taxonomia_en.csv"
+ARQ_CBRO = Path(__file__).parent / "aves_cbro.csv"
+ARQ_SINONIMOS = Path(__file__).parent / "aves_sinonimos.csv"
+ARQ_EXOTICAS = Path(__file__).parent / "aves_exoticas.csv"  # invasoras, domésticas e de gaiola fora da lista do CBRO
+ARQ_AVES_MODELO = PASTA_DADOS / "bioclip_aves.json"  # o mesmo de bioclip_aves.ARQ_NOMES
 # Opcional: rótulo de cada família na árvore de tags (ex.: Thraupidae;Thraupidae (Sanhaços, Tiês, Saíras))
 ARQ_FAMILIAS = Path(__file__).parent / "familias.csv"
 
@@ -59,77 +63,105 @@ def maiuscula(s: str) -> str:
     return s[:1].upper() + s[1:] if s else s
 
 
+# Níveis em que dá para confirmar sem chegar à espécie
+NIVEIS_PARCIAIS = ("genero", "familia", "ordem", "classe", "filo")
+
+
 class Taxonomia:
     def __init__(self):
         self.por_cientifico: dict[str, dict] = {}
         self.rotulo_familia = {}
-        for url, arq in ((URL_EBIRD, ARQ_EBIRD), (URL_EBIRD_EN, ARQ_EBIRD_EN)):
-            if not arq.exists():
-                import urllib.request
+        # Nome antigo, ou de outra fonte (modelo, GBIF, gravado por versões anteriores) -> nome do CBRO
+        with open(ARQ_SINONIMOS, encoding="utf-8") as f:
+            self.sinonimos = {l["nome"]: l["cbro"] for l in csv.DictReader(f, delimiter=";")}
+        with open(ARQ_CBRO, encoding="utf-8") as f:
+            for l in csv.DictReader(f, delimiter=";"):
+                self.por_cientifico[l["cientifico"]] = {
+                    "cientifico": l["cientifico"], "nome": l["nome"], "nome_busca": l["nome"],
+                    "ordem": l["ordem"], "familia": l["familia"], "traduzido": True}
+        # Aves de fora do Brasil: as que o modelo conhece, só com o nome científico; as exóticas comuns no
+        # Brasil (criação, gaiola, invasoras) com o nome popular (aves_exoticas.csv, feito à mão)
+        with open(ARQ_EXOTICAS, encoding="utf-8") as f:
+            exoticas = {l["cientifico"]: l["nome"] for l in csv.DictReader(f, delimiter=";")}
+        if ARQ_AVES_MODELO.exists():
+            import json
 
-                print(f"Baixando taxonomia do eBird ({arq.name}, uma vez só)...")
-                PASTA_DADOS.mkdir(exist_ok=True)
-                try:
-                    urllib.request.urlretrieve(url, arq)
-                except Exception as e:
-                    arq.unlink(missing_ok=True)
-                    print(f"  Não consegui baixar ({e}).")
-        if not ARQ_EBIRD.exists():
-            return
-        # O eBird devolve o nome em inglês quando não há tradução pt_BR: compara com a versão em inglês.
-        ingles = {}
-        self.por_ingles: dict[str, str] = {}  # nome em inglês -> científico (eBird)
-        if ARQ_EBIRD_EN.exists():
-            with open(ARQ_EBIRD_EN, encoding="utf-8") as f:
-                for l in csv.DictReader(f):
-                    ingles[l["SCIENTIFIC_NAME"]] = l["COMMON_NAME"].lower()
-                    if l["CATEGORY"] == "species":
-                        self.por_ingles[l["COMMON_NAME"].lower()] = l["SCIENTIFIC_NAME"]
-        with open(ARQ_EBIRD, encoding="utf-8") as f:
-            for l in csv.DictReader(f):
-                if l["CATEGORY"] != "species":
-                    continue
-                # Alguns nomes vêm com alternativas ("inhapim/rouxinol-do-rio-negro"). A barra
-                # separa níveis na árvore de tags: fica só o primeiro nome.
-                self.por_cientifico[l["SCIENTIFIC_NAME"]] = {
-                    "cientifico": l["SCIENTIFIC_NAME"],
-                    "nome": l["COMMON_NAME"].split("/")[0].strip(),
-                    "nome_busca": l["COMMON_NAME"],
-                    "ordem": l["ORDER"],
-                    "familia": l["FAMILY_SCI_NAME"],
-                    "traduzido": l["COMMON_NAME"].lower() != ingles.get(l["SCIENTIFIC_NAME"], "").lower(),
-                }
+            from grupos import cientifico
+
+            for tx, _ in json.loads(ARQ_AVES_MODELO.read_text(encoding="utf-8"))["nomes"]:
+                s = cientifico(tx[5], tx[6])
+                if s not in self.por_cientifico and s not in self.sinonimos:
+                    self.por_cientifico[s] = {"cientifico": s, "nome": exoticas.get(s, s), "nome_busca": exoticas.get(s, s),
+                                              "ordem": tx[3], "familia": tx[4], "traduzido": s in exoticas}
         if ARQ_FAMILIAS.exists():
             with open(ARQ_FAMILIAS, encoding="utf-8-sig") as f:
                 for l in csv.reader(f, delimiter=";"):
                     if len(l) >= 2 and l[0].strip() and not l[0].startswith("#"):
                         self.rotulo_familia[l[0].strip()] = l[1].strip()
 
-    def resolver(self, cientifico: str, nome_en: str = "", familia: str = "") -> dict | None:
-        """Registro do eBird da espécie. O BioCLIP às vezes usa um nome científico antigo
-        (ex.: Aratinga aurea, Sturnella superciliaris). Tentativas, em ordem:
-          1. nome científico igual;
-          2. nome em inglês igual (se o 1 falhou, ou se o 1 deu uma espécie sem nome em
-             português e o 2 dá uma com nome em português: caso de espécie desmembrada);
-          3. mesma família e mesmo epíteto (gênero mudou), se houver uma única."""
-        t = self.por_cientifico.get(cientifico)
-        if nome_en and (not t or not t.get("traduzido")):
-            sci = self.por_ingles.get(nome_en.lower())
-            t2 = self.por_cientifico.get(sci) if sci else None
-            if t2 and (not t or t2.get("traduzido")):
-                t = t2
-        if not t and familia and " " in cientifico:
-            epiteto = cientifico.split()[-1]
-            iguais = [x for x in self.por_cientifico.values()
-                      if x["familia"] == familia and x["cientifico"].split()[-1] == epiteto]
-            if len(iguais) == 1:
-                t = iguais[0]
-        return t
+    def resolver(self, cientifico: str) -> dict | None:
+        """Registro da ave: pelo nome do CBRO, por um nome antigo dela (aves_sinonimos.csv) ou, sendo de
+        fora do Brasil, pelo nome do modelo."""
+        return self.por_cientifico.get(self.sinonimos.get(cientifico, cientifico))
 
-    def nome_pt(self, cientifico: str, nome_en: str = "") -> str:
-        """Nome em português, ou "" se o eBird não traduz (espécie de fora do Brasil)."""
-        t = self.resolver(cientifico, nome_en)
+    def nome_pt(self, cientifico: str) -> str:
+        """Nome em português (CBRO ou aves_exoticas.csv), ou "" se a espécie é de fora do Brasil."""
+        t = self.resolver(cientifico)
         return t["nome"] if t and t.get("traduzido") else ""
+
+    def atualizar_nomes(self, obj) -> int:
+        """Põe o nome e a classificação de hoje nas sugestões e decisões de aves guardadas antes
+        (no lugar, em listas e dicionários). Devolve quantas mudaram."""
+        n = 0
+        if isinstance(obj, list):
+            return sum(self.atualizar_nomes(v) for v in obj)
+        if not isinstance(obj, dict):
+            return 0
+        if isinstance(obj.get("cientifico"), str) and obj.get("grupo") in (None, "", "aves") and not obj.get("nivel") \
+                and obj.get("reino") in (None, "", "Animalia") and obj.get("classe") in (None, "", "Aves"):
+            t = self.resolver(obj["cientifico"])
+            novo = {k: t[k] for k in ("cientifico", "nome", "ordem", "familia")} if t else (
+                {"nome": obj["cientifico"]} if obj.get("nome_en") and obj.get("nome") == obj["nome_en"] else {})
+            if "nome_pt" in obj and t:
+                novo["nome_pt"] = t["traduzido"]
+            if any(obj.get(k) != v for k, v in novo.items()):
+                obj.update(novo)
+                n += 1
+        return n + sum(self.atualizar_nomes(v) for v in obj.values() if isinstance(v, (dict, list)))
+
+    def mesmas_especies(self, antes: list[str] | None, agora: list[str]) -> bool:
+        """As tags `antes` e `agora` são das mesmas espécies e só o nome delas mudou?"""
+        import re
+
+        def especies(tags):
+            out = set()
+            for t in tags or []:
+                m = re.search(r"(?:^|\()([A-Z][a-z]+ [a-z\-]+)\)?$", t.split("|")[-1])
+                if m and t.startswith(("Biota|", "Aves|")):
+                    out.add(self.sinonimos.get(m.group(1), m.group(1)))
+            return out
+
+        a = especies(antes)
+        return bool(a) and a == especies(agora)
+
+    def buscar_niveis(self, texto: str, limite: int = 4) -> list[dict]:
+        """Gênero, família e ordem das aves pelo começo do nome científico ("Turdus", "Thraupidae"):
+        para confirmar só até esse nível na busca "Outra espécie"."""
+        q = sem_acento(texto.strip()).lower()
+        if len(q) < 3:
+            return []
+        if not hasattr(self, "_niveis"):
+            self._niveis = {}
+            for t in self.por_cientifico.values():
+                ge = t["cientifico"].split()[0]
+                for nivel, v in (("genero", ge), ("familia", t["familia"]), ("ordem", t["ordem"])):
+                    if v and v.lower() not in self._niveis:
+                        self._niveis[v.lower()] = {
+                            "cientifico": v, "nome": v, "nivel": nivel, "grupo": "aves", "reino": "Animalia",
+                            "classe": "Aves", "ordem": t["ordem"], "familia": "" if nivel == "ordem" else t["familia"],
+                            "genero": ge if nivel == "genero" else ""}
+        achados = sorted((k for k in self._niveis if k.startswith(q)), key=len)[:limite]
+        return [dict(self._niveis[k]) for k in achados]
 
     def buscar(self, texto: str, prioridade: set | None = None, limite: int = 12) -> list[dict]:
         """Busca por nome comum ou científico (sem ligar para acento/maiúscula)."""
@@ -147,12 +179,44 @@ class Taxonomia:
         achados.sort(key=lambda x: x[0])
         return [t for _, t in achados[:limite]]
 
-    def caminho_tags(self, cientifico: str, nome_pt: str = "", ordem: str = "", familia: str = "") -> list[str]:
-        """Lista de tags (do mais geral ao mais específico) para gravar. Cada item é um caminho "A|B|C"."""
+    def caminho_tags(self, cientifico: str, nome_pt: str = "", ordem: str = "", familia: str = "",
+                     reino: str | None = None, classe: str | None = None, genero: str | None = None,
+                     nivel: str | None = None, filo: str | None = None) -> list[str]:
+        """Lista de tags (do mais geral ao mais específico) para gravar. Cada item é um caminho "A|B|C".
+        Outros grupos (com `reino`): Biota|Reino|Classe|Ordem|Família|Gênero|Espécie, tudo científico
+        (nível vazio no modelo é pulado). `nivel` (só até um nível: "genero", "familia", "ordem", "classe"
+        ou "filo"): a árvore termina nesse nível. O filo normalmente não entra na árvore; confirmado só até
+        ele, vira Biota|Reino|Filo."""
+        if reino in ("Coisas", "Cenas"):  # objetos e cenas (coisas.py): Coisas|Categoria|Objeto, em português
+            limpa = lambda s: (s or "").replace("/", "-").replace("|", "-").strip()
+            niveis = [n for n in map(limpa, [reino, classe, maiuscula(nome_pt or cientifico)]) if n]
+            return ["|".join(niveis[:i]) for i in range(1, len(niveis) + 1)]
+        if reino:
+            limpa = lambda s: (s or "").replace("/", "-").replace("|", "-").strip()
+            if nivel in NIVEIS_PARCIAIS:
+                corte = {"filo": [filo or cientifico], "classe": [classe or cientifico], "ordem": [classe, ordem],
+                         "familia": [classe, ordem, familia], "genero": [classe, ordem, familia, genero or cientifico]}[nivel]
+                niveis = [n for n in map(limpa, ["Biota", reino] + corte) if n]
+                return ["|".join(niveis[:i]) for i in range(1, len(niveis) + 1)]
+            especie = f"{maiuscula(nome_pt)} ({cientifico})" if nome_pt and nome_pt != cientifico else cientifico
+            niveis = [n for n in map(limpa, ["Biota", reino, classe, ordem, familia, genero or cientifico.split()[0]]) if n]
+            niveis.append(limpa(especie))
+            return ["|".join(niveis[:i]) for i in range(1, len(niveis) + 1)]
+        if nivel in NIVEIS_PARCIAIS:  # ave confirmada só até um nível (escolha da pessoa)
+            limpa = lambda s: (s or "").replace("/", "-").replace("|", "-").strip()
+            rot_fam = self.rotulo_familia.get(familia, familia)
+            if nivel == "filo":
+                niveis = RAIZ[:2] + [limpa(filo or cientifico)]
+            else:
+                corte = {"classe": [], "ordem": [ordem], "familia": [ordem, rot_fam],
+                         "genero": [ordem, rot_fam, genero or cientifico]}[nivel]
+                niveis = RAIZ + [n for n in map(limpa, corte) if n]
+            return ["|".join(niveis[:i]) for i in range(1, len(niveis) + 1)]
         t = self.por_cientifico.get(cientifico, {})
         ordem = t.get("ordem") or ordem
         familia = t.get("familia") or familia
         nome_pt = nome_pt or t.get("nome", "")
+        nome_pt = "" if nome_pt == cientifico else nome_pt  # ave de fora do Brasil: só o científico
         genero = cientifico.split()[0]
         rot_fam = self.rotulo_familia.get(familia, familia)
         especie = f"{maiuscula(nome_pt)} ({cientifico})" if nome_pt else cientifico
@@ -184,12 +248,13 @@ def alertas_desmembradas(tax: "Taxonomia") -> dict:
     out = {}
     for modelo, (alt, texto) in DESMEMBRADAS.items():
         t = tax.resolver(alt)
-        if not t:
+        r = tax.resolver(modelo)
+        if not t or (r and r["cientifico"] == t["cientifico"]):  # o nome do modelo já vira a espécie certa
             continue
         a = {"cientifico": t["cientifico"], "nome": tax.nome_pt(t["cientifico"]) or t["nome"],
              "ordem": t.get("ordem", ""), "familia": t.get("familia", ""), "nome_pt": True}
         out[modelo] = {"texto": texto, "alternativa": a}
-        r = tax.resolver(modelo)  # também pelo nome já convertido (o eBird pode ter renomeado)
+        # também pelo nome já convertido
         if r and r["cientifico"] != modelo:
             out[r["cientifico"]] = out[modelo]
     return out
@@ -200,60 +265,10 @@ def sidecar(foto: Path) -> Path:
     return foto.with_suffix(".xmp")
 
 
-def tem_lixeira(pasta: Path) -> bool:
-    """O disco desta pasta tem Lixeira ligada? (pendrive, rede ou Lixeira desligada: não; o arquivo sumiria de vez)"""
-    if os.name != "nt":
-        return False
-    import ctypes
-    import winreg
-
-    k32 = ctypes.windll.kernel32
-    raiz, volume = ctypes.create_unicode_buffer(1024), ctypes.create_unicode_buffer(100)
-    if not k32.GetVolumePathNameW(str(Path(pasta).resolve()), raiz, 1024):
-        return False
-    if k32.GetDriveTypeW(raiz.value) != 3 or not k32.GetVolumeNameForVolumeMountPointW(raiz.value, volume, 100):  # 3 = disco fixo
-        return False
-
-    def ligado(chave, nome):
-        try:
-            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, chave) as k:
-                return bool(winreg.QueryValueEx(k, nome)[0])
-        except OSError:
-            return False
-
-    base = r"Software\Microsoft\Windows\CurrentVersion"
-    guid = volume.value[volume.value.index("{"):].rstrip("\\")
-    return not (ligado(base + rf"\Explorer\BitBucket\Volume\{guid}", "NukeOnDelete")
-                or ligado(base + r"\Policies\Explorer", "NoRecycleFiles"))
-
-
-def para_lixeira(arquivo: Path | list[Path]) -> list[Path]:
-    """Manda o arquivo para a Lixeira do Windows (dá para recuperar). Fora do Windows, apaga.
-    Com uma lista: manda todos de uma vez e devolve os que não foram."""
-    varios = arquivo if isinstance(arquivo, list) else [arquivo]
-    if os.name != "nt":
-        for a in varios:
-            a.unlink()
-        return []
-    import ctypes
-    from ctypes import wintypes
-
-    class SHFILEOPSTRUCTW(ctypes.Structure):
-        _fields_ = [("hwnd", wintypes.HWND), ("wFunc", wintypes.UINT), ("pFrom", wintypes.LPCWSTR),
-                    ("pTo", wintypes.LPCWSTR), ("fFlags", ctypes.c_ushort), ("fAnyOperationsAborted", wintypes.BOOL),
-                    ("hNameMappings", ctypes.c_void_p), ("lpszProgressTitle", wintypes.LPCWSTR)]
-
-    FO_DELETE, FOF_SILENT, FOF_NOCONFIRMATION, FOF_ALLOWUNDO, FOF_NOERRORUI = 3, 0x4, 0x10, 0x40, 0x400
-    FOF_WANTNUKEWARNING = 0x4000  # se fosse apagar de vez, o Windows pergunta antes
-    op = SHFILEOPSTRUCTW(None, FO_DELETE, "\0".join(str(a.absolute()) for a in varios) + "\0", None,
-                         FOF_SILENT | FOF_NOCONFIRMATION | FOF_ALLOWUNDO | FOF_NOERRORUI | FOF_WANTNUKEWARNING,
-                         False, None, None)
-    erro = ctypes.windll.shell32.SHFileOperationW(ctypes.byref(op))
-    if isinstance(arquivo, list):
-        return [a for a in varios if a.exists()]
-    if erro != 0 or arquivo.exists():
-        raise RuntimeError(f"não consegui mandar {arquivo.name} para a Lixeira")
-    return []
+# Lixeira: no sistema.py (Windows e Linux)
+tem_lixeira = sistema.tem_lixeira
+para_lixeira = sistema.para_lixeira
+espaco_lixeira = sistema.espaco_lixeira
 
 
 def sidecar_extra(foto: Path) -> Path | None:
@@ -370,7 +385,7 @@ def ler_xmp_varios(xmps: list[Path], exiftool: str | None = None, stats: dict | 
                 continue
             st = (s.st_mtime, s.st_size)
         guardado = _CACHE_XMP.get(c)
-        if guardado and guardado[0] == st[0] and guardado[1] == st[1] and "info" in guardado[2]:
+        if guardado and guardado[0] == st[0] and guardado[1] == st[1] and guardado[2].get("v") == VERSAO_CACHE_XMP:
             out[c] = guardado[2]
         else:
             ler.append((x, c, st))
@@ -379,7 +394,7 @@ def ler_xmp_varios(xmps: list[Path], exiftool: str | None = None, stats: dict | 
     try:
         r = rodar_exiftool(["-j", "-n", "-G1", "-XMP-lr:HierarchicalSubject", "-XMP-digiKam:TagsList",
                             "-XMP-microsoft:LastKeywordXMP", *[f"-{c}" for c in CAMPOS_ESTRELAS[:3]],
-                            *[f"-{c}" for c in CAMPOS_INFO.values()],
+                            *[f"-{c}" for c in CAMPOS_INFO_LER],
                             *[str(x) for x, _, _ in ler]], exiftool)
         dados = json.loads(r.stdout or "[]")
     except Exception:
@@ -391,7 +406,7 @@ def ler_xmp_varios(xmps: list[Path], exiftool: str | None = None, stats: dict | 
             v = d.get(c)
             tags += [str(x) for x in (v if isinstance(v, list) else [v])] if v is not None else []
         lidos[os.path.normcase(os.path.abspath(d.get("SourceFile", "")))] = {"tags": tags, "estrelas": estrelas_de(d),
-                                                                            "info": info_de(d)}
+                                                                            "info": info_de(d), "v": VERSAO_CACHE_XMP}
     for x, c, st in ler:
         if c in lidos:
             _CACHE_XMP[c] = (st[0], st[1], lidos[c])
@@ -444,6 +459,18 @@ def grava_dentro(foto: Path) -> bool:
     return GRAVAR_DENTRO_DO_JPG and pode_gravar_dentro(foto)
 
 
+def _config_exiftool() -> str:
+    """O exiftool lê o photoshop:LabelColor (nome da cor em inglês, gravado pelos programas de fotos),
+    mas não sabe gravá-lo: este arquivo de configuração ensina o campo (só para as gravações de cor)."""
+    arq = Path(tempfile.gettempdir()) / "Bem-te-vi" / "exiftool_cores.config"
+    texto = ("%Image::ExifTool::UserDefined = (\n"
+             "    'Image::ExifTool::XMP::photoshop' => { LabelColor => { } },\n);\n1;\n")
+    if not arq.exists() or arq.read_text(encoding="utf-8") != texto:
+        arq.parent.mkdir(parents=True, exist_ok=True)
+        arq.write_text(texto, encoding="utf-8")
+    return str(arq)
+
+
 def rodar_exiftool(args: list[str], exiftool: str | None = None) -> subprocess.CompletedProcess:
     """Roda o exiftool com os argumentos num arquivo UTF-8. Caminhos e tags com acento
     (ex.: "Viagem São João") chegam certos; na linha de comando, o Windows os estraga."""
@@ -452,8 +479,9 @@ def rodar_exiftool(args: list[str], exiftool: str | None = None) -> subprocess.C
         # "Saíra" lido de um JPG sem a marca de charset vira "SaÃ­ra" e a tag antiga não sai
         f.write("\n".join(["-charset", "filename=utf8", "-charset", "iptc=utf8", *args]))
         arq = f.name
+    cfg = ["-config", _config_exiftool()] if any(str(x).startswith("-XMP-photoshop:LabelColor=") for x in args) else []
     try:
-        return subprocess.run([exiftool or achar_exiftool(), "-@", arq], capture_output=True, text=True,
+        return subprocess.run([exiftool or achar_exiftool(), *cfg, "-@", arq], capture_output=True, text=True,
                               encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL)
     finally:
         Path(arq).unlink(missing_ok=True)
@@ -462,13 +490,42 @@ def rodar_exiftool(args: list[str], exiftool: str | None = None) -> subprocess.C
 # Informações da foto (aba 📝 Informações): campo do Bem-te-vi -> campo do .xmp (padrões Dublin Core e IPTC,
 # os que os programas de fotos mostram como Criador, Copyright, Título, Legenda e Sublocal/Lugar).
 CAMPOS_INFO = {"autor": "XMP-dc:Creator", "copyright": "XMP-dc:Rights", "titulo": "XMP-dc:Title",
-               "legenda": "XMP-dc:Description", "lugar": "XMP-iptcCore:Location"}
+               "legenda": "XMP-dc:Description", "lugar": "XMP-iptcCore:Location",
+               # bandeira e cor como os programas de fotos gravam no .xmp (mesmos campos e valores)
+               "bandeira": "XMP-xmpDM:Pick", "cor": "XMP-xmp:Label"}
+# Lidos junto (não são campos próprios): o nome da cor em inglês, que vale em qualquer idioma
+CAMPOS_INFO_LER = [*CAMPOS_INFO.values(), "XMP-photoshop:LabelColor"]
+# Cores: chave interna -> (nome gravado em xmp:Label, nome em photoshop:LabelColor). O nome em
+# português é o que o programa de fotos em português grava; na leitura vale também o inglês.
+CORES = {"vermelho": ("Vermelho", "red"), "amarelo": ("Amarelo", "yellow"), "verde": ("Verde", "green"),
+         "azul": ("Azul", "blue"), "roxo": ("Roxo", "purple")}
+_COR_POR_NOME = {n.lower(): k for k, (pt, en) in CORES.items() for n in (pt, en, k)}
+VERSAO_CACHE_XMP = 2  # sobe quando a leitura passa a trazer campos novos (o cache antigo é relido)
+
+
+def _bandeira_de(v) -> str | None:
+    n = _num(v)
+    return None if n is None or int(n) == 0 else ("1" if n > 0 else "-1")
+
+
+def _cor_de(label, label_color=None) -> str | None:
+    for v in (label, label_color):
+        k = _COR_POR_NOME.get(str(v or "").strip().lower())
+        if k:
+            return k
+    return None
 
 
 def info_de(d: dict) -> dict:
     """{campo: texto} das informações lidas pelo exiftool (-G1). Autor com vários nomes: "A; B"."""
     out = {}
+    if b := _bandeira_de(d.get(CAMPOS_INFO["bandeira"])):
+        out["bandeira"] = b
+    if c := _cor_de(d.get(CAMPOS_INFO["cor"]), d.get("XMP-photoshop:LabelColor")):
+        out["cor"] = c
     for k, tag in CAMPOS_INFO.items():
+        if k in ("bandeira", "cor"):
+            continue
         v = d.get(tag)
         if v is None or v == "":
             continue
@@ -486,7 +543,13 @@ def _args_info(info: dict) -> list[str]:
     a = []
     for k, v in info.items():
         tag, v = CAMPOS_INFO[k], texto_info(v)
-        if k == "autor" and v:
+        if k == "bandeira":  # como o programa de fotos: escolhida = 1 + Good true; rejeitada = -1 + Good false
+            b = v if v in ("1", "-1") else "0"
+            a += [f"-{tag}={b}", "-XMP-xmpDM:Good=" + {"1": "true", "-1": "false"}.get(b, "")]
+        elif k == "cor":  # nome da cor nos dois campos; "" tira
+            pt, en = CORES.get(v, ("", ""))
+            a += [f"-{tag}={pt}", f"-XMP-photoshop:LabelColor={en}"]
+        elif k == "autor" and v:
             nomes = [x.strip() for x in v.split(";") if x.strip()]
             a += [f"-{tag}={x}" for x in nomes]  # vários "=" no mesmo comando: a lista fica exatamente esta
         else:
@@ -531,7 +594,7 @@ def ler_xmp(xmp: Path, exiftool: str | None = None, info: dict | None = None) ->
     campos = CAMPOS_TAGS_JPG if pode_gravar_dentro(xmp) else CAMPOS_TAGS
     r = rodar_exiftool(["-j", "-n", "-struct", "-G1", *[f"-{c}" for c in campos],
                         *[f"-{c}" for c in CAMPOS_ESTRELAS],
-                        *([f"-{c}" for c in CAMPOS_INFO.values()] if info is not None else []), str(xmp)], exiftool)
+                        *([f"-{c}" for c in CAMPOS_INFO_LER] if info is not None else []), str(xmp)], exiftool)
     if r.returncode != 0:
         raise RuntimeError(f"exiftool não conseguiu ler {xmp.name}: {r.stderr.strip()}")
     d = (json.loads(r.stdout or "[]") or [{}])[0]
@@ -556,6 +619,63 @@ def eh_tag_ave(niveis: list[str]) -> bool:
     ou a de outros acervos (Biota|Animais|Aves|...)."""
     return (niveis[:3] in (["Biota", "Animalia", "Aves"], ["Biota", "Animais", "Aves"])
             or niveis[:1] == ARVORE_ANTERIOR)
+
+
+def eh_tag_bemtevi(tag: str) -> bool:
+    """Tag da árvore de ave que o Bem-te-vi grava, qualquer nível: a atual (Biota, Biota|Animalia,
+    Biota|Animalia|Aves|...) ou a anterior (Aves|...). A de outros acervos (Biota|Animais|Aves|...) não."""
+    n = tag.replace("/", "|").split("|")
+    return n == RAIZ[:len(n)] or n[:len(RAIZ)] == RAIZ or n[:1] == ARVORE_ANTERIOR
+
+
+def especies_do_bemtevi(tags: list[str], tax: "Taxonomia") -> list[dict]:
+    """Espécies que o próprio Bem-te-vi gravou nas tags: só as folhas completas da árvore dele
+    (Biota|Animalia|Aves|Ordem|Família|Gênero|Espécie, ou a anterior Aves|Ordem|Família|Gênero|Espécie).
+    A folha é "Nome popular (Nome científico)" ou só o nome científico. Outras árvores não contam."""
+    import re
+
+    out = []
+    for t in dict.fromkeys(x.replace("/", "|") for x in tags):
+        n = t.split("|")
+        if not ((n[:len(RAIZ)] == RAIZ and len(n) == len(RAIZ) + 4) or (n[:1] == ARVORE_ANTERIOR and len(n) == 5)):
+            continue
+        folha = n[-1].strip()
+        m = re.search(r"\(([A-Z][a-z]+(?: [a-z\-]+){1,2})\)\s*$", folha) or re.fullmatch(r"([A-Z][a-z]+(?: [a-z\-]+){1,2})", folha)
+        r = tax.resolver(m.group(1)) if m else None
+        if r and all(e["cientifico"] != r["cientifico"] for e in out):
+            out.append({"cientifico": r["cientifico"], "nome": tax.nome_pt(r["cientifico"]) or r.get("nome", ""),
+                        "ordem": r.get("ordem", ""), "familia": r.get("familia", "")})
+    return out
+
+
+def casar_especies(especies: list[dict], aves: list[dict]) -> dict | None:
+    """Espécies gravadas na foto -> aves achadas agora: {id da ave: espécie}, ou None na dúvida.
+    Uma ave e uma espécie: casam. Várias: cada espécie vai para a ave que a tem mais acima nas sugestões
+    (empate: a ave principal, se estiver no empate; senão, dúvida). Toda espécie precisa achar uma ave."""
+    if not especies or not aves or len(especies) > len(aves):
+        return None
+    if len(aves) == 1:
+        return {aves[0]["id"]: especies[0]}
+
+    def posicao(a, e):
+        cs = [s.get("cientifico") for s in a.get("sugestoes") or []] + [(a.get("alerta_fora") or {}).get("cientifico")]
+        return cs.index(e["cientifico"]) if e["cientifico"] in cs else None
+
+    pares = sorted((p, i, j) for i, e in enumerate(especies) for j, a in enumerate(aves)
+                   if (p := posicao(a, e)) is not None)
+    out, feitas, usadas = {}, set(), set()
+    for p, i, j in pares:
+        if i in feitas or j in usadas:
+            continue
+        empate = [j2 for p2, i2, j2 in pares if p2 == p and i2 == i and j2 not in usadas]
+        if len(empate) > 1:
+            if 0 not in empate:
+                return None
+            j = 0
+        out[aves[j]["id"]] = especies[i]
+        feitas.add(i)
+        usadas.add(j)
+    return out if len(feitas) == len(especies) else None
 
 
 def tem_arvore_anterior(tags: list[str]) -> bool:
@@ -616,15 +736,7 @@ def tags_ave_da_foto(existentes: dict[str, list[str]]) -> list[str]:
     return ["|".join(c) for c in sorted(sair, key=lambda c: (len(c), c))]
 
 
-def achar_exiftool() -> str:
-    """Caminho do exiftool: o que vem com o instalador, no PATH ou no local padrão de instalação."""
-    import shutil as _sh
-
-    junto = Path(__file__).parent / "exiftool" / "exiftool.exe"
-    if junto.exists():
-        return str(junto)
-    padrao = Path(r"C:\Program Files\exiftool\exiftool.exe")
-    return _sh.which("exiftool") or (str(padrao) if padrao.exists() else "exiftool")
+achar_exiftool = sistema.achar_exiftool  # no sistema.py (Windows e Linux)
 
 
 def tags_sem_ave(existentes: dict[str, list[str]], incluir_aves: bool = False) -> list[str]:
@@ -694,10 +806,203 @@ def gravar_dentro_do_jpg(foto: Path, novas: list[str], antigas: list[str], pasta
     return True
 
 
+# ---- Regiões de rosto (padrão MWG, lido por catalogadores e editores) ----
+def _esc_struct(v) -> str:
+    """Valor dentro de uma estrutura do exiftool: , [ ] { } | precisam de | antes."""
+    s = str(v)
+    for ch in "|,[]{}":
+        s = s.replace(ch, "|" + ch)
+    return s
+
+
+def _struct(v) -> str:
+    if isinstance(v, dict):
+        return "{" + ",".join(f"{k}={_struct(x)}" for k, x in v.items()) + "}"
+    if isinstance(v, list):
+        return "[" + ",".join(_struct(x) for x in v) + "]"
+    return _esc_struct(v)
+
+
+def caixa_guardada(caixa, orientacao) -> tuple:
+    """Caixa [x1, y1, x2, y2] (0 a 1) da foto como ela aparece (já girada) -> na imagem como está
+    gravada no arquivo, sem girar: é assim que as regiões MWG ficam nos .xmp (foto em pé da câmera)."""
+    x1, y1, x2, y2 = caixa
+    if orientacao == 3:
+        pts = [(1 - x1, 1 - y1), (1 - x2, 1 - y2)]
+    elif orientacao == 6:
+        pts = [(y1, 1 - x1), (y2, 1 - x2)]
+    elif orientacao == 8:
+        pts = [(1 - y1, x1), (1 - y2, x2)]
+    else:
+        pts = [(x1, y1), (x2, y2)]
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def caixa_da_tela(caixa, orientacao) -> list:
+    """O contrário de caixa_guardada: caixa da imagem gravada no arquivo (sem girar) -> da foto como aparece."""
+    x1, y1, x2, y2 = caixa
+    if orientacao == 3:
+        pts = [(1 - x1, 1 - y1), (1 - x2, 1 - y2)]
+    elif orientacao == 6:
+        pts = [(1 - y1, x1), (1 - y2, x2)]
+    elif orientacao == 8:
+        pts = [(y1, 1 - x1), (y2, 1 - x2)]
+    else:
+        pts = [(x1, y1), (x2, y2)]
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    return [round(min(xs), 4), round(min(ys), 4), round(max(xs), 4), round(max(ys), 4)]
+
+
+def eh_tag_pessoa(niveis) -> bool:
+    return bool(niveis) and niveis[0] == "Pessoas"
+
+
+def tags_pessoas_a_remover(existentes: dict[str, list[str]], campos: dict | None = None) -> list[str]:
+    """Argumentos do exiftool que tiram as tags de pessoa que já estão no .xmp (Pessoas e tudo embaixo,
+    com os grupos antigos: Pessoas|Família...|Nome). No dc:Subject saem os nomes soltos desses níveis, se
+    nenhuma outra tag que fica usar o mesmo nome. As de agora (Pessoas|Nome) são postas de novo depois."""
+    campos = campos or CAMPOS_TAGS
+    caminhos = set()
+    for campo, sep in campos.items():
+        if sep and sep != "*":
+            caminhos |= {tuple(t.split(sep)) for t in existentes.get(campo, [])}
+    sair = {c for c in caminhos if eh_tag_pessoa(c)}
+    niveis_ficam = {n for c in caminhos - sair for n in c}
+    soltos = {n for c in sair for n in c} - niveis_ficam
+    args = []
+    for campo, sep in campos.items():
+        for v in existentes.get(campo, []):
+            if (sep is None or sep == "*") and v in soltos:
+                args.append(f"-{campo}-={v}")
+            elif sep and sep != "*" and eh_tag_pessoa(v.split(sep)):
+                args.append(f"-{campo}-={v}")
+    return args
+
+
+def sem_tags_pessoas(existentes: dict[str, list[str]]) -> dict[str, list[str]]:
+    """As mesmas tags sem as de pessoa (e sem os nomes soltos delas): para não trazer do outro sidecar."""
+    tirar = set(tags_pessoas_a_remover(existentes))
+    return {campo: [v for v in vs if f"-{campo}-={v}" not in tirar] for campo, vs in existentes.items()}
+
+
+def ler_pessoas_antigas(fotos: list[str], exiftool: str | None = None) -> dict:
+    """Pessoas que já estão nos .xmp das fotos (de outros programas ou de antes): tags Pessoas|...
+    e rostos com nome (regiões MWG e as do formato da Microsoft). Só leitura.
+    {foto: {"tags": ["Pessoas|...", ...], "regioes": [{"nome", "caixa" (como aparece), "fonte"}], "ori": n}}"""
+    import json
+
+    def lista(v):
+        return v if isinstance(v, list) else ([] if v is None else [v])
+
+    def tem_pessoa(x):  # ler o texto do .xmp é rápido; o ExifTool só para os que têm pessoas ou rostos
+        try:
+            with open(x, "rb") as f:
+                t = f.read()
+        except OSError:
+            return False
+        return b"Pessoas" in t or b"RegionInfo" in t or b"PersonDisplayName" in t
+
+    xmps = {}
+    for c in fotos:
+        for x in (os.path.splitext(c)[0] + ".xmp", c + ".xmp"):
+            if os.path.exists(x) and tem_pessoa(x):
+                xmps.setdefault(c, []).append(x)
+    if not xmps:
+        return {}
+    oris = {}
+    r = rodar_exiftool(["-j", "-n", "-q", "-q", "-Orientation", *xmps], exiftool)  # orientação da própria foto
+    for d in json.loads(r.stdout or "[]"):
+        oris[os.path.normcase(os.path.abspath(d.get("SourceFile", "")))] = int(d.get("Orientation") or 1)
+    todos = [x for xs in xmps.values() for x in xs]
+    r = rodar_exiftool(["-j", "-n", "-q", "-q", "-struct", "-XMP-mwg-rs:RegionInfo", "-XMP-MP:RegionInfoMP",
+                        "-XMP-lr:HierarchicalSubject", "-XMP-digiKam:TagsList", *todos], exiftool)
+    lidos = {os.path.normcase(os.path.abspath(d.get("SourceFile", ""))): d for d in json.loads(r.stdout or "[]")}
+    out = {}
+    for c, xs in xmps.items():
+        ori = oris.get(os.path.normcase(os.path.abspath(c)), 1)
+        tags, regs = [], []
+        for x in xs:
+            d = lidos.get(os.path.normcase(os.path.abspath(x)), {})
+            ts = [str(t) for t in lista(d.get("HierarchicalSubject"))] + [str(t).replace("/", "|") for t in lista(d.get("TagsList"))]
+            tags += [t for t in ts if eh_tag_pessoa(t.split("|"))]
+            for g in lista((d.get("RegionInfo") or {}).get("RegionList") if isinstance(d.get("RegionInfo"), dict) else None):
+                a, nome = g.get("Area") or {}, str(g.get("Name") or "").strip()
+                try:
+                    cx, cy, w, h = (float(a[k]) for k in ("X", "Y", "W", "H"))
+                except (KeyError, TypeError, ValueError):
+                    continue
+                if nome and (g.get("Type") or "Face") == "Face":
+                    regs.append({"nome": nome, "caixa": caixa_da_tela((cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2), ori),
+                                 "fonte": "mwg"})
+            mp = d.get("RegionInfoMP") or {}
+            for g in lista(mp.get("Regions") if isinstance(mp, dict) else None):
+                nome = str(g.get("PersonDisplayName") or "").strip()
+                try:
+                    x0, y0, w, h = (float(v) for v in str(g.get("Rectangle")).split(","))
+                except (TypeError, ValueError):
+                    continue
+                if nome:
+                    regs.append({"nome": nome, "caixa": caixa_da_tela((x0, y0, x0 + w, y0 + h), ori), "fonte": "mp"})
+        if tags or regs:
+            out[c] = {"tags": list(dict.fromkeys(tags)), "regioes": regs, "ori": ori}
+    return out
+
+
+def args_regioes(foto: Path, xmp: Path, regioes: list, antes: list, exiftool: str | None = None,
+                 limpar: bool = False) -> list[str]:
+    """Argumentos para gravar as regiões de rosto com o nome (XMP-mwg-rs:RegionInfo).
+    `regioes`: [{"nome", "caixa"}] confirmadas agora; `antes`: caixas que gravamos da outra vez.
+    Regiões que já estavam no .xmp (de outros programas) ficam, a não ser as que caem no mesmo rosto.
+    `limpar`: os rostos antigos já foram lidos pelo programa (pessoas importadas): todos saem.
+    [] = nada muda."""
+    r = rodar_exiftool(["-j", "-n", "-Orientation", "-Composite:ImageSize", str(foto)], exiftool)
+    try:
+        d = json.loads(r.stdout)[0]
+    except Exception:
+        d = {}
+    ori = int(d.get("Orientation") or 1)
+    tam = [int(float(x)) for x in str(d.get("ImageSize") or "").replace("x", " ").split()[:2]]
+    existentes, dims = [], None
+    if xmp.exists():
+        r = rodar_exiftool(["-j", "-struct", "-XMP-mwg-rs:RegionInfo", str(xmp)], exiftool)
+        try:
+            ri = json.loads(r.stdout)[0].get("RegionInfo") or {}
+        except Exception:
+            ri = {}
+        existentes = list(ri.get("RegionList") or [])
+        dims = ri.get("AppliedToDimensions")
+    nossas = [(x["nome"], caixa_guardada(x["caixa"], ori)) for x in regioes if x.get("caixa")]
+    velhas = [caixa_guardada(c, ori) for c in antes or []]
+
+    def mesmo_rosto(area) -> bool:
+        try:
+            cx, cy = float(area["X"]), float(area["Y"])
+        except (KeyError, TypeError, ValueError):
+            return False
+        return any(b[0] <= cx <= b[2] and b[1] <= cy <= b[3] for b in [c for _, c in nossas] + velhas)
+
+    ficam = [g for g in existentes if not mesmo_rosto(g.get("Area") or {})
+             and not (limpar and (g.get("Name") or (g.get("Type") or "Face") == "Face"))]
+    if not nossas and len(ficam) == len(existentes):
+        return []
+    lista = ficam + [{"Area": {"X": round((b[0] + b[2]) / 2, 6), "Y": round((b[1] + b[3]) / 2, 6),
+                               "W": round(b[2] - b[0], 6), "H": round(b[3] - b[1], 6), "Unit": "normalized"},
+                      "Name": nome, "Type": "Face"} for nome, b in nossas]
+    if not lista:
+        return ["-XMP-mwg-rs:RegionInfo="]
+    if len(tam) == 2:
+        dims = {"W": tam[0], "H": tam[1], "Unit": "pixel"}
+    info = ({"AppliedToDimensions": dims} if dims else {}) | {"RegionList": lista}
+    return ["-XMP-mwg-rs:RegionInfo=" + _struct(info)]
+
+
 def gravar_xmp(foto: Path, novas: list[str], antigas: list[str], pasta_backup: Path | None,
                exiftool: str | None = None, pasta_extra: Path | None = None,
                estrelas: int | None = None, mexer_tags: bool = True, limpar_aves: bool = True,
-               ao_tirar_aves=None, info: dict | None = None, padrao: dict | None = None) -> str:
+               ao_tirar_aves=None, info: dict | None = None, padrao: dict | None = None,
+               regioes: list | None = None, regioes_antes: list | None = None,
+               tirar_pessoas: bool = False) -> str:
     """Grava as tags (e as estrelas) no sidecar foto.xmp. RAW nunca é alterado; JPG recebe
     o mesmo também dentro do arquivo só se GRAVAR_DENTRO_DO_JPG (desligado).
 
@@ -709,6 +1014,9 @@ def gravar_xmp(foto: Path, novas: list[str], antigas: list[str], pasta_backup: P
     `info`: {campo: texto} de CAMPOS_INFO escolhidos na tela ("" = apagar o campo).
     `padrao`: {"autor", "copyright"} de Configurações: entram só se a foto ainda não tem esse campo,
     e só quando o .xmp já vai ser gravado por outro motivo (nunca troca o autor de outra pessoa).
+
+    `tirar_pessoas`: as pessoas antigas da foto (tags Pessoas|... com os grupos e rostos com nome) já foram
+    lidas pelo programa: saem do .xmp; ficam só as de agora (Pessoas|Nome e os rostos confirmados).
 
     `antigas`: tags que NÓS gravamos antes e devem sair (ex.: local trocado).
     Tags de ave que já estejam no .xmp saem sempre (ver tags_ave_a_remover): a foto fica só
@@ -739,6 +1047,8 @@ def gravar_xmp(foto: Path, novas: list[str], antigas: list[str], pasta_backup: P
         if xmp.exists():
             tags_extra, estrelas_extra = ler_xmp(extra, exiftool, info_extra)
             aves_antes += tags_ave_da_foto(tags_extra)
+            if tirar_pessoas:
+                tags_extra = sem_tags_pessoas(tags_extra)
             tags += tags_sem_ave(tags_extra, incluir_aves=not (mexer_tags and limpar_aves))
         else:
             shutil.copy2(extra, xmp)  # guarda tudo o que o outro tinha (nota, rótulos, rostos...)
@@ -758,9 +1068,16 @@ def gravar_xmp(foto: Path, novas: list[str], antigas: list[str], pasta_backup: P
     if estrelas is None and estrelas_atuais is None and estrelas_extra is not None:
         estrelas = estrelas_extra
     tags += _operacoes(tags_atuais, novas, antigas, estrelas, mexer_tags, jpg=False, limpar_aves=limpar_aves)
+    if tirar_pessoas:
+        tags += tags_pessoas_a_remover(tags_atuais)
     info = {k: texto_info(v) for k, v in (info or {}).items() if k in CAMPOS_INFO}
     info = {k: v for k, v in info.items() if v != info_atual.get(k, "")}  # o que já está igual não é regravado
-    if not xmp.exists() and not ((mexer_tags and novas) or estrelas or any(info.values())):
+    # Rostos com nome (só quando a foto tem pessoa confirmada agora ou tinha da outra vez)
+    reg = (args_regioes(foto, xmp, regioes or [], regioes_antes or [], exiftool, limpar=tirar_pessoas)
+           if (regioes or regioes_antes or tirar_pessoas) else [])
+    if tirar_pessoas and xmp.exists():
+        reg.append("-XMP-MP:RegionInfoMP=")  # rostos no formato da Microsoft: já lidos pelo programa
+    if not xmp.exists() and not ((mexer_tags and novas) or estrelas or any(info.values()) or reg):
         if grava_dentro(foto) and mexer_tags:  # ex.: "sem ave" sem local: ainda limpa as aves do JPG
             gravar_dentro_do_jpg(foto, novas, antigas, pasta_backup, estrelas_escolhidas, mexer_tags, exiftool)
         return ""  # nada a gravar nem a limpar no sidecar
@@ -772,8 +1089,9 @@ def gravar_xmp(foto: Path, novas: list[str], antigas: list[str], pasta_backup: P
     padrao_info = {} if tem_autor else {
         k: texto_info(v) for k, v in (padrao or {}).items()
         if k in ("autor", "copyright") and texto_info(v) and k not in info_atual and k not in info_extra and k not in info}
-    if tags or info or extras_info:
+    if tags or info or extras_info or reg:
         tags += _args_info({**padrao_info, **extras_info, **info})
+    tags += reg
     tags = _sem_repetir(tags)
     r = rodar_exiftool(["-overwrite_original", "-m", *tags, str(xmp)], exiftool) if tags else None
     if r is not None and (r.returncode != 0 or "error" in (r.stderr or "").lower()):

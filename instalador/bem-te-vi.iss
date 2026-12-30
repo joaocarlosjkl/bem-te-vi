@@ -1,6 +1,6 @@
 ; Bem-te-vi: instalador LEVE (Inno Setup 6).
-; Traz o programa, o Python e o ExifTool; o resto (bibliotecas, modelos, listas) é baixado
-; das fontes oficiais pelo preparar.py, logo depois de copiar os arquivos.
+; Traz o programa, o Python, o ExifTool e as listas; as bibliotecas são baixadas pelo preparar.py logo depois
+; de copiar os arquivos. Os modelos e os módulos marcados: o programa baixa sozinho, já aberto.
 ; Montar: powershell -File instalador\montar.ps1   (prepara build\app e chama o ISCC)
 
 ; A versão vem do confirmar.py (VERSAO): o montar.ps1 passa /DVersao
@@ -9,6 +9,7 @@
 #endif
 
 [Setup]
+; O mesmo AppId e a mesma pasta da versão 1: a 2 entra no lugar dela e o catálogo continua
 AppId={{9960B6FC-1D33-4016-88EF-72520AD8895C}
 AppName=Bem-te-vi
 AppVersion={#Versao}
@@ -28,6 +29,9 @@ OutputBaseFilename=Bem-te-vi-instalador
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
+; Janela maior: a licença completa (abaixo do resumo) ficava numa caixa apertada demais para ler
+WizardSizePercent=140,150
+WizardResizable=yes
 SetupIconFile=..\bem-te-vi.ico
 UninstallDisplayIcon={app}\bem-te-vi.ico
 ArchitecturesAllowed=x64compatible
@@ -37,7 +41,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 Name: "pt"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
 
 [Messages]
-pt.WelcomeLabel2=Isto vai instalar o [name/ver] no seu computador.%n%nDepois de copiar os arquivos, o instalador baixa as bibliotecas e os modelos de identificação (cerca de 2,5 GB, uma vez só). Deixe a internet ligada até o fim; depois disso o programa funciona sem internet.
+pt.WelcomeLabel2=Isto vai instalar o [name/ver] no seu computador.%n%nDepois de copiar os arquivos, o instalador baixa as bibliotecas. O reconhecimento e os módulos baixam depois, com o programa já aberto.
 
 [Tasks]
 Name: "atalho"; Description: "Criar atalho na área de trabalho"
@@ -53,10 +57,77 @@ Name: "{group}\Desinstalar o Bem-te-vi"; Filename: "{uninstallexe}"
 Name: "{userdesktop}\Bem-te-vi"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\janela.pyw"""; WorkingDir: "{app}"; IconFilename: "{app}\bem-te-vi.ico"; AppUserModelID: "BemTeVi.CatalogoDeFotos"; Tasks: atalho
 
 [Run]
-Filename: "{app}\python\python.exe"; Parameters: """{app}\preparar.py"""; WorkingDir: "{app}"; StatusMsg: "Baixando bibliotecas e modelos (pode demorar um pouco, aguarde)..."; Flags: waituntilterminated
+Filename: "{app}\python\python.exe"; Parameters: """{app}\preparar.py"""; WorkingDir: "{app}"; StatusMsg: "Baixando as bibliotecas (alguns minutos, aguarde)..."; Flags: waituntilterminated
 Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\janela.pyw"""; WorkingDir: "{app}"; Description: "Abrir o Bem-te-vi"; Flags: postinstall nowait skipifsilent
 
 [Code]
+var
+  PaginaModulos: TWizardPage;
+  ListaModulos: TNewCheckListBox;
+
+// Módulos (o que o programa identifica além das aves). Chaves iguais às do programa (grupos.py / confirmar.py).
+const
+  NMOD = 13;
+
+function ChaveModulo(i: Integer): String;
+begin
+  case i of
+    1: Result := 'mamiferos';   2: Result := 'repteis';   3: Result := 'anfibios';
+    4: Result := 'peixes';      5: Result := 'insetos';   6: Result := 'aracnideos';
+    7: Result := 'invertebrados'; 8: Result := 'plantas'; 9: Result := 'fungos';
+    10: Result := 'pessoas';    11: Result := 'objetos';  12: Result := 'cenas';
+    13: Result := 'estrelas';
+  else Result := '';
+  end;
+end;
+
+procedure CriarPaginaModulos();
+begin
+  PaginaModulos := CreateCustomPage(wpSelectDir, 'Módulos',
+    'Escolha o que o Bem-te-vi vai saber identificar, além das aves (que vêm sempre). Os marcados começam a baixar quando o programa abrir, sem prender a instalação. Dá para adicionar outros depois, em ⚙ Configurações > Identificação.');
+  ListaModulos := TNewCheckListBox.Create(PaginaModulos);
+  ListaModulos.Parent := PaginaModulos.Surface;
+  ListaModulos.Left := 0;
+  ListaModulos.Top := 0;
+  ListaModulos.Width := PaginaModulos.SurfaceWidth;
+  ListaModulos.Height := PaginaModulos.SurfaceHeight;
+  // índice 0 = "todos os seres vivos" (marcar marca os de baixo); 1..9 dentro dele
+  ListaModulos.AddCheckBox('Todos os seres vivos', '', 0, False, True, True, True, nil);
+  ListaModulos.AddCheckBox('Mamíferos', '10 MB', 1, False, True, False, True, nil);
+  ListaModulos.AddCheckBox('Répteis', '14 MB', 1, False, True, False, True, nil);
+  ListaModulos.AddCheckBox('Anfíbios', '9 MB', 1, False, True, False, True, nil);
+  ListaModulos.AddCheckBox('Peixes', '36 MB', 1, False, True, False, True, nil);
+  ListaModulos.AddCheckBox('Insetos', '410 MB', 1, False, True, False, True, nil);
+  ListaModulos.AddCheckBox('Aracnídeos', '25 MB', 1, False, True, False, True, nil);
+  ListaModulos.AddCheckBox('Outros invertebrados', '130 MB', 1, False, True, False, True, nil);
+  ListaModulos.AddCheckBox('Plantas', '540 MB', 1, False, True, False, True, nil);
+  ListaModulos.AddCheckBox('Fungos', '80 MB', 1, False, True, False, True, nil);
+  ListaModulos.AddCheckBox('Pessoas (rostos)', '37 MB', 0, False, True, False, True, nil);
+  ListaModulos.AddCheckBox('Objetos', '1,6 GB', 0, False, True, False, True, nil);
+  ListaModulos.AddCheckBox('Cenas', '1,5 GB (o mesmo de Objetos)', 0, False, True, False, True, nil);
+  ListaModulos.AddCheckBox('Estrelas automáticas', '1,7 GB', 0, False, True, False, True, nil);
+end;
+
+// Antes de copiar os arquivos: grava os escolhidos em modulos.txt (o programa baixa depois de aberto)
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  i: Integer;
+  Txt: String;
+begin
+  if CurStep = ssInstall then
+  begin
+    Txt := '';
+    for i := 1 to NMOD do
+      if ListaModulos.Checked[i] then
+        Txt := Txt + ChaveModulo(i) + #13#10;
+    ForceDirectories(ExpandConstant('{app}'));
+    if Txt = '' then
+      DeleteFile(ExpandConstant('{app}\modulos.txt'))
+    else
+      SaveStringToFile(ExpandConstant('{app}\modulos.txt'), Txt, False);
+  end;
+end;
+
 // Tela de aceite: resumo em português bem visível; a licença completa fica logo abaixo.
 procedure InitializeWizard();
 var
@@ -74,7 +145,7 @@ begin
   Titulo.Top := WizardForm.LicenseLabel1.Top;
   Titulo.Font.Style := [fsBold];
   Titulo.Font.Size := WizardForm.LicenseLabel1.Font.Size + 2;
-  Titulo.Caption := 'O Bem-te-vi é um software livre e gratuito';
+  Titulo.Caption := 'Bem-te-vi: software livre e gratuito';
 
   Resumo := TNewStaticText.Create(WizardForm);
   Resumo.Parent := Pagina;
@@ -85,17 +156,21 @@ begin
   Resumo.Width := WizardForm.LicenseMemo.Width;
   Resumo.Font.Size := WizardForm.LicenseLabel1.Font.Size + 1;
   Resumo.Caption :=
+    '•  Já tem a versão 1? Esta entra no lugar dela: suas pastas e confirmações continuam.' + #13#10 +
     '•  Você pode usar, copiar, modificar e redistribuir.' + #13#10 +
     '•  Se redistribuir, mantenha a mesma licença e ofereça o código-fonte.' + #13#10 +
     '•  Ele é oferecido sem nenhuma garantia.' + #13#10 +
     '•  Suas fotos não saem do seu computador.' + #13#10 +
-    '•  A instalação baixa cerca de 2,5 GB (uma vez só): deixe a internet ligada até o fim.' + #13#10 +
-    '•  Depois de instalado, o programa funciona sem internet (offline).' + #13#10 + #13#10 +
+    '•  O reconhecimento (1,9 GB, uma vez só) baixa depois, com o programa já aberto.' + #13#10 +
+    '•  Com tudo baixado, o programa funciona sem internet (offline).' + #13#10 + #13#10 +
     '© 2026 joaocarloslf. Licença GNU AGPL-3.0: o texto completo está abaixo e no arquivo LICENSE, na pasta do programa.';
   Resumo.AdjustHeight();
 
   WizardForm.LicenseMemo.Top := Resumo.Top + Resumo.Height + ScaleY(10);
   WizardForm.LicenseMemo.Height := Fim - WizardForm.LicenseMemo.Top;
+  WizardForm.LicenseMemo.Anchors := [akLeft, akTop, akRight, akBottom];
+  Resumo.Anchors := [akLeft, akTop, akRight];
+  CriarPaginaModulos();
 end;
 
 // O PyTorch tem arquivos com caminho comprido; o Windows (sem "caminhos longos") para em 260 letras.
@@ -118,4 +193,11 @@ Type: filesandordirs; Name: "{app}\dados"
 Type: filesandordirs; Name: "{app}\__pycache__"
 Type: filesandordirs; Name: "{app}\testes\__pycache__"
 Type: files; Name: "{app}\yolo11x.pt"
+Type: files; Name: "{app}\yolo11x.pt.parcial"
+Type: files; Name: "{app}\yoloe-11l-seg-pf.pt"
+Type: filesandordirs; Name: "{app}\dados_grupos"
+Type: filesandordirs; Name: "{app}\dados_estrelas"
+Type: filesandordirs; Name: "{app}\dados_rostos"
+Type: filesandordirs; Name: "{app}\dados_coisas"
 Type: files; Name: "{app}\instalado.ok"
+Type: files; Name: "{app}\modulos.txt"

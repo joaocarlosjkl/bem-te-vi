@@ -16,6 +16,7 @@ import time
 from pathlib import Path
 
 import catalogo
+import sistema
 from taxonomia import para_lixeira, tem_lixeira
 
 
@@ -40,7 +41,7 @@ def _insistir(acao, tentativas: int = 6):
 
 
 def mesmo_disco(a, b) -> bool:
-    return os.path.splitdrive(os.path.abspath(a))[0].lower() == os.path.splitdrive(os.path.abspath(b))[0].lower()
+    return sistema.mesmo_disco(a, b)
 
 
 def mover_arquivo(x: Path, y: Path) -> None:
@@ -304,3 +305,28 @@ def mover(fotos: list[Path], destino: Path) -> dict:
                 if os.path.splitext(nome)[0].lower() == x.stem.lower():
                     sem_xmp.append(x.parent / nome)
     return {"feitas": feitas, "erros": erros, "sem_xmp": sem_xmp}
+
+
+def resumo_pasta(pasta: str) -> dict:
+    """O que há na pasta e nas subpastas: fotos, vídeos, áudios, outros arquivos (sem contar os .xmp),
+    subpastas e o tamanho de tudo. OSError se alguma parte não puder ser lida."""
+    r = {"fotos": 0, "videos": 0, "audios": 0, "xmp": 0, "outros": 0, "subpastas": 0, "bytes": 0}
+
+    def parar(e):
+        raise e
+
+    for onde, subs, nomes in os.walk(pasta, onerror=parar):
+        r["subpastas"] += len(subs)
+        for n in nomes:
+            r["bytes"] += os.stat(os.path.join(onde, n)).st_size
+            ext = os.path.splitext(n)[1].lower()
+            if n.lower() in ("desktop.ini", "thumbs.db"):
+                continue
+            r["fotos" if ext in catalogo.EXT_FOTOS else "videos" if ext in catalogo.EXT_VIDEO
+              else "audios" if ext in catalogo.EXT_AUDIO else "xmp" if ext == ".xmp" else "outros"] += 1
+    return r
+
+
+def deletar_pasta(pasta: str) -> bool:
+    """A pasta inteira para a Lixeira do Windows. False = ela (ou parte dela) continua no lugar."""
+    return not para_lixeira([Path(pasta)])

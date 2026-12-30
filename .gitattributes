@@ -1,3 +1,5 @@
 * text=auto
 # O cmd do Windows precisa de CRLF nos .bat
 *.bat text eol=crlf
+# Scripts do Linux: sempre LF
+*.sh text eol=lf

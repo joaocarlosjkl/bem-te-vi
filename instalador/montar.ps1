@@ -47,6 +47,15 @@ Copy-Item (Join-Path $PSScriptRoot 'sitecustomize.py') (Join-Path $app 'python\L
 Write-Host '3/4 ExifTool'
 Copy-Item $exiftool (Join-Path $app 'exiftool') -Recurse
 
+# Listas de espécies e municípios vão dentro (ferramentas\listas_embutidas.py).
+# Avisa se alguma fonte tem versão nova; não para a montagem.
+Write-Host '   Listas (IBGE, GBIF, Flora, Fauna, nomes)'
+$pyDev = Join-Path $raiz '.venv\Scripts\python.exe'
+$ferr = Join-Path $raiz 'ferramentas\listas_embutidas.py'
+& $pyDev $ferr conferir
+& $pyDev $ferr copiar $app
+if ($LASTEXITCODE) { throw 'não consegui copiar as listas (rode: ferramentas\listas_embutidas.py atualizar)' }
+
 # Marca da montagem: o programa instalado compara com a marca das notas da Release no GitHub
 # (comentário <!-- montagem: AAAAMMDD-HHMM -->) para saber se há atualização (atualizar.py).
 # A versão (ex.: "1.0") vem do confirmar.py; o nome do arquivo é sempre Bem-te-vi-instalador.exe (o link não muda)
