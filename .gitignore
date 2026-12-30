@@ -27,3 +27,6 @@ catalogo_copia_*/
 
 # Listas que vao dentro do instalador (ferramentas/listas_embutidas.py)
 listas_embutidas/
+
+# Libera os modulos das redes (em teste) so nesta copia do programa
+redes_local.txt

@@ -9,22 +9,23 @@
 #endif
 
 [Setup]
-AppId={{E8734743-9D52-4CEA-B4AE-2489CD1A9399}
-AppName=Bem-te-vi 2 (Beta)
+; O mesmo AppId e a mesma pasta da versão 1: a 2 entra no lugar dela e o catálogo continua
+AppId={{9960B6FC-1D33-4016-88EF-72520AD8895C}
+AppName=Bem-te-vi
 AppVersion={#Versao}
 AppVerName=Bem-te-vi {#Versao}
 AppPublisher=joaocarloslf
 AppCopyright=© 2026 joaocarloslf
-UninstallDisplayName=Bem-te-vi {#Versao}: catálogo de fotos (v2 Beta)
+UninstallDisplayName=Bem-te-vi {#Versao}: catálogo de fotos
 ; Instala só para o usuário: não pede administrador e a pasta do programa pode ser gravada
 ; (o catálogo, os modelos e as listas ficam dentro dela).
 PrivilegesRequired=lowest
-DefaultDirName={localappdata}\Programs\Bem-te-vi-2-beta
-DefaultGroupName=Bem-te-vi 2 (Beta)
+DefaultDirName={localappdata}\Programs\Bem-te-vi
+DefaultGroupName=Bem-te-vi
 DisableProgramGroupPage=yes
 LicenseFile=..\LICENSE
 OutputDir=..\build
-OutputBaseFilename=Bem-te-vi-2-beta-instalador
+OutputBaseFilename=Bem-te-vi-instalador
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
@@ -50,14 +51,14 @@ Source: "..\build\app\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs 
 
 [Icons]
 ; Janela própria: pythonw (sem janela preta) + janela.pyw; AppUserModelID igual ao do janela.pyw
-Name: "{group}\Bem-te-vi 2 (Beta)"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\janela.pyw"""; WorkingDir: "{app}"; IconFilename: "{app}\bem-te-vi.ico"; AppUserModelID: "BemTeVi.CatalogoDeFotos.V2"
+Name: "{group}\Bem-te-vi"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\janela.pyw"""; WorkingDir: "{app}"; IconFilename: "{app}\bem-te-vi.ico"; AppUserModelID: "BemTeVi.CatalogoDeFotos"
 Name: "{group}\Reparar instalação"; Filename: "{app}\python\python.exe"; Parameters: """{app}\preparar.py"""; WorkingDir: "{app}"
-Name: "{group}\Desinstalar o Bem-te-vi 2 (Beta)"; Filename: "{uninstallexe}"
-Name: "{userdesktop}\Bem-te-vi 2 (Beta)"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\janela.pyw"""; WorkingDir: "{app}"; IconFilename: "{app}\bem-te-vi.ico"; AppUserModelID: "BemTeVi.CatalogoDeFotos.V2"; Tasks: atalho
+Name: "{group}\Desinstalar o Bem-te-vi"; Filename: "{uninstallexe}"
+Name: "{userdesktop}\Bem-te-vi"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\janela.pyw"""; WorkingDir: "{app}"; IconFilename: "{app}\bem-te-vi.ico"; AppUserModelID: "BemTeVi.CatalogoDeFotos"; Tasks: atalho
 
 [Run]
 Filename: "{app}\python\python.exe"; Parameters: """{app}\preparar.py"""; WorkingDir: "{app}"; StatusMsg: "Baixando as bibliotecas (alguns minutos, aguarde)..."; Flags: waituntilterminated
-Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\janela.pyw"""; WorkingDir: "{app}"; Description: "Abrir o Bem-te-vi 2 (Beta)"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\janela.pyw"""; WorkingDir: "{app}"; Description: "Abrir o Bem-te-vi"; Flags: postinstall nowait skipifsilent
 
 [Code]
 var
@@ -144,7 +145,7 @@ begin
   Titulo.Top := WizardForm.LicenseLabel1.Top;
   Titulo.Font.Style := [fsBold];
   Titulo.Font.Size := WizardForm.LicenseLabel1.Font.Size + 2;
-  Titulo.Caption := 'Bem-te-vi 2 (Beta): versão de teste, software livre e gratuito';
+  Titulo.Caption := 'Bem-te-vi: software livre e gratuito';
 
   Resumo := TNewStaticText.Create(WizardForm);
   Resumo.Parent := Pagina;
@@ -155,8 +156,7 @@ begin
   Resumo.Width := WizardForm.LicenseMemo.Width;
   Resumo.Font.Size := WizardForm.LicenseLabel1.Font.Size + 1;
   Resumo.Caption :=
-    '•  VERSÃO DE TESTE. Ela é instalada ao lado da versão 1, que continua igual.' + #13#10 +
-    '•  As duas gravam nos mesmos .xmp: para testar, use pastas de teste ou uma cópia das fotos.' + #13#10 +
+    '•  Já tem a versão 1? Esta entra no lugar dela: suas pastas e confirmações continuam.' + #13#10 +
     '•  Você pode usar, copiar, modificar e redistribuir.' + #13#10 +
     '•  Se redistribuir, mantenha a mesma licença e ofereça o código-fonte.' + #13#10 +
     '•  Ele é oferecido sem nenhuma garantia.' + #13#10 +

@@ -16,7 +16,7 @@ import webbrowser
 from pathlib import Path
 
 AQUI = Path(__file__).parent
-PORTA = 8768  # v2 Beta: diferente da v1 instalada (8766), para as duas abrirem juntas
+PORTA = 8766  # a mesma da versão 1 (as preferências da tela continuam); o Bem-te-vi.bat usa outra
 # Cópia "de uso" (uso.json ao lado): porta própria, para abrir junto com a instalada sem fechar uma à outra
 try:
     import json as _json
@@ -41,9 +41,15 @@ sys.stdout = sys.stderr = _log
 def preparar_se_preciso():
     """Instalado mas a preparação não terminou (internet caiu?): roda de novo, numa janela visível."""
     python = AQUI / "python" / ("python.exe" if sistema.WINDOWS else "bin/python3")
-    if python.exists() and not (AQUI / "instalado.ok").exists():
-        subprocess.run([str(python), str(AQUI / "preparar.py")], cwd=AQUI,
-                       creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
+    if not python.exists() or (AQUI / "instalado.ok").exists():
+        return
+    if sistema.WINDOWS:
+        subprocess.run([str(python), str(AQUI / "preparar.py")], cwd=AQUI, creationflags=subprocess.CREATE_NEW_CONSOLE)
+    elif sistema.abrir_em_terminal([str(python), str(AQUI / "preparar.py"), "--abrir"]):
+        sys.exit()  # o terminal mostra o andamento e, no fim, abre o programa
+    else:
+        subprocess.run([str(python), str(AQUI / "preparar.py")], cwd=AQUI, env=dict(os.environ, BEMTEVI_SEM_PAUSA="1"),
+                       stdin=subprocess.DEVNULL, stdout=_log, stderr=_log)
 
 
 def main():
@@ -62,8 +68,11 @@ def main():
         return
     url = f"http://127.0.0.1:{PORTA}/"
     try:
+        if not sistema.WINDOWS and not sistema.preparar_qt():
+            raise ImportError("Qt")
         import webview
-    except ImportError:
+    except ImportError as e:
+        print(f"Janela própria indisponível ({e}); abrindo no navegador.")
         webbrowser.open(url)
         srv.serve_forever()
         return
@@ -73,7 +82,7 @@ def main():
         try:
             import ctypes
 
-            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("BemTeVi.CatalogoDeFotos.V2" + (".Uso" if USO else ""))
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("BemTeVi.CatalogoDeFotos" + (".Uso" if USO else ""))
         except Exception:
             pass
 

@@ -38,11 +38,23 @@ for _k, _r in REDES.items():
     _r["dica"] = f"Botão direito na foto ou nas fotos selecionadas: “Preparar para o {_r['nome']}…”"
 
 
+# Em teste: estes módulos só aparecem na cópia do programa que tem este arquivo (vazio) ao lado
+ARQ_VISIVEL = Path(__file__).parent / "redes_local.txt"
+
+
+def visivel() -> bool:
+    return ARQ_VISIVEL.exists()
+
+
 def ligados() -> set[str]:
+    if not visivel():
+        return set()
     return set(catalogo.ler_config().get("redes") or [])
 
 
 def ligar(chave: str) -> None:
+    if not visivel():
+        return
     c = catalogo.ler_config()
     c["redes"] = sorted(set(c.get("redes") or []) | {chave})
     catalogo.salvar_config(c)

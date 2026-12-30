@@ -391,7 +391,7 @@ FAZER_BACKUP = False
 # Versão única: aparece no título da janela, no cabeçalho, na Ajuda e no instalador (montar.ps1 lê daqui).
 # Versão do programa (título, Ajuda, instalador). Cada versão publicada ganha uma Release própria no GitHub;
 # o arquivo do instalador tem sempre o mesmo nome (Bem-te-vi-instalador.exe), para o link "latest" não mudar.
-VERSAO = "2.0 Beta 1"
+VERSAO = "2.0"
 SITES = {"instagram": "https://www.instagram.com/joaocarloslf/"}
 
 
@@ -421,7 +421,7 @@ def modulos_extras() -> list[dict]:
     return [{"chave": "estrelas", "nome": "Estrelas automáticas", "icone": "⭐", "tamanho": "1,7 GB",
              "dica": "⭐ Classificar… no botão direito da pasta: estrelas pela beleza da foto",
              "instalado": classificar.beleza_instalada()}] + [
-        dict(r, chave=k, instalado=k in redes.ligados(), sem_download=True) for k, r in redes.REDES.items()]
+        dict(r, chave=k, instalado=k in redes.ligados(), sem_download=True) for k, r in redes.REDES.items() if redes.visivel()]
 
 
 def base_instalada() -> bool:
