@@ -16,7 +16,7 @@ import webbrowser
 from pathlib import Path
 
 AQUI = Path(__file__).parent
-PORTA = 8768  # v2 Beta: diferente da v1 instalada (8766), para as duas abrirem juntas
+PORTA = 8766  # a mesma da versão 1 (as preferências da tela continuam); o Bem-te-vi.bat usa outra
 # Cópia "de uso" (uso.json ao lado): porta própria, para abrir junto com a instalada sem fechar uma à outra
 try:
     import json as _json
@@ -65,7 +65,7 @@ def main():
     try:
         import ctypes
 
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("BemTeVi.CatalogoDeFotos.V2" + (".Uso" if USO else ""))
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("BemTeVi.CatalogoDeFotos" + (".Uso" if USO else ""))
     except Exception:
         pass
 

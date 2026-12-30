@@ -22,9 +22,9 @@ CABECALHO = {"User-Agent": "Bem-te-vi", "Accept": "application/vnd.github+json"}
 PASTA = Path(tempfile.gettempdir()) / "Bem-te-vi" / "atualizacao"
 MARCA = re.compile(r"montagem:\s*(\d{8}-\d{4})(?:\s+versao:\s*([\w. ]+?))?\s*-->")
 # Linha de versões que esta cópia acompanha: só Releases cuja tag começa com LINHA (v1, v1.0.3...).
-# Pré-lançamentos (Beta) só valem se ACEITA_BETA. Assim a v1 nunca recebe a v2 Beta.
+# Pré-lançamentos (Beta) só valem se ACEITA_BETA.
 LINHA = "v2"
-ACEITA_BETA = True
+ACEITA_BETA = False
 
 
 def serve(rel: dict) -> bool:

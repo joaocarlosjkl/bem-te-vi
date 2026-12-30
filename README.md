@@ -7,15 +7,10 @@ lista de espécies esperadas para o estado onde a foto foi tirada (Brasil).
 
 Você só confirma: um clique (ou `Enter`) por foto, ou uma sequência inteira de uma vez.
 
-> **Versão 2 Beta (de teste).** Instala ao lado da versão 1, com catálogo próprio, e traz:
-> outros grupos além das aves (mamíferos, répteis, anfíbios, peixes, insetos, aracnídeos, plantas,
-> fungos), como módulos escolhidos na instalação (baixam com o programa aberto) ou adicionados depois em ⚙ Configurações; pessoas (rostos, com o nome
-> gravado no `.xmp`, família e grupos) e coisas (objetos e cenas); estrelas automáticas pela beleza
-> da foto (módulo em ⚙; botão direito na pasta → Classificar); e a espécie gravada pelo Bem-te-vi volta
-> confirmada quando a pasta é aberta de novo. As duas versões gravam nos mesmos `.xmp`:
-> para testar, use pastas de teste ou uma cópia das fotos.
-> A versão estável continua sendo a 1.x: https://github.com/joaocarlosjkl/bem-te-vi/releases/latest
-> (esta página fala da versão 2; a da versão 1 está no ramo `main`).
+> **Novo na versão 2:** outros grupos além das aves (mamíferos, répteis, anfíbios, peixes, insetos,
+> aracnídeos, outros invertebrados, plantas e fungos), pessoas (rostos, com o nome gravado no `.xmp`, família
+> e grupos), coisas (objetos e cenas) e estrelas automáticas. São módulos: escolha na instalação ou
+> depois, em ⚙ Configurações. Quem tem a versão 1 instala por cima: pastas e confirmações continuam.
 
 *Species suggestions (birds, other animals, plants, fungi) for your photo folders (Brazil), confirmed
 by you and written as standard XMP tags. Runs locally on Windows. Interface in Portuguese.*
@@ -36,8 +31,8 @@ by you and written as standard XMP tags. Runs locally on Windows. Interface in P
 
 ## Instalar (Windows 10 ou 11, 64 bits)
 
-Baixe o [`Bem-te-vi-2-beta-instalador.exe`](https://github.com/joaocarlosjkl/bem-te-vi/releases/download/v2.0-beta.1/Bem-te-vi-2-beta-instalador.exe)
-(~42 MB; as versões 2 mais novas ficam na página [Releases](https://github.com/joaocarlosjkl/bem-te-vi/releases)) e rode.
+Baixe o [`Bem-te-vi-instalador.exe`](https://github.com/joaocarlosjkl/bem-te-vi/releases/latest/download/Bem-te-vi-instalador.exe)
+(~42 MB; todas as versões ficam na página [Releases](https://github.com/joaocarlosjkl/bem-te-vi/releases)) e rode.
 Ele não pede senha de administrador e instala só para o seu usuário. Já vem com o Python e
 o ExifTool.
 
@@ -46,7 +41,7 @@ o computador". Para continuar: **Mais informações → Executar assim mesmo**.
 
 Logo depois de copiar os arquivos, uma segunda janela baixa só as bibliotecas (PyTorch etc.). Se faltar
 o runtime do Visual C++ no Windows, ele é baixado do site da Microsoft (o Windows pede permissão). Se a
-internet cair nessa parte: menu Iniciar > Bem-te-vi 2 (Beta) > "Reparar instalação".
+internet cair nessa parte: menu Iniciar > Bem-te-vi > "Reparar instalação".
 
 O resto baixa **com o programa já aberto**, das fontes oficiais, com o progresso no topo da tela:
 primeiro o reconhecimento (YOLO11 e BioCLIP 2, 1,9 GB, uma vez só) e depois os módulos que você marcou
@@ -77,7 +72,7 @@ Na primeira execução o programa baixa os modelos e as listas. Para montar o in
 
 ## Usar
 
-Abra pelo atalho **Bem-te-vi 2 (Beta)** do menu Iniciar: o programa abre na sua própria janela. (A partir
+Abra pelo atalho **Bem-te-vi** do menu Iniciar: o programa abre na sua própria janela. (A partir
 do código, `Bem-te-vi.bat` abre a mesma tela no navegador, ou `pythonw janela.pyw` na janela.)
 
 1. **"+ Adicionar pasta"** no menu da esquerda e clique numa pasta. As fotos aparecem logo, na
@@ -94,7 +89,7 @@ do código, `Bem-te-vi.bat` abre a mesma tela no navegador, ou `pythonw janela.p
 
 **Atualizar**: "🔄 Verificar atualização", na Ajuda ou na tela de boas-vindas. Se houver versão nova,
 o programa baixa o instalador, confere, fecha e abre a instalação (suas fotos e o catálogo ficam
-como estão). A versão 2 só recebe versões 2; a versão 1 só recebe versões 1.
+como estão).
 
 ### Na tela
 
@@ -105,7 +100,7 @@ como estão). A versão 2 só recebe versões 2; a versão 1 só recebe versões
   `Ctrl`/`Shift`+clique ou pelo nome do grupo, para decidir várias de uma vez. "Não identificados"
   reúne as rejeitadas, as de grupo incerto e as sugestões abaixo de um limite que você escolhe. Botão direito: o mesmo menu
   da foto (com "Abrir a foto"); com várias selecionadas, o mesmo menu da grade. Cada aba fica guardada: voltar a ela é na hora.
-- **Pessoas** (2 Beta): rostos achados nas fotos. Rosto sem nome mostra os nomes prováveis (pelo rosto, as
+- **Pessoas**: rostos achados nas fotos. Rosto sem nome mostra os nomes prováveis (pelo rosto, as
   pessoas da pasta e as que mais aparecem), cada um com ✓ (1 clique); digitar o nome e `Enter` também confirma.
   Na aba Pessoas, os rostos sem nome vêm em grupos de rostos parecidos ("Pessoa 1", "Pessoa 2"…): dando o nome
   a um rosto do grupo, os outros passam a sugerir esse nome (para confirmar depois), também na foto aberta.
@@ -233,7 +228,7 @@ Campos: `digiKam:TagsList`, `MicrosoftPhoto:LastKeywordXMP`, `lr:hierarchicalSub
 - Se a foto tiver também o sidecar `foto.CR3.xmp` (criado por alguns programas), fica um só: as tags
   dele (menos as de ave) passam para o `foto.xmp` e ele vai para a Lixeira.
 - Gravar só estrelas não mexe nas tags.
-- **Pessoas** (2 Beta): o nome confirmado vai como `Pessoas|Nome` e o quadrado do rosto como região
+- **Pessoas**: o nome confirmado vai como `Pessoas|Nome` e o quadrado do rosto como região
   no padrão MWG (`mwg-rs:RegionInfo`, tipo Face), que outros programas de fotos leem. Regiões de rosto
   de outros programas ficam. Trocar o nome de uma pessoa troca em todas as fotos. Família e grupos
   ficam só no programa. Pessoas antigas da foto (árvore `Pessoas|Grupo|…|Nome` e rostos com nome)
@@ -295,7 +290,7 @@ RAW e JPG intocados, tags e estrelas, caminhos com acento, busca.
 
 - Só Windows 10 ou 11 (64 bits). Linux e Mac: talvez no futuro.
 - Interface só em português; listas de espécies e locais só do Brasil.
-- Outros grupos além das aves: em teste nesta versão 2 Beta.
+- Outros grupos além das aves: a identificação erra mais do que nas aves; confira antes de confirmar.
 - Roda no processador: identificar leva de 2 a 5 segundos por foto, conforme os grupos escolhidos (uma vez por pasta).
 - Ainda não grava tags nos vídeos.
 
@@ -303,8 +298,8 @@ RAW e JPG intocados, tags e estrelas, caminhos com acento, busca.
 
 O que está planejado para as próximas versões (sem data definida):
 
-- [x] **Outros grupos além das aves** (em teste na 2 Beta). Pessoas, objetos e cenas também.
-- [x] **Avaliação automática das imagens**: estrelas pela qualidade da foto (em teste na 2 Beta).
+- [x] **Outros grupos além das aves**. Pessoas, objetos e cenas também.
+- [x] **Avaliação automática das imagens**: estrelas pela qualidade da foto.
 - [ ] **Tags nos vídeos**: espécie, local e estrelas também nos vídeos.
 
 Sugestões são bem-vindas (veja Contato). Encontrou um problema? Abra uma *issue* aqui no
